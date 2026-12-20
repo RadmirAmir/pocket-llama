@@ -56,7 +56,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 JSONObject args = new JSONObject(payload);
                 if (action.equals("copyTranscript")) {
                     copyTranscript(request,args.optString("id"));
-                } else if (Arrays.asList("record","pauseRecord","stopRecord","process","summarize","cancel","play","seek","speed","importAudio","importVideo","openVideo","export","photos","notes","chat","theme","language","importModel","startServer","stopServer","copy","copyApiKey","security","lock","licenses","downloadModel","pauseModelDownload","catalogueSource").contains(action)) {
+                } else if (Arrays.asList("record","pauseRecord","stopRecord","process","summarize","cancel","play","seek","speed","importAudio","importVideo","openVideo","export","photos","notes","chat","theme","language","importModel","startServer","stopServer","copy","copyApiKey","security","pinTimeout","lock","licenses","downloadModel","pauseModelDownload","catalogueSource").contains(action)) {
                     main.post(() -> { try { ui(request, action, args); } catch(Exception e) { reject(request,e); } });
                 } else io.execute(() -> { try { reply(request, data(action,args)); } catch(Exception e) { reject(request,e); } });
             } catch (Exception e) { reject(request,e); }
@@ -195,6 +195,12 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 String[] names=getAssets().list("notices");StringBuilder text=new StringBuilder();if(names!=null){Arrays.sort(names);for(String name:names){try(InputStream input=getAssets().open("notices/"+name)){byte[] raw=new byte[65536];int n; text.append("\n\n===== ").append(name).append(" =====\n");while((n=input.read(raw))!=-1){text.append(new String(raw,0,n,java.nio.charset.StandardCharsets.UTF_8));if(text.length()>1000000)throw new IOException(dev.pocketllama.I18n.t("Слишком большой файл лицензий"));}}}}
                 android.widget.ScrollView scroll=new android.widget.ScrollView(this);android.widget.TextView content=new android.widget.TextView(this);content.setText(text);content.setTextSize(12);content.setTextIsSelectable(true);int pad=Math.round(20*getResources().getDisplayMetrics().density);content.setPadding(pad,pad,pad,pad);scroll.addView(content);new android.app.AlertDialog.Builder(this).setTitle(dev.pocketllama.I18n.t("Лицензии компонентов")).setView(scroll).setPositiveButton(dev.pocketllama.I18n.t("Закрыть"),null).show();break;
             }
+            case "pinTimeout": {
+                if (!resumed || destroyed || !(a.get("seconds") instanceof Integer))
+                    throw new IOException(dev.pocketllama.I18n.t("Не удалось изменить время блокировки"));
+                dev.pocketllama.security.PocketApp.setPinTimeout(this, a.getInt("seconds"));
+                break;
+            }
             case "security":startActivity(new Intent(this,dev.pocketllama.security.LockActivity.class).putExtra("change",true));break;
             case "lock":lockNow();break;
             case "chat": startActivity(new Intent(this,ChatActivity.class)); break;
@@ -297,7 +303,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         for(java.lang.reflect.Field field:ServerConfig.class.getFields())values.put(field.getName(),field.get(c));
         MemorySnapshot memory=MemorySnapshot.capture(this);
         JSONArray backends=new JSONArray().put("cpu"); File libs=new File(getApplicationInfo().nativeLibraryDir);if(new File(libs,"libllama_vulkan.so").isFile())backends.put("vulkan");if(new File(libs,"libllama_opencl.so").isFile())backends.put("opencl");
-        return object("config",values,"models",modelFiles(config.modelsDir()),"projectors",modelFiles(config.projectorsDir()),"backends",backends,"active",RuntimeState.active,"ready",RuntimeState.ready,"status",RuntimeState.status,"availableBytes",memory.availableBytes,"totalBytes",memory.totalBytes,"importing",importing,"appearance",UiHost.appearance(this),"busy",dev.pocketllama.photo.PhotoStore.busy(this)||store.anyBusy()||VoiceState.busy,"version",DistributionConfig.version(this),"catalogue",new dev.pocketllama.models.CatalogRepository(this).snapshot());
+        return object("config",values,"models",modelFiles(config.modelsDir()),"projectors",modelFiles(config.projectorsDir()),"backends",backends,"active",RuntimeState.active,"ready",RuntimeState.ready,"status",RuntimeState.status,"availableBytes",memory.availableBytes,"totalBytes",memory.totalBytes,"importing",importing,"appearance",UiHost.appearance(this),"pinTimeoutSeconds",dev.pocketllama.security.PocketApp.pinTimeoutSeconds(this),"busy",dev.pocketllama.photo.PhotoStore.busy(this)||store.anyBusy()||VoiceState.busy,"version",DistributionConfig.version(this),"catalogue",new dev.pocketllama.models.CatalogRepository(this).snapshot());
     }
     private JSONArray modelFiles(File dir) throws Exception {
         JSONArray result=new JSONArray(); File[] list=dir.listFiles((d,n)->n.endsWith(".gguf"));if(list!=null){Arrays.sort(list,Comparator.comparing(File::getName));for(File file:list)result.put(object("name",file.getName(),"bytes",file.length()));}return result;

@@ -2,7 +2,7 @@
 
 [← Pocket](../README.md) · [Русский](SECURITY-RU.md)
 
-This page describes the implementation in the 0.12.0 public preview. It is a technical product explanation, not an independent security audit or the publisher's final legal privacy policy.
+This page describes the current source tree. Older APKs can have different defaults. It is a technical product explanation, not an independent security audit or the publisher's final legal privacy policy.
 
 ## What stays on your phone
 
@@ -20,9 +20,11 @@ The public APK includes the speech and OCR assets. Chat and summaries need a com
 | Personal notes, titles and search fields | Separate SQLCipher database, using the same protected vault secret; no external search service |
 | Keys | Android Keystore; hardware backing depends on the device |
 | App access | Six-digit PIN with retry delays; the PIN is a separate access control, not the encryption key itself |
-| Backgrounding | The app locks when it backgrounds; an active recording or processing service can continue |
+| Backgrounding | Pocket hides content and revokes interface access immediately. An active recording or processing service can continue |
 | Screen capture | Android `FLAG_SECURE` on app activities |
 | Android backup | Disabled in the manifest and backup/extraction rules |
+
+In **Settings → Access protection**, choose when to require the PIN after leaving Pocket. The default is one minute. You can also choose immediately, 30 seconds or five minutes. During that time anyone holding your unlocked phone can reopen Pocket. Turning the screen off, locking Pocket manually or losing the app process always requires the PIN. Only the duration is saved. The return window uses Android's elapsed time and is consumed on return.
 
 The app decrypts data as needed while you use it. Encryption at rest does not protect content already exported, copied to another app, or exposed by a compromised operating system or an unlocked device. There is no claim of an independently audited security guarantee.
 
