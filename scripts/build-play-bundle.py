@@ -24,7 +24,8 @@ def main():
      if name in seen:raise SystemExit('Asset appears in multiple modules: '+name)
      seen.add(name)
     if index>0 and (name.startswith('lib/') or name.endswith(('.dex','.so','.jar'))):raise SystemExit('Executable code is not permitted in AI packs')
- required=['assets/speech/gigaam-v4.int8.onnx','assets/speech/tokens.txt','assets/ocr/rec.onnx','assets/moonshine/manifest.json','assets/moonshine/encoder.ort','assets/moonshine/decoder_kv.ort','assets/moonshine/decoder_kv_with_attention.ort','assets/moonshine/tokenizer.bin']
+ required=['assets/speech/gigaam-v4.int8.onnx','assets/speech/tokens.txt','assets/ocr/rec.onnx']
+ if any(name.startswith('assets/moonshine/') for name in seen):raise SystemExit('Obsolete speech assets in bundle')
  if any(name not in seen for name in required):raise SystemExit('Required RU / EN speech or OCR install-time models missing')
  if not stage['surya'] and any(n.startswith('assets/surya/') for n in seen):raise SystemExit('Restricted OCR weights in public profile')
  output=Path(a.output or ROOT/'artifacts'/('PocketLlama-'+config['versionName']+('-play.aab' if a.sign else '-play-unsigned.aab'))).resolve();output.parent.mkdir(parents=True,exist_ok=True)

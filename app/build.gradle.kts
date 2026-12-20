@@ -27,11 +27,16 @@ android {
             keyPassword = providers.environmentVariable("POCKET_KEY_PASSWORD").get()
         }
     }
-    buildTypes { release { isMinifyEnabled = false; if (signingFile != null) signingConfig = signingConfigs.getByName("publisher") } }
+    buildTypes {
+        // Preview APKs install beside a signed vault, including on the same device.
+        debug { applicationIdSuffix = ".preview" }
+        release { isMinifyEnabled = false; if (signingFile != null) signingConfig = signingConfigs.getByName("publisher") }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     sourceSets.getByName("main").assets.setSrcDirs(listOf(rootProject.file("build/distribution/$channel/assets")))
     packaging.jniLibs {
         useLegacyPackaging = true
+        excludes += "**/libmoonshine*.so"
         keepDebugSymbols += "**/libllama_*.so"
         keepDebugSymbols += "**/libpocket_vulkan.so"
     }

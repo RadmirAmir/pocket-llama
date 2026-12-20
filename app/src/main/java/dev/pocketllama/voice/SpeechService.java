@@ -40,8 +40,13 @@ public final class SpeechService extends Service {
                 store.samples(id,samples);importUri=null;
             }
             progress("Проверка встроенных речевых моделей…",0);
-            JSONObject job=store.get(id);String language=job.optString("asr_language","ru");
-            File models=SpeechAssets.prepare(this,!language.equals("en"));boolean diarize=job.getInt("diarize")!=0&&job.getInt("expected")!=1;
+            JSONObject job=store.get(id);
+            if (!VoiceStore.CURRENT_ASR.equals(job.getString("asr_engine")))
+                throw new IOException("Для перехода на GigaAM v4 выберите «Распознать заново».");
+            boolean diarize=job.getInt("diarize")!=0&&job.getInt("expected")!=1;
+            boolean needCam = diarize && job.getInt("speakers_done")==0
+                    && !SpeakerDiarization.NEMOTRON.equals(job.getString("diarization_engine"));
+            File models=SpeechAssets.prepare(this, needCam);
             try(PcmFile audio=new PcmFile(VoiceStore.audio(this,id),false,dev.pocketllama.security.Vault.key(this))){
                 if(audio.samples()<8000)throw new IOException("Запись короче половины секунды");
                 if(job.getInt("vad_done")==0)vad(audio,models);
@@ -54,7 +59,7 @@ public final class SpeechService extends Service {
                     guard();store.flag(id,"speakers_done",true);
                 }
                 guard();
-                if(job.getInt("asr_done")==0)transcribe(audio,models,diarize,language);
+                if(job.getInt("asr_done")==0)transcribe(audio,models,diarize);
                 store.rebuildTurns(id);store.flag(id,"asr_done",true);store.state(id,"done","Расшифровка готова. Можно слушать реплики и создать конспект.",1);automaticSummary=job.optInt("auto_summary")==1&&!job.optString("video_url").isEmpty();
             }
         }
@@ -108,10 +113,9 @@ public final class SpeechService extends Service {
         }
         guard();store.speakerSegments(id,segments);
     }
-    private void transcribe(PcmFile audio,File models,boolean diarize,String language)throws Exception{
-        progress(language.equals("en")?"Loading Moonshine Streaming Medium…":"Загрузка GigaAM v4…",0.32);
-        try (SpeechRecognizer asr = language.equals("en")
-                ? new MoonshineAsr(MoonshineAssets.prepare(this)) : new SpeechModels.Asr(models, 2)) {
+    private void transcribe(PcmFile audio,File models,boolean diarize)throws Exception{
+        progress("Загрузка GigaAM v4…",0.32);
+        try (SpeechRecognizer asr = new SpeechModels.Asr(models, 2)) {
             activeAsr = asr;
             try (Cursor regions = store.regions(id)) {
                 Transcription transcription = new Transcription(audio.samples(), audio::read, asr,

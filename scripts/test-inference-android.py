@@ -84,8 +84,11 @@ def test(work):
     try:
         run('adb', 'push', *files, remote + '/')
         run('adb', 'shell', 'chmod', '444', remote + '/inference.jar')
-        run('adb', 'shell', 'env', 'LD_LIBRARY_PATH=' + remote, 'CLASSPATH=' + remote + '/inference.jar',
-            'app_process', '-Djava.library.path=' + remote, '/system/bin', 'MobileInferenceTests', remote)
+        # Match the application's isolated worker lifetimes.
+        for task in ('speech', 'ocr'):
+            print('Android inference:', task, flush=True)
+            run('adb', 'shell', 'env', 'LD_LIBRARY_PATH=' + remote, 'CLASSPATH=' + remote + '/inference.jar',
+                'app_process', '-Djava.library.path=' + remote, '/system/bin', 'MobileInferenceTests', remote, task)
     finally:
         run('adb', 'shell', 'rm', '-rf', remote)
 

@@ -149,6 +149,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             case "stopRecord": command(RecorderService.class,RecorderService.STOP,id); break;
             case "process": {
                 if(dev.pocketllama.rag.RagManager.busy()||store.anyBusy()||dev.pocketllama.photo.PhotoStore.busy(this)||VoiceState.busy||importing) throw new IOException(dev.pocketllama.I18n.t("Сначала завершите текущую задачу"));
+                if (!a.optBoolean("restart") && !VoiceStore.CURRENT_ASR.equals(store.get(id).getString("asr_engine")))
+                    throw new IOException(dev.pocketllama.I18n.t("Для перехода на GigaAM v4 выберите «Распознать заново»."));
                 store.configure(id,a.optBoolean("diarize",true),bounded(a.optInt("expected"),0,12),a.optString("diarization_engine",store.get(id).getString("diarization_engine")));
                 if(a.optBoolean("restart"))store.restartRecognition(id);
                 store.recognitionLanguage(id,I18n.language());

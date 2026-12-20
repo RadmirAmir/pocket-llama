@@ -9,7 +9,7 @@ const models=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../distribution/
  await page.addInitScript(({dictionary,models})=>{
   const lang=()=>localStorage.getItem('test-language')||'ru',translations=()=>JSON.stringify(dictionary);
   const config={modelName:'Qwen3.5-2B-Q5_K_M-3f50d5f8.gguf',backend:'cpu',contextPerSlot:2048,slots:1,threads:4,lan:false,projectorName:'',cacheK:'f16',cacheV:'f16'};
-  const meeting={id:'11111111-1111-4111-8111-111111111111',title:'Новая запись',created:1792068000000,samples:160000,state:'interrupted',asr_done:0,turnCount:1,asr_language:'ru',diarize:1,expected:0,summary:''};
+  const meeting={id:'11111111-1111-4111-8111-111111111111',title:'Новая запись',created:1792068000000,samples:160000,state:'interrupted',asr_done:0,turnCount:1,asr_language:'ru',asr_engine:'legacy',diarize:1,expected:0,summary:''};
   const settings=()=>({pinTimeoutSeconds:Number(localStorage.getItem('pinTimeout')??60),config,models:[{name:config.modelName,bytes:1568476256}],projectors:[],backends:['cpu'],active:true,ready:true,status:'Модель готова',availableBytes:4*1073741824,totalBytes:8*1073741824,appearance:'light',busy:false,version:'0.9.0',catalogue:{models:models.map(m=>({...m,compatible:true,hasSpace:true,recommended:m.tier==='balanced'})),download:{active:true,id:models[0].id,state:'downloading',stage:'Загружаем',done:1024,total:models[0].bytes}}});
   window.Studio={language:lang,translations,appearance(){return 'light';},ready(){setTimeout(()=>StudioEvents({type:'boot',data:{screen:localStorage.getItem('test-screen')||'settings'}}),0);},call(request,action,raw){let args=JSON.parse(raw),value={ok:true};nativeCall(action,args);
    if(action==='config')value=settings();
@@ -32,7 +32,7 @@ const models=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../distribution/
   await pin.selectOption('0');
   await page.waitForFunction(()=>localStorage.getItem('pinTimeout')==='0');
   await page.locator('[data-language=en]').click();await page.waitForFunction(()=>document.documentElement.lang==='en');await page.getByText('Interface language',{exact:true}).waitFor();
-  assert.equal(await page.locator('[data-language=en]').getAttribute('aria-pressed'),'true');assert((await page.locator('#settingsContent').innerText()).includes('Moonshine Streaming Medium'));
+  assert.equal(await page.locator('[data-language=en]').getAttribute('aria-pressed'),'true');assert((await page.locator('#settingsContent').innerText()).includes('GigaAM v4 recognizes Russian and English'));
   assert.equal(await pin.inputValue(),'0');
   assert.equal(await pin.locator('option:checked').innerText(),'Immediately');
   await pin.selectOption('300');

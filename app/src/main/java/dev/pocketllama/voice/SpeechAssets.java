@@ -11,13 +11,13 @@ public final class SpeechAssets {
     public static File prepare(Context c)throws Exception{
         return prepare(c,true);
     }
-    public static File prepare(Context c,boolean includeGigaAm)throws Exception{
+    public static File prepare(Context c,boolean includeCam)throws Exception{
         File dir=new File(c.getFilesDir(),"speech-models-v1");if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Нет места для речевых моделей");
         JSONObject manifest;try(InputStream in=c.getAssets().open("speech/manifest.json")){manifest=new JSONObject(read(in));}
         JSONArray files=manifest.getJSONArray("files");
         // The caller owns ModelLease, so first-use extraction cannot race another speech job.
         for(int i=0;i<files.length();i++){JSONObject entry=files.getJSONObject(i);String name=entry.getString("name");if(!name.matches("[a-zA-Z0-9._-]+"))throw new IOException("Некорректный пакет моделей");
-            if(!includeGigaAm&&(name.equals("gigaam-v4.int8.onnx")||name.equals("tokens.txt")))continue;
+            if(!includeCam&&name.equals("campplus.onnx"))continue;
             File target=new File(dir,name);File marker=new File(dir,name+".ok");
             if(target.length()==entry.getLong("bytes")&&marker.length()==64&&marker.isFile()){
                 try(InputStream in=new FileInputStream(marker)){if(read(in).equals(entry.getString("sha256")))continue;}
@@ -29,7 +29,23 @@ public final class SpeechAssets {
             if(count!=entry.getLong("bytes")||!hash.toString().equals(entry.getString("sha256"))){part.delete();throw new IOException("Проверка модели не прошла: "+name);}
             if(!part.renameTo(target))throw new IOException("Не удалось сохранить "+name);
             try(FileOutputStream out=new FileOutputStream(marker)){out.write(hash.toString().getBytes(StandardCharsets.US_ASCII));out.getFD().sync();}
-        }return dir;
+        }
+        // Only remove obsolete, app-extracted model files after a verified v4 install.
+        // The encrypted database, audio and completed transcriptions live elsewhere.
+        discardCachedModel(dir,"gigaam.int8.onnx");
+        discardCachedModel(dir,"tokens.tsv");
+        File oldEnglish = new File(c.getFilesDir(), "moonshine-medium-en-v1");
+        if (oldEnglish.isDirectory()) {
+            for (String name : new String[]{"adapter.ort", "cross_kv.ort", "decoder_kv.ort",
+                    "decoder_kv_with_attention.ort", "encoder.ort", "frontend.model.ort",
+                    "frontend.weights.ort", "streaming_config.json", "tokenizer.bin"}) {
+                discardCachedModel(oldEnglish, name);
+            }
+        }
+        return dir;
+    }
+    private static void discardCachedModel(File dir, String name) {
+        for (String suffix : new String[]{"", ".ok", ".part"}) new File(dir, name + suffix).delete();
     }
     private static String read(InputStream in)throws IOException{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toString("UTF-8");}
 }

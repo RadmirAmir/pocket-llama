@@ -49,6 +49,9 @@ public final class SpeechModels {
         @Override public List<Word> recognize(float[] pcm, long offsetMs) throws Exception {
             if (pcm.length > 16000 * 30) throw new IOException("ASR окно превышает 30 секунд");
             if (pcm.length < 320) return Collections.emptyList();
+            int first = 0;
+            while (first < pcm.length && pcm[first] == 0f) first++;
+            if (first == pcm.length) return Collections.emptyList();
             int frames = frontend.frames(pcm.length);
             try (OnnxTensor features = OnnxTensor.createTensor(ENV, FloatBuffer.wrap(frontend.extract(pcm)),
                          new long[]{1, 64, frames});

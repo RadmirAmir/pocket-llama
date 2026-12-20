@@ -32,8 +32,9 @@ def models(archive,prefix,personal,personal_compact=False):
   if prefix=='apk':
    assert not any(b'Ldev/pocketllama/photo/SuryaDetector;' in z.read(n) for n in names if n.endswith('.dex')),'Retired detector class in DEX'
   expected=[]
-  for group in ['speech','moonshine','ocr']:
-   module='' if prefix=='apk' else ('speech_pack/' if group=='moonshine' else group+'_pack/')
+  assert not any('assets/moonshine/' in n or '/libmoonshine' in n for n in names),'Obsolete speech package'
+  for group in ['speech','ocr']:
+   module='' if prefix=='apk' else group+'_pack/'
    for item in json.loads((ROOT/'app/src/main/assets'/group/'manifest.json').read_text())['files']:
     expected.append((module+'assets/'+group+'/'+item['name'],item['bytes'],item['sha256']))
   if with_surya:

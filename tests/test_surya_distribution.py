@@ -37,6 +37,7 @@ class SuryaDistributionTests(unittest.TestCase):
             for group in ['speech', 'moonshine', 'ocr', 'diarization']:
                 (assets / group).mkdir(parents=True)
                 (assets / group / 'manifest.json').write_text('{"files": []}')
+            (assets / 'moonshine/encoder.ort').write_bytes(b'obsolete speech model')
             (root / 'diarization.lock.json').write_bytes((ROOT / 'diarization.lock.json').read_bytes())
             (assets / 'diarization/manifest.json').write_bytes((ROOT / 'app/src/main/assets/diarization/manifest.json').read_bytes())
             (assets / 'surya').mkdir()
@@ -52,6 +53,7 @@ class SuryaDistributionTests(unittest.TestCase):
                 for channel in ['community', 'play', 'personal']:
                     stage = delivery.prepare(channel)
                     names = [p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()]
+                    self.assertFalse(any('/moonshine/' in name for name in names))
                     self.assertFalse(any('line-detector' in n or n == 'assets/surya/manifest.json' for n in names))
                     if channel == 'personal':
                         self.assertEqual((stage / 'assets/surya/bundled/surya.gguf').read_bytes(), b'fixture')

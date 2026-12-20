@@ -10,6 +10,7 @@ import java.util.*;
 
 /** SQLite WAL is both the cross-process control plane and the durable checkpoint log. */
 public final class VoiceStore extends SQLiteOpenHelper {
+    public static final String CURRENT_ASR = "gigaam-v4-ctc";
     public VoiceStore(Context c){super(c.getApplicationContext(),dev.pocketllama.security.Vault.database(c).getAbsolutePath(),dev.pocketllama.security.Vault.databasePassword(c),null,4,0,dev.pocketllama.security.Vault.KEEP_DATABASE,dev.pocketllama.security.DatabaseSettings.HOOK,true);setWriteAheadLoggingEnabled(true);}
     @Override public void onConfigure(SQLiteDatabase db){db.setForeignKeyConstraintsEnabled(true);}
     @Override public void onCreate(SQLiteDatabase d){
@@ -36,7 +37,20 @@ public final class VoiceStore extends SQLiteOpenHelper {
         // Additive candidate extension: retain user_version=4 so the accepted
         // 0.13.4 helper can still open the encrypted database after a rollback.
         d.beginTransaction();try{
-            boolean present=false;try(Cursor c=d.rawQuery("PRAGMA table_info(meetings)",null)){while(c.moveToNext())if("diarization_engine".equals(c.getString(1)))present=true;}
+            boolean present=false, hasAsrEngine=false;
+            try(Cursor c=d.rawQuery("PRAGMA table_info(meetings)",null)){
+                while(c.moveToNext()){
+                    String name=c.getString(1);
+                    if("diarization_engine".equals(name))present=true;
+                    if("asr_engine".equals(name))hasAsrEngine=true;
+                }
+            }
+            if(!hasAsrEngine){
+                d.execSQL("ALTER TABLE meetings ADD COLUMN asr_engine TEXT NOT NULL DEFAULT 'legacy'");
+                // Empty CTC output still has a durable part. Never mix model versions.
+                d.execSQL("UPDATE meetings SET asr_engine=? WHERE asr_done=0 AND NOT EXISTS " +
+                        "(SELECT 1 FROM parts WHERE mid=meetings.id)", new Object[]{CURRENT_ASR});
+            }
             if(!present)d.execSQL("ALTER TABLE meetings ADD COLUMN diarization_engine TEXT NOT NULL DEFAULT 'cam++'");
             d.execSQL("CREATE TABLE IF NOT EXISTS speaker_segments(mid TEXT REFERENCES meetings(id) ON DELETE CASCADE,idx INTEGER,start INTEGER NOT NULL,end INTEGER NOT NULL,speaker INTEGER NOT NULL CHECK(speaker BETWEEN 1 AND 8),PRIMARY KEY(mid,idx))");
             d.execSQL("CREATE INDEX IF NOT EXISTS speaker_segment_time ON speaker_segments(mid,start,end)");
@@ -46,8 +60,8 @@ public final class VoiceStore extends SQLiteOpenHelper {
     @Override public void onUpgrade(SQLiteDatabase d,int a,int b){if(a<1||b>4)throw new IllegalStateException("Unknown voice database version");if(a<2)folded(d);if(a<3)videos(d);if(a<4)languages(d);}
     public static boolean busy(String state){return state.equals("recording")||state.equals("paused")||state.equals("preparing")||state.equals("processing")||state.equals("summarizing")||state.equals("downloading");}
     public synchronized String create(String title,boolean diarize,int expected){return create(title,diarize,expected,"ru");}
-    public synchronized String create(String title,boolean diarize,int expected,String language){if(!language.equals("en")&&!language.equals("ru"))throw new IllegalArgumentException("Invalid speech language");String id=UUID.randomUUID().toString();ContentValues v=new ContentValues();v.put("id",id);v.put("title",title);v.put("title_fold",title.toLowerCase(Locale.ROOT));v.put("created",System.currentTimeMillis());v.put("diarize",diarize?1:0);v.put("expected",expected);v.put("asr_language",language);v.put("diarization_engine",expected>1?SpeakerDiarization.LEGACY:SpeakerDiarization.NEMOTRON);getWritableDatabase().insertOrThrow("meetings",null,v);return id;}
-    /** A fresh job follows the selected language; resumed chunks keep their original engine. */
+    public synchronized String create(String title,boolean diarize,int expected,String language){if(!language.equals("en")&&!language.equals("ru"))throw new IllegalArgumentException("Invalid speech language");String id=UUID.randomUUID().toString();ContentValues v=new ContentValues();v.put("id",id);v.put("title",title);v.put("title_fold",title.toLowerCase(Locale.ROOT));v.put("created",System.currentTimeMillis());v.put("diarize",diarize?1:0);v.put("expected",expected);v.put("asr_language",language);v.put("asr_engine",CURRENT_ASR);v.put("diarization_engine",expected>1?SpeakerDiarization.LEGACY:SpeakerDiarization.NEMOTRON);getWritableDatabase().insertOrThrow("meetings",null,v);return id;}
+    /** The UI language records the job locale. New speech recognition is bilingual. */
     public String recognitionLanguage(String id,String requested)throws Exception {
         if(!requested.equals("en")&&!requested.equals("ru"))throw new IllegalArgumentException("Invalid speech language");
         SQLiteDatabase database=getWritableDatabase();database.beginTransaction();
@@ -55,7 +69,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
             JSONObject meeting=get(id);boolean partial;
             try(Cursor parts=database.rawQuery("SELECT 1 FROM parts WHERE mid=? LIMIT 1",new String[]{id})){partial=parts.moveToFirst();}
             String value=dev.pocketllama.core.SpeechLanguage.choose(requested,meeting.optString("asr_language","ru"),meeting.optInt("asr_done")!=0,partial);
-            if(!partial&&meeting.optInt("asr_done")==0){ContentValues update=new ContentValues();update.put("asr_language",requested);database.update("meetings",update,"id=?",new String[]{id});value=requested;}
+            if(!partial&&meeting.optInt("asr_done")==0){ContentValues update=new ContentValues();update.put("asr_language",requested);update.put("asr_engine",CURRENT_ASR);database.update("meetings",update,"id=?",new String[]{id});value=requested;}
             database.setTransactionSuccessful();return value;
         }finally{database.endTransaction();}
     }
@@ -96,7 +110,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
         if(anyBusy())throw new IOException("Сначала завершите текущую задачу");
         SQLiteDatabase d=getWritableDatabase();d.beginTransaction();try {
             for(String table:new String[]{"regions","embeddings","speaker_segments","words","turns","parts","notes","names","edits"})d.delete(table,"mid=?",new String[]{id});
-            ContentValues v=new ContentValues();v.put("vad_done",0);v.put("speakers_done",0);v.put("asr_done",0);v.put("summary","");v.put("summary_key","");v.put("progress",0);update(id,v);d.setTransactionSuccessful();
+            ContentValues v=new ContentValues();v.put("asr_engine",CURRENT_ASR);v.put("vad_done",0);v.put("speakers_done",0);v.put("asr_done",0);v.put("summary","");v.put("summary_key","");v.put("progress",0);update(id,v);d.setTransactionSuccessful();
         }finally{d.endTransaction();}
     }
     public Cursor regions(String id){return getReadableDatabase().rawQuery("SELECT idx,start,end FROM regions WHERE mid=? ORDER BY idx",new String[]{id});}

@@ -31,7 +31,7 @@ public final class MobileInferenceTests {
                 " inference_ms=" + (System.nanoTime() - time) / 1000000 + " " + text);
         check(words.size() >= 4, "too few words");
         if (language.equals("en")) check(text.toLowerCase(Locale.ROOT).contains("friends fell out"), "English sample");
-        else check(text.matches(".*[а-яА-ЯёЁ]{4}.*"), "Russian sample");
+        else check(text.toLowerCase(Locale.ROOT).contains("лукоморья дуб"), "Russian sample");
     }
 
     private static void ocr(File dir) throws Exception {
@@ -60,14 +60,22 @@ public final class MobileInferenceTests {
         }
     }
 
-    public static void main(String[] args) throws Exception {
-        File dir = new File(args[0]);
-        try (SpeechModels.Asr asr = new SpeechModels.Asr(dir, 2)) {
-            speech(dir, asr, "en");
-            speech(dir, asr, "ru");
-            check(asr.recognize(new float[16000], 0).isEmpty(), "silence");
+    public static void main(String[] args) {
+        try {
+            File dir = new File(args[0]);
+            if ("speech".equals(args[1])) {
+                try (SpeechModels.Asr asr = new SpeechModels.Asr(dir, 2)) {
+                    speech(dir, asr, "en");
+                    speech(dir, asr, "ru");
+                    check(asr.recognize(new float[16000], 0).isEmpty(), "silence");
+                }
+            } else {
+                ocr(dir);
+            }
+            System.out.println("PASS: bilingual " + args[1] + " on Android");
+        } catch (Throwable failure) {
+            failure.printStackTrace(System.out);
+            System.exit(1);
         }
-        ocr(dir);
-        System.out.println("PASS: real bilingual GigaAM v4 and PaddleOCR on Android");
     }
 }

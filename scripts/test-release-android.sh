@@ -25,7 +25,8 @@ assert "versionCode='"+str(config['versionCode'])+"'" in badging
 assert "versionName='"+config['versionName']+"'" in badging
 subprocess.run([str(tools/'zipalign'),'-c','-P','16','4',str(candidate)],check=True)
 with zipfile.ZipFile(candidate) as z:
-    for group in ['speech','moonshine','ocr']:
+    assert not any('assets/moonshine/' in n or '/libmoonshine' in n for n in z.namelist())
+    for group in ['speech','ocr']:
         for item in json.loads((root/'app/src/main/assets'/group/'manifest.json').read_text())['files']:
             assert z.getinfo('assets/'+group+'/'+item['name']).file_size==item['bytes']
     for name in ['chat.html','chat.css','studio.js','studio.css','i18n-en.json','search/server.py','rag/model.json']:

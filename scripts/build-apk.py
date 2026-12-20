@@ -84,11 +84,10 @@ def main():
             path = ROOT / item['path']
             if not path.is_file() or path.stat().st_size != item['bytes'] or hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
                 parser.error('Security runtime mismatch: run python3 scripts/prepare-security.py: ' + item['path'])
-    for runtime_lock in ('speech-runtime.lock.json', 'moonshine-runtime.lock.json'):
-        for item in json.loads((ROOT / runtime_lock).read_text())['files']:
-            path = ROOT / item['path']
-            if not path.is_file() or path.stat().st_size != item['bytes'] or hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
-                parser.error('Speech runtime checksum mismatch: run python3 scripts/prepare-runtime.py: ' + item['path'])
+    for item in json.loads((ROOT / 'speech-runtime.lock.json').read_text())['files']:
+        path = ROOT / item['path']
+        if not path.is_file() or path.stat().st_size != item['bytes'] or hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
+            parser.error('Speech runtime checksum mismatch: run python3 scripts/prepare-runtime.py: ' + item['path'])
     video = module.video_bundle.inventory(ROOT)
     search = module.search_bundle.inventory(ROOT)
     scanner = json.loads((ROOT / 'scanner-runtime.lock.json').read_text())
@@ -126,6 +125,7 @@ def main():
     with zipfile.ZipFile(unsigned, 'a', compression=zipfile.ZIP_DEFLATED) as z:
         for dex in sorted((build / 'dex').glob('*.dex')): z.write(dex, dex.name)
         for library in sorted(libs.glob('*.so')):
+            if library.name.startswith('libmoonshine'): continue
             info = zipfile.ZipInfo('lib/arm64-v8a/' + library.name)
             info.external_attr = 0o100755 << 16
             info.compress_type = zipfile.ZIP_DEFLATED

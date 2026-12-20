@@ -19,6 +19,10 @@ jobs:
           python-version: '3.12'
       - name: Prepare host test dependency
         run: python3 scripts/prepare-test-deps.py
+      - name: Verify the portable ARM CPU dispatcher
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror tests/CpuFeaturesTests.cpp -o build/cpu-features
+          build/cpu-features
       - name: Core and distribution checks
         env:
           CHAT_JSON_JAR: ${{ github.workspace }}/build/test-deps/json.jar
@@ -81,8 +85,10 @@ jobs:
         run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
       - name: Restore pinned runtimes and models
         run: python3 scripts/prepare-runtime.py
-      - name: Build portable ARM64 CPU runtime
-        run: bash scripts/build-native.sh cpu
+      - name: Build portable and accelerated ARM64 CPU runtimes
+        run: |
+          bash scripts/build-native.sh cpu
+          bash scripts/build-native.sh cpu-fast
       - name: Build portable ARM64 speaker diarization
         run: python3 scripts/build-diarization.py
       - name: Community test APK
