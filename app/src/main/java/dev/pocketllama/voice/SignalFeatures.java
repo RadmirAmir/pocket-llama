@@ -9,6 +9,7 @@ public final class SignalFeatures {
     private final boolean kaldi;
     private final double[] window, power, frame, real, imag;
     private final double[][] weights;
+    private final int[] firstBin, pastBin;
     private final double[][] subR, subI;
     private final double[][] twR, twI;
     public SignalFeatures(boolean speaker) {
@@ -19,6 +20,7 @@ public final class SignalFeatures {
                 ? Math.pow(0.5 - 0.5 * Math.cos(2*Math.PI*i/(win-1)), 0.85)
                 : 0.5 - 0.5 * Math.cos(2*Math.PI*i/win);
         weights = new double[bins][power.length];
+        firstBin = new int[bins]; pastBin = new int[bins];
         double low = speaker ? mel(20) : 0, high = mel(8000);
         for(int b=0;b<bins;b++) {
             double left = low + (high-low)*b/(bins+1), mid = low+(high-low)*(b+1)/(bins+1), right=low+(high-low)*(b+2)/(bins+1);
@@ -27,6 +29,12 @@ public final class SignalFeatures {
                 double x=speaker?mel(f):f, l=speaker?left:hz(left), m=speaker?mid:hz(mid), r=speaker?right:hz(right);
                 weights[b][k]=Math.max(0,Math.min((x-l)/(m-l),(r-x)/(r-m)));
             }
+            // Triangular mel filters have small contiguous support. Preserve the
+            // original summation order while skipping all the zero coefficients.
+            int first=0, end=power.length;
+            while(first<end && weights[b][first]==0)first++;
+            while(end>first && weights[b][end-1]==0)end--;
+            firstBin[b]=first; pastBin[b]=end;
         }
         if (!speaker) {
             subR=new double[5][64]; subI=new double[5][64]; twR=new double[power.length][5]; twI=new double[power.length][5];
@@ -48,7 +56,7 @@ public final class SignalFeatures {
             for(int j=0;j<win;j++)frame[j]*=window[j];
             spectrum();
             for(int b=0;b<bins;b++) {
-                double v=0;for(int k=0;k<power.length;k++)v+=weights[b][k]*power[k];
+                double v=0;for(int k=firstBin[b];k<pastBin[b];k++)v+=weights[b][k]*power[k];
                 float log=(float)Math.log(kaldi?Math.max(1.1920928955078125e-7,v):Math.max(1e-9,Math.min(1e9,v)));
                 result[kaldi?t*bins+b:b*count+t]=log;
             }

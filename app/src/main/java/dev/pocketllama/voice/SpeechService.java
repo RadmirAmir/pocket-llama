@@ -109,7 +109,7 @@ public final class SpeechService extends Service {
         guard();store.speakerSegments(id,segments);
     }
     private void transcribe(PcmFile audio,File models,boolean diarize,String language)throws Exception{
-        progress(language.equals("en")?"Loading Moonshine Streaming Medium…":"Загрузка GigaAM v3…",0.32);
+        progress(language.equals("en")?"Loading Moonshine Streaming Medium…":"Загрузка GigaAM v4…",0.32);
         try (SpeechRecognizer asr = language.equals("en")
                 ? new MoonshineAsr(MoonshineAssets.prepare(this)) : new SpeechModels.Asr(models, 2)) {
             activeAsr = asr;

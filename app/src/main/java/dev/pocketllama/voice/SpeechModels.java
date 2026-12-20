@@ -24,41 +24,57 @@ public final class SpeechModels {
     }
     public static final class Asr implements SpeechRecognizer {
         private final OrtSession session;
-        private final SignalFeatures frontend=new SignalFeatures(false);
-        private final String[] tokens=new String[256];
+        private final SignalFeatures frontend = new SignalFeatures(false);
+        private final GigaAmCtc decoder;
         private final OrtSession.RunOptions run;
-        public Asr(File dir,int threads)throws Exception {
-            try(BufferedReader reader=new BufferedReader(new InputStreamReader(new FileInputStream(new File(dir,"tokens.tsv")),StandardCharsets.UTF_8))){
-                String line;int n=0;while((line=reader.readLine())!=null){String[] p=line.split("\t",3);if(p.length!=3)throw new IOException("Повреждён tokenizer");int id=Integer.parseInt(p[0]);tokens[id]=p[1].equals("control")?"":p[1].equals("unknown")?"⁇":p[2];n++;}if(n!=256)throw new IOException("Нужен GigaAM v3 e2e CTC tokenizer (256)");
+
+        public Asr(File dir, int threads) throws Exception {
+            try (BufferedReader reader = java.nio.file.Files.newBufferedReader(
+                    new File(dir, "tokens.txt").toPath(), StandardCharsets.UTF_8)) {
+                decoder = new GigaAmCtc(reader);
             }
-            run=new OrtSession.RunOptions();session=open(new File(dir,"gigaam.int8.onnx"),threads);
+            session = open(new File(dir, "gigaam-v4.int8.onnx"), threads);
+            try {
+                run = new OrtSession.RunOptions();
+            } catch (Exception failure) {
+                session.close();
+                throw failure;
+            }
         }
-        public void cancel(){try{run.setTerminate(true);}catch(Exception ignored){}}
-        public List<Word> recognize(float[] pcm,long offsetMs)throws Exception {
-            if(pcm.length>16000*30)throw new IOException("ASR окно превышает 30 секунд");
-            float[] features=frontend.extract(pcm);int frames=frontend.frames(pcm.length);
-            try(OnnxTensor f=OnnxTensor.createTensor(ENV,FloatBuffer.wrap(features),new long[]{1,64,frames});
-                OnnxTensor len=OnnxTensor.createTensor(ENV,LongBuffer.wrap(new long[]{frames}),new long[]{1});
-                OrtSession.Result result=session.run(new HashMap<String,OnnxTensor>(){{put("features",f);put("feature_lengths",len);}},run)) {
-                OnnxTensor probs=(OnnxTensor)result.get("log_probs").get();long[] shape=probs.getInfo().getShape();
-                int t=(int)shape[1],classes=(int)shape[2];if(classes!=257)throw new IOException("Неверная ASR модель: требуется e2e CTC 257 classes");
-                Object lengths=result.get("encoded_lengths").get().getValue();
-                int valid=lengths instanceof int[]?((int[])lengths)[0]:(int)((long[])lengths)[0];valid=Math.min(t,valid);
-                FloatBuffer values=probs.getFloatBuffer();ArrayList<Word> words=new ArrayList<>();
-                StringBuilder word=new StringBuilder();long wordStart=offsetMs,wordEnd=offsetMs;int previous=-1;
-                double shift=(pcm.length/16.0)/Math.max(1,valid);
-                for(int i=0;i<valid;i++) {
-                    int best=0;float score=-Float.MAX_VALUE;for(int j=0;j<classes;j++){float v=values.get(i*classes+j);if(v>score){score=v;best=j;}}
-                    if(best!=256&&best!=previous){String piece=tokens[best];long start=offsetMs+Math.round(i*shift),end=Math.min(offsetMs+pcm.length/16,offsetMs+Math.round((i+1)*shift));
-                        for(int k=0;k<piece.length();k++){char c=piece.charAt(k);if(c=='▁'){if(word.length()>0){words.add(new Word(word.toString(),wordStart,Math.max(wordStart+1,wordEnd)));word.setLength(0);}wordStart=start;}else{if(word.length()==0)wordStart=start;word.append(c);wordEnd=end;}}
-                    }
-                    previous=best;
+
+        @Override public void cancel() {
+            try { run.setTerminate(true); } catch (Exception ignored) {}
+        }
+
+        @Override public List<Word> recognize(float[] pcm, long offsetMs) throws Exception {
+            if (pcm.length > 16000 * 30) throw new IOException("ASR окно превышает 30 секунд");
+            if (pcm.length < 320) return Collections.emptyList();
+            int frames = frontend.frames(pcm.length);
+            try (OnnxTensor features = OnnxTensor.createTensor(ENV, FloatBuffer.wrap(frontend.extract(pcm)),
+                         new long[]{1, 64, frames});
+                 OnnxTensor length = OnnxTensor.createTensor(ENV, LongBuffer.wrap(new long[]{frames}),
+                         new long[]{1})) {
+                Map<String, OnnxTensor> inputs = new HashMap<>();
+                inputs.put("features", features);
+                inputs.put("feature_lengths", length);
+                try (OrtSession.Result result = session.run(inputs, run)) {
+                    OnnxTensor probs = (OnnxTensor) result.get("log_probs").orElseThrow(
+                            () -> new IOException("GigaAM v4: missing log_probs"));
+                    long[] shape = probs.getInfo().getShape();
+                    if (shape.length != 3 || shape[0] != 1 || shape[2] != GigaAmCtc.CLASSES)
+                        throw new IOException("Expected GigaAM v4 E2E CTC (146 classes)");
+                    long[] valid = (long[]) result.get("encoded_lengths").orElseThrow(
+                            () -> new IOException("GigaAM v4: missing encoded_lengths")).getValue();
+                    if (valid.length != 1) throw new IOException("GigaAM v4: invalid batch");
+                    return decoder.decode(probs.getFloatBuffer(), Math.toIntExact(shape[1]),
+                            Math.toIntExact(valid[0]), pcm.length, offsetMs);
                 }
-                if(word.length()>0)words.add(new Word(word.toString(),wordStart,Math.max(wordStart+1,wordEnd)));
-                return words;
             }
         }
-        @Override public void close()throws Exception{try{session.close();}finally{run.close();}}
+
+        @Override public void close() throws Exception {
+            try { session.close(); } finally { run.close(); }
+        }
     }
     public static final class Speaker implements AutoCloseable {
         private final OrtSession session;private final SignalFeatures frontend=new SignalFeatures(true);

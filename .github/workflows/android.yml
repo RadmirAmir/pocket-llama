@@ -99,6 +99,7 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             artifacts/*.aab
   search-runtime:
+    name: Android runtime checks
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -120,12 +121,17 @@ jobs:
           python3 scripts/prepare-video.py
           python3 scripts/prepare-search.py --abi x86_64
           python3 scripts/build-search-test.py
+      - name: Restore verified speech and OCR test models
+        run: |
+          python3 -m pip install PyYAML==6.0.3
+          python3 scripts/prepare-speech.py
+          python3 scripts/prepare-ocr.py
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Actual Android CPython, native parsers and cancellation
+      - name: On-device ASR, OCR, CPython, native parsers and cancellation
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -135,7 +141,9 @@ jobs:
           ram-size: 3072M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/test-search-android.sh
+          script: |
+            bash scripts/test-search-android.sh
+            python3 scripts/test-inference-android.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

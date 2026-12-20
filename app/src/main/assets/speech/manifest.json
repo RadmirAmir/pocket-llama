@@ -1,15 +1,20 @@
 {
-  "version": 1,
+  "version": 2,
+  "model": "GigaAM v4 E2E CTC INT8",
+  "languages": [
+    "ru",
+    "en"
+  ],
   "files": [
     {
-      "name": "campplus.onnx",
-      "bytes": 28281164,
-      "sha256": "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2"
+      "name": "gigaam-v4.int8.onnx",
+      "bytes": 242080937,
+      "sha256": "0f61ec8ca69517cb68e24531c5000053b80ab84cf7071cc294571edfae493462"
     },
     {
-      "name": "gigaam.int8.onnx",
-      "bytes": 224907756,
-      "sha256": "66b97bc75df595967e8eaddb9c1835d3f8865fff21ad9f28987ac333972e0ae4"
+      "name": "tokens.txt",
+      "bytes": 843,
+      "sha256": "c6a37fab667d53c37e66835c90083808daa116c3993c5e93ce518b5a3896de6e"
     },
     {
       "name": "silero.onnx",
@@ -17,9 +22,9 @@
       "sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
     },
     {
-      "name": "tokens.tsv",
-      "bytes": 3790,
-      "sha256": "41ff316979963f8629feba77fc4f8041930f4ef80cb7ad308feb06e91dcff299"
+      "name": "campplus.onnx",
+      "bytes": 28281164,
+      "sha256": "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2"
     }
   ]
 }

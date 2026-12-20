@@ -1,12 +1,20 @@
 {
   "models": [
     {
-      "name": "gigaam.int8.onnx",
-      "url": "https://huggingface.co/vvpreo/gigaam-v3-onnx/resolve/03cf125f754af526260037bc96f4edf0642e963b/v3_e2e_ctc.int8.onnx",
-      "sha256": "c1f03c86a725bd1c8815375bf4a9fdc812ec9927c204df45e85734760d8f9308",
-      "bytes": 224905716,
-      "source": "vvpreo/gigaam-v3-onnx",
-      "revision": "03cf125f754af526260037bc96f4edf0642e963b"
+      "name": "gigaam-v4.int8.onnx",
+      "url": "https://huggingface.co/ai-babai/gigaam-v4-onnx/resolve/d39e2a200f596315acef7003d246b65a73e9a327/ctc-e2e/model.int8.onnx",
+      "sha256": "0f61ec8ca69517cb68e24531c5000053b80ab84cf7071cc294571edfae493462",
+      "bytes": 242080937,
+      "source": "ai-babai/gigaam-v4-onnx",
+      "revision": "d39e2a200f596315acef7003d246b65a73e9a327"
+    },
+    {
+      "name": "tokens.txt",
+      "url": "https://huggingface.co/ai-babai/gigaam-v4-onnx/resolve/d39e2a200f596315acef7003d246b65a73e9a327/ctc-e2e/tokens.txt",
+      "sha256": "c6a37fab667d53c37e66835c90083808daa116c3993c5e93ce518b5a3896de6e",
+      "bytes": 843,
+      "source": "ai-babai/gigaam-v4-onnx",
+      "revision": "d39e2a200f596315acef7003d246b65a73e9a327"
     },
     {
       "name": "silero.onnx",
@@ -24,10 +32,5 @@
       "source": "csukuangfj/speaker-embedding-models",
       "revision": "0743f301363dec56491a490f6d6cbc9d67f9a3bf"
     }
-  ],
-  "mobile_conversion": {
-    "script": "scripts/prepare-speech.py",
-    "transform": "ConvInteger signed weights -> unsigned weights and zero points, exact shift +128, 51 nodes",
-    "output_sha256": "66b97bc75df595967e8eaddb9c1835d3f8865fff21ad9f28987ac333972e0ae4"
-  }
+  ]
 }
