@@ -1,4 +1,3 @@
-import android.graphics.*;
 import dev.pocketllama.voice.*;
 import dev.pocketllama.photo.*;
 import java.io.File;
@@ -35,28 +34,41 @@ public final class MobileInferenceTests {
     }
 
     private static void ocr(File dir) throws Exception {
-        Bitmap bitmap = Bitmap.createBitmap(1120, 720, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        canvas.drawColor(Color.WHITE);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setTextSize(44);
-        String[] rows = {"Москва 2026", "Pocket notes", "Привет мир", "Hello world",
-                "Бюджет 12500", "Project 42", "Русский текст", "English text"};
-        for (int i = 0; i < rows.length; i++) canvas.drawText(rows[i], 64, 75 + 80 * i, paint);
-        int[] pixels = new int[1120 * 720];
-        bitmap.getPixels(pixels, 0, 1120, 0, 0, 1120, 720);
-        bitmap.recycle();
+        byte[] luma = Files.readAllBytes(new File(dir, "page.gray").toPath());
+        int[] pixels = new int[luma.length];
+        for (int i=0; i<pixels.length; i++) pixels[i] = 0xff000000 | ((luma[i]&255)*0x010101);
         OcrRaster image = new OcrRaster(1120, 720, pixels);
-        OcrEngine ocr = new OcrEngine(dir);
-        for (int i = 0; i < 2; i++) {
-            long started = System.nanoTime();
-            List<OcrEngine.Line> lines = ocr.recognize(image, (done, total, partial) -> {});
-            StringBuilder text = new StringBuilder();
-            for (OcrEngine.Line line : lines) text.append(line.text).append(' ');
-            System.out.println("OCR elapsed_ms=" + (System.nanoTime()-started)/1000000 + " " + text);
-            String normalized = text.toString().toLowerCase(Locale.ROOT);
-            check(normalized.contains("москва") && normalized.contains("hello") &&
-                    normalized.contains("12500") && lines.size() == rows.length, "bilingual OCR");
+        try (OcrEngine ocr = new OcrEngine(dir)) {
+            String first = null;
+            for (int i = 0; i < 2; i++) {
+                int[] batches = {0, 0};
+                long started = System.nanoTime();
+                List<OcrEngine.Line> lines = ocr.recognize(image, (done, total, partial) -> {
+                    if (done > 0) {
+                        check(done > batches[1] && done <= total, "ordered progress");
+                        batches[0]++;
+                        batches[1] = done;
+                    }
+                });
+                StringBuilder text = new StringBuilder();
+                for (OcrEngine.Line line : lines) text.append(line.text).append(' ');
+                System.out.println("OCR elapsed_ms=" + (System.nanoTime()-started)/1000000 +
+                        " batches=" + batches[0] + " lines=" + lines.size() + " " + text);
+                String normalized = text.toString().toLowerCase(Locale.ROOT);
+                check(normalized.contains("москва") && normalized.contains("hello") &&
+                        normalized.contains("12500") && lines.size() == 8, "bilingual OCR");
+                check(normalized.indexOf("москва") < normalized.indexOf("hello"), "line order");
+                check(batches[1] == 8 && batches[0] < 8, "short lines were batched");
+                if (first == null) first = normalized;
+                else check(first.equals(normalized), "session reuse changed the page");
+            }
+            java.util.Arrays.fill(pixels, 0xffffffff);
+            check(ocr.recognize(image, (d,t,p)->{}).isEmpty(), "stale text on blank page");
+            ocr.cancel();
+            try {
+                ocr.recognize(image, (d,t,p)->{});
+                throw new AssertionError("ignored cancellation");
+            } catch (InterruptedException expected) {}
         }
     }
 

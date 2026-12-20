@@ -11,6 +11,8 @@ import uuid
 import wave
 import zipfile
 
+from PIL import Image, ImageDraw, ImageFont
+
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'app/src/main/assets'
 SRC = ROOT / 'app/src/main/java/dev/pocketllama'
@@ -41,7 +43,16 @@ def test(work):
     abi = subprocess.check_output(['adb', 'shell', 'getprop', 'ro.product.cpu.abi'], text=True).strip()
     if abi not in ('x86_64', 'arm64-v8a'):
         raise ValueError('Expected Android ARM64 or x86_64')
-    files = []
+    # app_process has no application font initialization. Use a fixed image for OCR.
+    page = Image.new('L', (1120, 720), 255)
+    draw = ImageDraw.Draw(page)
+    font = ImageFont.truetype(str(ASSETS / 'fonts/Manrope.ttf'), 44)
+    rows = ['Москва 2026', 'Pocket notes', 'Привет мир', 'Hello world',
+            'Бюджет 12500', 'Project 42', 'Русский текст', 'English text']
+    for i, text in enumerate(rows):
+        draw.text((64, 22 + i * 80), text, font=font, fill=0)
+    (work / 'page.gray').write_bytes(page.tobytes())
+    files = [work / 'page.gray']
     for lang, (url, sha) in SAMPLES.items():
         path = work / (lang + '.wav')
         fetch(url, sha, path)

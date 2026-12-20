@@ -93,6 +93,16 @@ jobs:
         run: python3 scripts/build-diarization.py
       - name: Community test APK
         run: ./gradlew --no-daemon -Ppocket.channel=community assembleDebug
+      - name: Check preview identity, native CPU variants and bundled models
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep -F "package: name='dev.pocketllama.preview'"
+          python3 scripts/check-mobile-apk.py "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pocket-ARM64-preview
+          compression-level: 0
+          path: app/build/outputs/apk/debug/*.apk*
       - name: Play bundle with install-time AI packs
         run: |
           python3 scripts/prepare-build-tools.py
@@ -100,10 +110,8 @@ jobs:
           python3 scripts/build-play-bundle.py --bundletool build/tools/bundletool.jar
       - uses: actions/upload-artifact@v4
         with:
-          name: pocket-android-preview
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            artifacts/*.aab
+          name: pocket-play-bundle
+          path: artifacts/*.aab
   search-runtime:
     name: Android runtime checks
     runs-on: ubuntu-latest
@@ -129,9 +137,10 @@ jobs:
           python3 scripts/build-search-test.py
       - name: Restore verified speech and OCR test models
         run: |
-          python3 -m pip install PyYAML==6.0.3
+          python3 -m pip install PyYAML==6.0.3 Pillow==12.2.0
           python3 scripts/prepare-speech.py
           python3 scripts/prepare-ocr.py
+          python3 scripts/prepare-security.py
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -150,6 +159,7 @@ jobs:
           script: |
             bash scripts/test-search-android.sh
             python3 scripts/test-inference-android.py
+            python3 scripts/test-video-android.py --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME" --fixture tests/fixtures/video-tone.m4a
       - uses: actions/upload-artifact@v4
         if: always()
         with:

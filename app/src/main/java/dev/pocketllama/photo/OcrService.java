@@ -32,6 +32,8 @@ public final class OcrService extends Service {
         try(ModelLease lease=awaitLease();SuryaPipeline pipeline=new SuryaPipeline(this,store,this::check)){
             String chosen=details?"surya":document.optString("engine","surya");File model=null,paddle=null;
             if(chosen.equals("surya")){surya=pipeline;assets=new SuryaAssets(this);model=assets.prepare((done,total,stage)->{check();status(stage+" · "+(done/1048576)+" / "+(total/1048576)+" МБ",0);});assets=null;}else paddle=OcrAssets.prepare(this);
+            try (OcrEngine documentEngine = paddle == null ? null : new OcrEngine(paddle)) {
+            engine = documentEngine;
             int finished=0,errors=0;String failure="";
             for(int i=0;i<pages.length();i++){check();pageStarted=SystemClock.elapsedRealtime();pageId=pages.getString(i);JSONObject page=store.get(pageId);if(!details&&page.optString("state").equals("done")&&page.optString("engine","paddle").equals(chosen)){finished++;continue;}
                 store.beginInService(pageId);final int index=i,total=pages.length();
@@ -44,13 +46,14 @@ public final class OcrService extends Service {
                         };
                         if(details)pipeline.details(pageId,model,progress);else pipeline.page(pageId,model,progress);
                     }
-                    else {Bitmap bitmap=ScanImages.render(store.image(pageId,false),page,4096);OcrRaster raster;try{raster=ScanImages.raster(bitmap);}finally{bitmap.recycle();}engine=new OcrEngine(paddle);List<OcrEngine.Line> lines=engine.recognize(raster,(done,count,partial)->{check();long now=SystemClock.elapsedRealtime();if(done==0||done==count||now-lastProgress>1000){lastProgress=now;String message="Страница "+(index+1)+" / "+total+" · строки "+done+" / "+count;store.progress(pageId,"processing",message,count==0?0:(double)done/count,partial,true);status(message,(index+(count==0?0:(double)done/count))/total);}});check();store.progress(pageId,"done","Paddle: текст готов. Разметка и структура таблиц доступны в Surya.",1,lines,true);engine=null;}
+                    else {Bitmap bitmap=ScanImages.render(store.image(pageId,false),page,4096);OcrRaster raster;try{raster=ScanImages.raster(bitmap);}finally{bitmap.recycle();}List<OcrEngine.Line> lines=documentEngine.recognize(raster,(done,count,partial)->{check();long now=SystemClock.elapsedRealtime();if(done==0||done==count||now-lastProgress>1000){lastProgress=now;String message="Страница "+(index+1)+" / "+total+" · строки "+done+" / "+count;store.progress(pageId,"processing",message,count==0?0:(double)done/count,partial,true);status(message,(index+(count==0?0:(double)done/count))/total);}});check();store.progress(pageId,"done","Paddle: текст готов. Разметка и структура таблиц доступны в Surya.",1,lines,true);}
                     finished++;
-                }catch(InterruptedException e){throw e;}catch(Exception e){check();errors++;failure=message(e);store.progress(pageId,"interrupted","Страница прервана. "+failure,0,Collections.emptyList(),false);if(e instanceof IOException&&!(e instanceof SuryaRuntime.Incomplete))break;}finally{engine=null;}
+                }catch(InterruptedException e){throw e;}catch(Exception e){check();errors++;failure=message(e);store.progress(pageId,"interrupted","Страница прервана. "+failure,0,Collections.emptyList(),false);if(e instanceof IOException&&!(e instanceof SuryaRuntime.Incomplete))break;}
             }
             check();
             if(details&&finished==pages.length()){boolean allDone=true;for(int i=0;i<documentPages.length();i++)allDone&=store.get(documentPages.getString(i)).optString("state").equals("done");documents.progress(id,allDone?"done":"ready","Сетки таблиц уточнены. Текст и ручные исправления сохранены.",allDone?1:0);}
             else documents.progress(id,finished==pages.length()?"done":"interrupted",finished==pages.length()?"Документ распознан · "+finished+" стр. Проверьте важные цифры.":"Готово страниц: "+finished+" / "+pages.length()+". Можно продолжить. "+failure,(double)finished/pages.length());
+            } finally { engine = null; }
         }
     }catch(Throwable e){Thread.interrupted();try{if(store!=null&&pageId!=null)store.progress(pageId,"interrupted",cancelled?"Остановлено. Готовые области сохранены.":message(e),0,Collections.emptyList(),false);if(documents!=null)documents.progress(id,"interrupted",cancelled?"Остановлено. Готовые страницы и области сохранены; можно продолжить.":"Обработка прервана. "+message(e),0);}catch(Exception ignored){}}
     finally{try{if(store!=null)store.finishJob();}catch(Exception ignored){}runningThread=null;engine=null;surya=null;assets=null;if(wake!=null&&wake.isHeld())wake.release();new Handler(Looper.getMainLooper()).post(()->{stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();});}}

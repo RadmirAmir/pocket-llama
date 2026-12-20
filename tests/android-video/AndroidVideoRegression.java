@@ -35,10 +35,18 @@ public final class AndroidVideoRegression {
   try(PcmFile pcm=new PcmFile(audio,false,Vault.key(c))){float[] sound=pcm.read(16000,16000);double energy=0;for(float f:sound)energy+=f*f;check(energy>1,"decoded signal contains fixture tone");check(pcm.samples()==samples,"encrypted PCM reopens after decode");}
   for(int old:new int[]{1,2,4}){
    Context legacy=context(new File(root,"upgrade"+old),nativeDir,assets);String id;
+   String partial=UUID.randomUUID().toString(), pending=UUID.randomUUID().toString();
    try(net.zetetic.database.sqlcipher.SQLiteOpenHelper h=old==1?new LegacyVoiceStore1(legacy):old==2?new LegacyVoiceStore2(legacy):new LegacyVoiceStore4(legacy)){
     net.zetetic.database.sqlcipher.SQLiteDatabase db=h.getWritableDatabase();id=UUID.randomUUID().toString();db.execSQL("INSERT INTO meetings(id,title,summary,created,samples,state) VALUES(?,?,?,?,?,?)",new Object[]{id,"Старая запись · тест","Сохранённый конспект",1,32000,"done"});db.execSQL("INSERT INTO turns(mid,idx,start,end,speaker,text) VALUES(?,?,?,?,?,?)",new Object[]{id,1,0,1000,1,"Не потерять эту реплику"});
+    for(String key:new String[]{partial,pending})db.execSQL("INSERT INTO meetings(id,title,created,samples,state) VALUES(?,?,?,?,?)",new Object[]{key,"Пауза",2,16000,"interrupted"});
+    db.execSQL("INSERT INTO parts(mid,idx) VALUES(?,0)",new Object[]{partial});
    }
    try(VoiceStore store=new VoiceStore(legacy)){
+    check(store.get(pending).getString("asr_engine").equals(VoiceStore.CURRENT_ASR),"pending job uses v4");
+    check(store.get(id).getString("asr_engine").equals("legacy"),"old transcript keeps engine marker");
+    check(store.get(partial).getString("asr_engine").equals("legacy")&&store.partDone(partial,0),"empty checkpoint remains legacy");
+    store.restartRecognition(partial);
+    check(store.get(partial).getString("asr_engine").equals(VoiceStore.CURRENT_ASR)&&!store.partDone(partial,0),"explicit restart uses v4");
     check(store.getWritableDatabase().getVersion()==4,"v"+old+" upgrades to schema 4");JSONObject row=store.get(id);check(row.getString("diarization_engine").equals("cam++"),"legacy speaker engine preserved");check(row.optString("asr_language").equals("ru"),"legacy transcript keeps Russian ASR default");check(row.getString("title").equals("Старая запись · тест")&&row.getString("summary").equals("Сохранённый конспект"),"v"+old+" keeps original text and summary");check(row.optString("video_url").isEmpty()&&row.optInt("auto_summary")==0,"legacy row has neutral video defaults");
     try(Cursor turns=store.turns(id)){check(turns.moveToFirst()&&turns.getString(4).contains("Не потерять"),"v"+old+" retains transcript");}
     String video=store.create("Новый ролик",false,0);ContentValues meta=new ContentValues();meta.put("video_url",url);meta.put("auto_summary",1);store.update(video,meta);store.startJob(video,"downloading");check(store.anyBusy()&&VoiceStore.busy("downloading"),"download reserves cross-process job slot");

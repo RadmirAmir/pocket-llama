@@ -49,7 +49,8 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 d.execSQL("ALTER TABLE meetings ADD COLUMN asr_engine TEXT NOT NULL DEFAULT 'legacy'");
                 // Empty CTC output still has a durable part. Never mix model versions.
                 d.execSQL("UPDATE meetings SET asr_engine=? WHERE asr_done=0 AND NOT EXISTS " +
-                        "(SELECT 1 FROM parts WHERE mid=meetings.id)", new Object[]{CURRENT_ASR});
+                        "(SELECT 1 FROM parts WHERE mid=meetings.id) AND NOT EXISTS " +
+                        "(SELECT 1 FROM turns WHERE mid=meetings.id)", new Object[]{CURRENT_ASR});
             }
             if(!present)d.execSQL("ALTER TABLE meetings ADD COLUMN diarization_engine TEXT NOT NULL DEFAULT 'cam++'");
             d.execSQL("CREATE TABLE IF NOT EXISTS speaker_segments(mid TEXT REFERENCES meetings(id) ON DELETE CASCADE,idx INTEGER,start INTEGER NOT NULL,end INTEGER NOT NULL,speaker INTEGER NOT NULL CHECK(speaker BETWEEN 1 AND 8),PRIMARY KEY(mid,idx))");
