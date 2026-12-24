@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 import zipfile
+from pokka_assets import packaged_name
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,20 +30,24 @@ def check(apk):
                 variants.add(digest(binary))
                 print('Packaged', name, archive.getinfo(name).file_size)
         assert len(variants) == 3, 'CPU binaries must be distinct'
-        assert archive.getinfo('lib/arm64-v8a/libpocket_pokka.so').file_size > 100000
+        worker = 'lib/arm64-v8a/libpocket_pokka.so'
+        assert names.count(worker) == 1 and archive.getinfo(worker).file_size > 100000
+        with archive.open(worker) as binary:
+            header = binary.read(20)
+            assert header[:6] == b'\x7fELF\x02\x01' and header[16:20] == b'\x03\x00\xb7\x00', 'Android ARM64 PIE required'
+        for asset in ('studio.html', 'studio.js', 'speech.js', 'speech.css', 'i18n-en.json'):
+            assert archive.read('assets/' + asset) == (ROOT / 'app/src/main/assets' / asset).read_bytes(), asset
         for group in ('speech', 'ocr', 'diarization', 'pokka'):
             folder = 'assets/' + group + '/'
             manifest = (ROOT / 'pokka.lock.json' if group == 'pokka' else ROOT / 'app/src/main' / folder / 'manifest.json').read_bytes()
             assert archive.read(folder + 'manifest.json') == manifest
             for item in json.loads(manifest)['files']:
-                name = folder + item['name']
-                if group == 'pokka' and name.endswith('.gz'):
-                    name += '.pokka'
+                name = folder + (packaged_name(item['name']) if group == 'pokka' else item['name'])
                 assert names.count(name) == 1 and archive.getinfo(name).file_size == item['bytes'], name
                 with archive.open(name) as stream:
                     assert digest(stream) == item['sha256'], name
     apk.with_suffix('.apk.sha256').write_text(checksum + '  ' + apk.name + '\n')
-    print('PASS: both CPU profiles, dispatcher and all offline model digests')
+    print('PASS: both CPU profiles, dispatcher, ARM64 Pokka, reader UI and offline model digests')
 
 
 if __name__ == '__main__':

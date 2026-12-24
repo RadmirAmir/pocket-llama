@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 preview · local speech synthesis
+
+- Open Read aloud in Recordings or listen directly to a completed video or recorder summary.
+- Stream Pokka Mini Q8 to Android at 24 kHz. Choose Russian or English, two voices per language and 0.8× to 1.5× playback. Automatic language selection runs per fragment.
+- Keep generated audio in memory and stop playback on backgrounding, lock and headphone removal.
+- Install as Pocket Voice alongside existing encrypted vaults. See [installation notes](docs/RELEASE-NOTES-0.16.0.md).
+
 ## 0.15.0 preview — bilingual offline speech and mobile inference
 
 - Use one GigaAM v4 INT8 recognizer for both languages. Keep completed transcripts intact and require confirmation before restarting an incomplete transcript from a different model.

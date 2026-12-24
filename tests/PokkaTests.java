@@ -31,6 +31,9 @@ public final class PokkaTests {
         check(SpeechText.prepare(summary,true).equals(Arrays.asList("Главное.","Бюджет утвердили.","Read the notes.")));
         check(SpeechText.prepare("Привет!\nHello world.",false).equals(Arrays.asList("Привет!","Hello world.")));
         check(SpeechText.prepare("Сумма 12.50 [#11]",false).get(0).equals("Сумма 12.50 [#11]"));
+        String placeholders = "Встреча в пять.\n## Решения\nНе зафиксировано.\n\n## Tasks\nNot recorded.\n";
+        check(SpeechText.prepare(placeholders,true).equals(Arrays.asList("Встреча в пять.")));
+        check(SpeechText.prepare(placeholders,false).size()==5);
         char[] letters = new char[SpeechText.TEXT_LIMIT];
         Arrays.fill(letters, 'я');
         String large = new String(letters);

@@ -5,18 +5,24 @@
 [Architecture and extension boundaries](ARCHITECTURE.md) documents resource
 ownership, speech checkpoint compatibility, UI transport and future platform work.
 
-Use JDK 17, Python 3.11+, Android SDK platform 36, build-tools 36.0.0 and NDK r28.2.13676358. Native builds require CMake and Ninja. The Gradle wrapper pins its distribution SHA-256.
+Use JDK 17, Python 3.11+, Android SDK platform 36, build-tools 36.0.0 and NDK r28.2.13676358. Native builds require CMake, Ninja and rustup on Linux. The Gradle wrapper pins its distribution SHA-256.
 
 ```bash
 python3 -m pip install -r requirements-build.txt
 python3 scripts/prepare-runtime.py
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+bash scripts/build-pokka.sh aarch64-linux-android
 bash scripts/build-native.sh cpu
 bash scripts/build-native.sh cpu-fast
 python3 scripts/build-diarization.py
 ./gradlew -Ppocket.channel=community :app:assemblePreview
 ```
 
-The bootstrap verifies pinned runtime, speech and OCR assets. The ARMv8-A dispatcher uses the fast build only when the required CPU features are available. The non-debuggable `app/build/outputs/apk/preview/app-preview.apk` uses a test certificate and the isolated community ID `dev.pocketllama.preview`. Debug builds also use a `.preview` suffix. Release IDs follow the table below. Keep all weights, native outputs, caches and signing credentials out of git.
+The bootstrap verifies pinned runtime, speech and OCR assets. The ARMv8-A dispatcher uses the fast build only when the required CPU features are available. The non-debuggable `app/build/outputs/apk/preview/app-preview.apk` uses a test certificate and the isolated community ID `dev.pocketllama.preview.tts`. Debug builds use a `.preview` suffix. Release IDs follow the table below. Keep all weights, native outputs, caches and signing credentials out of git.
+
+Pokka Mini uses the runtime commit and 12 file hashes in `pokka.lock.json`. The build script installs the pinned Rust toolchain and builds the CPU worker with Cargo's locked dependencies. The community APK contains the models. Play installs them in the speech pack. The initial reader session verifies and copies about 138 MB to the app's private no-backup directory. Compressed dictionaries have a temporary extra suffix in the Android package to preserve their exact bytes.
+
+For playback checks on a fresh Android x86_64 emulator, run `bash scripts/build-pokka.sh x86_64-linux-android` and `python3 scripts/test-tts-android.py`. This creates an isolated test app without network permission and exercises Android audio focus, playback, cancellation and a locked session. Run `python3 scripts/test-inference-android.py` for the separate synthesis and GigaAM round trip. Run `node scripts/test-tts-ui.cjs` with Playwright for the reader, recorded conversation and video views.
 
 The Nemotron candidate bundles an additional pinned Q8 speaker model and a
 separate portable CPU JNI library. See [DIARIZATION.md](DIARIZATION.md).

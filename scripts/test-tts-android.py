@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import zipfile
+from pokka_assets import packaged_name
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'app/src/main/java/dev/pocketllama'
@@ -40,7 +41,7 @@ def build(tmp):
     shutil.copyfile(ROOT / 'pokka.lock.json', assets / 'manifest.json')
     for item in spec['files']:
         name = item['name']
-        out = assets / (name + '.pokka' if name.endswith('.gz') else name)
+        out = assets / packaged_name(name)
         out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / '.cache/pokka' / spec['revision'] / name, out)
     # The real session implementation is used without instantiating any vault or PIN screens.

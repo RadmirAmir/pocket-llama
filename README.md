@@ -1,5 +1,7 @@
 <p align="center"><b>English</b> · <a href="README-RU.md">Русский</a></p>
 
+> **[Pocket Voice 0.16.0 · download Android ARM64](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.16.0-preview.1/PocketLlama-0.16.0-preview.1-arm64.apk)** · Read text and listen to video and recording summaries offline with Pokka Mini in Russian and English. The preview has a separate PIN and storage. Keep the original app installed. [Details](docs/RELEASE-NOTES-0.16.0.md)
+
 > **[Pocket Preview 0.15.0](docs/RELEASE-NOTES-0.15.0.md)** · GigaAM v4 handles English and Russian. This isolated build adds batched OCR, ARM64 acceleration and a configurable PIN delay. The guide below describes the earlier release.
 
 ![Pocket. Your AI. Your phone. Your business. Record conversations, scan documents and think things through offline.](docs/media/hero-en.png)

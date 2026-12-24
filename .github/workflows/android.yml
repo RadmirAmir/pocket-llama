@@ -233,8 +233,8 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       github.repository == 'RadmirAmir/pocket-llama' &&
-      github.ref == 'refs/heads/feature/gigaam-v4-mobile' &&
-      contains(github.event.head_commit.message, '[publish-mobile-preview]')
+      github.ref == 'refs/heads/codex/pokka-tts' &&
+      contains(github.event.head_commit.message, '[publish-pokka-preview]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -252,16 +252,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.15.0-preview.1
-          apk=PocketLlama-0.15.0-preview.1-arm64.apk
+          tag=v0.16.0-preview.1
+          apk=PocketLlama-0.16.0-preview.1-arm64.apk
           cd build/preview
           sha256sum --check app-preview.apk.sha256
           if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
           mv app-preview.apk "$apk"
           sha256sum "$apk" > SHA256SUMS.txt
           gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Pocket Preview 0.15.0 · GigaAM v4 · Android ARM64" \
-            --notes-file ../../docs/RELEASE-NOTES-0.15.0.md "$apk" SHA256SUMS.txt
+            --title "Pocket Voice 0.16.0 · Pokka Mini · Android ARM64" \
+            --notes-file ../../docs/RELEASE-NOTES-0.16.0.md "$apk" SHA256SUMS.txt
 
 # Preview builds use the temporary CI test certificate and an isolated package.
 # Production signing and store submission remain publisher-controlled.

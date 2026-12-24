@@ -1,5 +1,7 @@
 <p align="center"><a href="README.md">English</a> · <b>Русский</b></p>
 
+> **[Pocket Voice 0.16.0 · скачать APK для Android ARM64](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.16.0-preview.1/PocketLlama-0.16.0-preview.1-arm64.apk)** · Озвучивайте текст, итоги видео и записей диктофона на русском и английском без интернета. В превью отдельные PIN и хранилище. Оставьте прежнее приложение установленным. [Подробнее](docs/RELEASE-NOTES-0.16.0.md)
+
 > **[Pocket Preview 0.15.0](docs/RELEASE-NOTES-0.15.0.md)** · GigaAM v4 распознаёт русский и английский. Появились пакетное OCR, ускорение на совместимых ARM64 и настраиваемая задержка PIN. Установка отдельная. Ниже описана прежняя версия.
 
 ![Pocket. Личный ИИ. Только у вас. Записывайте разговоры, сканируйте документы и обсуждайте идеи без интернета.](docs/media/hero-ru.png)

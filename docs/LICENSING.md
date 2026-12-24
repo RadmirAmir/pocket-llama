@@ -4,6 +4,7 @@ Pocket's own code is Apache-2.0. Preserve all third-party notices. This document
 
 | Component | Declared license / treatment |
 | --- | --- |
+| [Pokka Mini](https://github.com/bgub/pokka/tree/13eb32dabc2c258e466e2f7f9c36a4fe9d13f4f0) and [Q8 bundle](https://huggingface.co/bgub/pokka/tree/b446ce463298e0b45565b8885c6ab5d74b5e141e/pokka-mini-web) | Apache-2.0. Includes Kyutai Mimi and preset attributions under CC BY 4.0 and CC0. Keep dictionary credits and [the voice notices](../notices/Pokka.txt). Only four stock RU/US English voices are bundled. |
 | llama.cpp and ONNX Runtime | MIT; sources and pinned versions are in the lock files and build scripts |
 | [GigaAM v4](https://huggingface.co/ai-sage/GigaAM-v4) and [ONNX export](https://huggingface.co/ai-babai/gigaam-v4-onnx/tree/d39e2a200f596315acef7003d246b65a73e9a327) | MIT. Preserve attribution and the model and conversion notices. See `speech-models.lock.json`. |
 | Moonshine Voice 0.1.5 and English Streaming Medium | MIT. Historical packages only. The locks and notices remain available for reconstruction. |
