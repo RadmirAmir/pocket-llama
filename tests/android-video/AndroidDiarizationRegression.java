@@ -17,8 +17,72 @@ public final class AndroidDiarizationRegression {
         System.out.println("OK " + label);
     }
 
+    private static void checkProjections(Context context, VoiceStore store) throws Exception {
+        String id = store.create("Резюме моста", true, 0);
+        store.getWritableDatabase().beginTransaction();
+        try {
+            for (int i = 0; i < 103; i++) {
+                String text = "Line " + i;
+                store.getWritableDatabase()
+                        .execSQL(
+                                "INSERT INTO turns(mid,idx,start,end,speaker,text,text_fold)"
+                                    + " VALUES(?,?,?,?,?,?,?)",
+                                new Object[] {
+                                    id,
+                                    i + 1,
+                                    i * 100,
+                                    (i + 1) * 100,
+                                    1,
+                                    text,
+                                    text.toLowerCase(Locale.ROOT)
+                                });
+            }
+            store.getWritableDatabase().setTransactionSuccessful();
+        } finally {
+            store.getWritableDatabase().endTransaction();
+        }
+        store.name(id, 2, "Рада");
+        store.flag(id, "asr_done", true);
+        store.editTurn(id, 101, 2, "МИР 10%_!");
+        ContentValues values = new ContentValues();
+        values.put("source_uri", "content://test/one");
+        values.put("summary_key", "internal");
+        values.put("summary", "hello");
+        store.update(id, values);
+        VoiceQueries q = new VoiceQueries(store, "test");
+        org.json.JSONObject snapshot = q.meeting(id, false), detail = q.meeting(id, true);
+        check(
+                !snapshot.has("source_uri")
+                        && !snapshot.has("summary")
+                        && !detail.has("summary_key")
+                        && detail.getBoolean("imported"),
+                "omit private import handles and compact snapshots");
+        check(
+                snapshot.getString("summaryTag").equals(detail.getString("summaryTag"))
+                        && detail.getInt("turnCount") == 103,
+                "consistent compact and full projections");
+        check(
+                q.turns(id, "", 0).getJSONArray("turns").length() == 100
+                        && q.turns(id, "", 100).getJSONArray("turns").length() == 3,
+                "bounded transcript page");
+        check(
+                q.turns(id, "мир 10%_", 0).getInt("total") == 1
+                        && q.turns(id, "_", 0).getInt("total") == 1,
+                "search uses edited text and literal wildcard characters");
+        check(
+                q.library("мир 10%_", 50).getJSONArray("items").length() == 1
+                        && q.library("РЕЗЮМЕ", 50).getJSONArray("items").length() == 1,
+                "folded title and turn lookup");
+        check(
+                q.sourceTurns(id, 10000).getInt("offset") == 100
+                        && q.source(id, 101).getString("name").equals("Рада"),
+                "source at contiguous page boundary and corrected speaker");
+        store.delete(context, id);
+    }
+
     public static void run(Context context) throws Exception {
         try (VoiceStore store = new VoiceStore(context)) {
+            checkProjections(context, store);
             String id = store.create("Speaker regression", true, 0);
             check(
                     store.get(id)

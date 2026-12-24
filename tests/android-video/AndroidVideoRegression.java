@@ -66,6 +66,7 @@ public final class AndroidVideoRegression {
   check(!new String(Files.readAllBytes(Vault.database(c).toPath()),java.nio.charset.StandardCharsets.ISO_8859_1).startsWith("SQLite format 3"),"database stays encrypted");
   File published=new File(root,"published.apk");
   if(published.isFile())AndroidPublishedKnowledgeRegression.run(published);
+  AndroidSettingsRegression.run(c);
   AndroidDiarizationRegression.run(c);
   AndroidNotesRegression.run(c);
   AndroidKnowledgeRegression.run(c);

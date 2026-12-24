@@ -45,33 +45,33 @@ public final class VoiceStore extends SQLiteOpenHelper {
                     + " 0,speakers_done INTEGER DEFAULT 0,asr_done INTEGER DEFAULT 0)");
         d.execSQL(
                 "CREATE TABLE regions(mid TEXT REFERENCES meetings(id) ON DELETE CASCADE,idx"
-                    + " INTEGER,start INTEGER,end INTEGER,PRIMARY KEY(mid,idx))");
+                        + " INTEGER,start INTEGER,end INTEGER,PRIMARY KEY(mid,idx))");
         d.execSQL(
                 "CREATE TABLE embeddings(mid TEXT REFERENCES meetings(id) ON DELETE CASCADE,idx"
-                    + " INTEGER,start INTEGER,end INTEGER,vector BLOB,speaker INTEGER DEFAULT"
-                    + " 0,score REAL DEFAULT 0,PRIMARY KEY(mid,idx))");
+                        + " INTEGER,start INTEGER,end INTEGER,vector BLOB,speaker INTEGER DEFAULT"
+                        + " 0,score REAL DEFAULT 0,PRIMARY KEY(mid,idx))");
         d.execSQL("CREATE INDEX embedding_time ON embeddings(mid,start,end)");
         d.execSQL(
                 "CREATE TABLE parts(mid TEXT REFERENCES meetings(id) ON DELETE CASCADE,idx"
-                    + " INTEGER,PRIMARY KEY(mid,idx))");
+                        + " INTEGER,PRIMARY KEY(mid,idx))");
         d.execSQL(
                 "CREATE TABLE words(mid TEXT REFERENCES meetings(id) ON DELETE CASCADE,part"
-                    + " INTEGER,idx INTEGER,start INTEGER,end INTEGER,speaker INTEGER,text"
-                    + " TEXT,PRIMARY KEY(mid,part,idx))");
+                        + " INTEGER,idx INTEGER,start INTEGER,end INTEGER,speaker INTEGER,text"
+                        + " TEXT,PRIMARY KEY(mid,part,idx))");
         d.execSQL("CREATE INDEX word_time ON words(mid,start)");
         d.execSQL(
                 "CREATE TABLE turns(mid TEXT REFERENCES meetings(id) ON DELETE CASCADE,idx"
-                    + " INTEGER,start INTEGER,end INTEGER,speaker INTEGER,text TEXT,PRIMARY"
-                    + " KEY(mid,idx))");
+                        + " INTEGER,start INTEGER,end INTEGER,speaker INTEGER,text TEXT,PRIMARY"
+                        + " KEY(mid,idx))");
         d.execSQL(
                 "CREATE TABLE names(mid TEXT REFERENCES meetings(id) ON DELETE CASCADE,speaker"
-                    + " INTEGER,name TEXT,PRIMARY KEY(mid,speaker))");
+                        + " INTEGER,name TEXT,PRIMARY KEY(mid,speaker))");
         d.execSQL(
                 "CREATE TABLE edits(mid TEXT REFERENCES meetings(id) ON DELETE CASCADE,idx"
-                    + " INTEGER,speaker INTEGER,text TEXT,PRIMARY KEY(mid,idx))");
+                        + " INTEGER,speaker INTEGER,text TEXT,PRIMARY KEY(mid,idx))");
         d.execSQL(
                 "CREATE TABLE notes(mid TEXT REFERENCES meetings(id) ON DELETE CASCADE,pass"
-                    + " INTEGER,idx INTEGER,text TEXT,PRIMARY KEY(mid,pass,idx))");
+                        + " INTEGER,idx INTEGER,text TEXT,PRIMARY KEY(mid,pass,idx))");
         folded(d);
         videos(d);
         languages(d);
@@ -129,7 +129,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
             if (!hasAsrEngine) {
                 d.execSQL(
                         "ALTER TABLE meetings ADD COLUMN asr_engine TEXT NOT NULL DEFAULT"
-                            + " 'legacy'");
+                                + " 'legacy'");
                 // Empty CTC output still has a durable part. Never mix model versions.
                 d.execSQL(
                         "UPDATE meetings SET asr_engine=? WHERE asr_done=0 AND NOT EXISTS "
@@ -140,7 +140,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
             if (!present)
                 d.execSQL(
                         "ALTER TABLE meetings ADD COLUMN diarization_engine TEXT NOT NULL DEFAULT"
-                            + " 'cam++'");
+                                + " 'cam++'");
             d.execSQL(
                     "CREATE TABLE IF NOT EXISTS speaker_segments(mid TEXT REFERENCES meetings(id)"
                         + " ON DELETE CASCADE,idx INTEGER,start INTEGER NOT NULL,end INTEGER NOT"
@@ -148,7 +148,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
                         + " KEY(mid,idx))");
             d.execSQL(
                     "CREATE INDEX IF NOT EXISTS speaker_segment_time ON"
-                        + " speaker_segments(mid,start,end)");
+                            + " speaker_segments(mid,start,end)");
             d.setTransactionSuccessful();
         } finally {
             d.endTransaction();
@@ -463,7 +463,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
         if (SpeakerDiarization.NEMOTRON.equals(engine) && expected > 1)
             throw new IOException(
                     "Nemotron определяет число спикеров автоматически (до 8). Для заданного лимита"
-                        + " выберите CAM++");
+                            + " выберите CAM++");
     }
 
     private static void reset(
@@ -616,7 +616,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
             try (Cursor c =
                     d.rawQuery(
                             "SELECT text,end FROM words WHERE mid=? AND part<? ORDER BY part"
-                                + " DESC,idx DESC LIMIT 1",
+                                    + " DESC,idx DESC LIMIT 1",
                             new String[] {id, "" + idx})) {
                 if (c.moveToFirst()) {
                     lastText = c.getString(0);
@@ -671,7 +671,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
             try (Cursor c =
                     d.rawQuery(
                             "SELECT start,end,speaker,text FROM words WHERE mid=? ORDER BY"
-                                + " part,idx",
+                                    + " part,idx",
                             new String[] {id})) {
                 while (c.moveToNext()) {
                     long s = c.getLong(0), e = c.getLong(1);
@@ -790,24 +790,28 @@ public final class VoiceStore extends SQLiteOpenHelper {
                                     : state.equals("downloading")
                                             ? dev.pocketllama.video.VideoImportService.alive(c)
                                             : workerAlive)) continue;
+            // File repair may verify hours of PCM. Do not keep the database locked while reading.
+            long repaired = -1;
+            if (recording || state.equals("processing") || state.equals("preparing")) {
+                File file = audio(c, id);
+                if (file.exists())
+                    try {
+                        repaired = PcmFile.repair(file, dev.pocketllama.security.Vault.key(c));
+                    } catch (IOException ignored) {
+                        /* retain the last durable sample count */
+                    }
+            }
             db.beginTransaction();
             try {
                 // A different process may have completed the job since the snapshot.
                 try (Cursor current =
                         db.rawQuery(
                                 "SELECT 1 FROM meetings WHERE id=? AND state=? AND"
-                                    + " COALESCE(heartbeat,0)=CAST(? AS INTEGER)",
+                                        + " COALESCE(heartbeat,0)=CAST(? AS INTEGER)",
                                 new String[] {id, state, job.optString("heartbeat", "0")})) {
                     if (!current.moveToFirst()) continue;
                 }
-                if (recording || state.equals("processing") || state.equals("preparing")) {
-                    File f = audio(c, id);
-                    if (f.exists())
-                        try {
-                            samples(id, PcmFile.repair(f, dev.pocketllama.security.Vault.key(c)));
-                        } catch (IOException ignored) {
-                        }
-                }
+                if (repaired >= 0) samples(id, repaired);
                 // A summary job never writes words. A legacy recording may only have turns.
                 if (state.equals("processing") && job.optInt("asr_done") == 0 && hasWords(db, id))
                     rebuildTurns(id);

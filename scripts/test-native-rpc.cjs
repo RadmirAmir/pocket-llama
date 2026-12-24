@@ -6,11 +6,11 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'app/src/main/assets/native-rpc.js'), 'utf8');
 
-function fixture(timeoutMs = 30000, sendOverride) {
+function fixture(timeoutMs = 30000, sendOverride, timeOrigin) {
     let now = 0, nextTimer = 0;
     const timers = new Map(), sent = [];
     const context = {
-        window: {},
+        window: {performance: {timeOrigin}},
         setTimeout(callback, delay) {
             const id = ++nextTimer;
             timers.set(id, {callback, due: now + delay});
@@ -88,6 +88,16 @@ function fixture(timeoutMs = 30000, sendOverride) {
     await assert.rejects(invalid.rpc.call('edit', cyclic), /circular/i);
     assert.equal(invalid.timers.size, 0, 'serialization failure retains no timer');
     assert.equal(invalid.sent.length, 0, 'invalid payload never reaches native code');
+
+    const oldPage = fixture(30000, undefined, 1234.5);
+    const newPage = fixture(30000, undefined, 1235.5);
+    const oldRequest = oldPage.rpc.call('detail');
+    const newRequest = newPage.rpc.call('detail');
+    const oldReply = {request: oldPage.sent[0].request, value: 'old'};
+    assert.equal(newPage.rpc.receive(oldReply), false, 'reloading a WebView invalidates previous page IDs');
+    oldPage.rpc.receive(oldReply);
+    newPage.rpc.receive({request: newPage.sent[0].request, value: 'new'});
+    assert.deepEqual(await Promise.all([oldRequest, newRequest]), ['old','new']);
 
     const unavailable = fixture(30000, null);
     await assert.rejects(unavailable.rpc.call('create'), /host unavailable/);

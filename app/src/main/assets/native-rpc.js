@@ -4,6 +4,10 @@
     // The host adapter sends three strings; the screen routes native reply data
     // to receive(). No Android globals, UI state, network or automatic retries.
     function create(options) {
+        // Android may finish a call from the previous WebView after a locale reload.
+        // Tag request IDs by document while keeping the native three-string API.
+        var origin = root.performance && root.performance.timeOrigin;
+        var prefix = Number.isFinite(origin) ? origin.toString(36) + '-' : '';
         var serial = 0;
         var pending = new Map();
         var formatError = options.formatError || String;
@@ -25,7 +29,7 @@
                 }
                 // Serialize before retaining a callback or scheduling a timer.
                 var payload = JSON.stringify(args || {});
-                var request = String(++serial);
+                var request = prefix + String(++serial);
                 var timer = setTimeout(function () {
                     var entry = take(request);
                     if (entry) entry.reject(new Error(options.timeoutMessage));
