@@ -287,6 +287,19 @@ public final class VoiceStore extends SQLiteOpenHelper {
         return dev.pocketllama.security.Vault.audio(c, id);
     }
 
+    JSONObject recognitionJob(String id) throws JSONException {
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT"
+                                    + " source_uri,video_url,asr_engine,diarize,expected,diarization_engine,vad_done,speakers_done,asr_done,auto_summary"
+                                    + " FROM meetings WHERE id=?",
+                                new String[] {id})) {
+            if (!c.moveToFirst()) throw new IllegalArgumentException("Запись не найдена");
+            return row(c);
+        }
+    }
+
     public JSONObject get(String id) throws JSONException {
         try (Cursor c =
                 getReadableDatabase()
@@ -661,40 +674,73 @@ public final class VoiceStore extends SQLiteOpenHelper {
             java.util.regex.Pattern.compile("^[.,!?;:]+$");
 
     public void rebuildTurns(String id) {
-        SQLiteDatabase d = getWritableDatabase();
-        d.beginTransaction();
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
         try {
-            d.delete("turns", "mid=?", new String[] {id});
-            int idx = 1, speaker = -1;
-            long start = 0, end = 0;
-            StringBuilder text = new StringBuilder();
-            try (Cursor c =
-                    d.rawQuery(
-                            "SELECT start,end,speaker,text FROM words WHERE mid=? ORDER BY"
-                                    + " part,idx",
-                            new String[] {id})) {
-                while (c.moveToNext()) {
-                    long s = c.getLong(0), e = c.getLong(1);
-                    int sp = c.getInt(2);
-                    String t = c.getString(3);
-                    if (text.length() > 0
-                            && (sp != speaker || s - end > 1800 || e - start > 20000)) {
-                        turn(d, id, idx++, start, end, speaker, text.toString());
-                        text.setLength(0);
-                    }
-                    if (text.length() == 0) {
-                        start = s;
-                        speaker = sp;
-                    } else if (!PUNCTUATION.matcher(t).matches()) text.append(' ');
-                    text.append(t);
-                    end = e;
-                }
-            }
-            if (text.length() > 0) turn(d, id, idx, start, end, speaker, text.toString());
-            d.setTransactionSuccessful();
+            rebuildTurns(db, id);
+            db.setTransactionSuccessful();
         } finally {
-            d.endTransaction();
+            db.endTransaction();
         }
+    }
+
+    void restorePartialTurns(String id) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (hasWords(db, id)) rebuildTurns(db, id);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** Readers see either the previous checkpoint or a complete set of turns with the done flag. */
+    public void finishRecognition(String id) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (hasWords(db, id)) rebuildTurns(db, id);
+            ContentValues values = new ContentValues();
+            values.put("asr_done", 1);
+            values.put("state", "done");
+            values.put("detail", "Расшифровка готова. Можно слушать реплики и создать конспект.");
+            values.put("progress", 1);
+            values.put("heartbeat", System.currentTimeMillis());
+            update(id, values);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private void rebuildTurns(SQLiteDatabase d, String id) {
+        d.delete("turns", "mid=?", new String[] {id});
+        int idx = 1, speaker = -1;
+        long start = 0, end = 0;
+        StringBuilder text = new StringBuilder();
+        try (Cursor c =
+                d.rawQuery(
+                        "SELECT start,end,speaker,text FROM words WHERE mid=? ORDER BY"
+                                + " part,idx",
+                        new String[] {id})) {
+            while (c.moveToNext()) {
+                long s = c.getLong(0), e = c.getLong(1);
+                int sp = c.getInt(2);
+                String t = c.getString(3);
+                if (text.length() > 0 && (sp != speaker || s - end > 1800 || e - start > 20000)) {
+                    turn(d, id, idx++, start, end, speaker, text.toString());
+                    text.setLength(0);
+                }
+                if (text.length() == 0) {
+                    start = s;
+                    speaker = sp;
+                } else if (!PUNCTUATION.matcher(t).matches()) text.append(' ');
+                text.append(t);
+                end = e;
+            }
+        }
+        if (text.length() > 0) turn(d, id, idx, start, end, speaker, text.toString());
     }
 
     private void turn(
@@ -814,7 +860,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 if (repaired >= 0) samples(id, repaired);
                 // A summary job never writes words. A legacy recording may only have turns.
                 if (state.equals("processing") && job.optInt("asr_done") == 0 && hasWords(db, id))
-                    rebuildTurns(id);
+                    rebuildTurns(db, id);
                 state(
                         id,
                         "interrupted",

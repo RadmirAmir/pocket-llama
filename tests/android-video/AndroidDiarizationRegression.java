@@ -26,7 +26,7 @@ public final class AndroidDiarizationRegression {
                 store.getWritableDatabase()
                         .execSQL(
                                 "INSERT INTO turns(mid,idx,start,end,speaker,text,text_fold)"
-                                    + " VALUES(?,?,?,?,?,?,?)",
+                                        + " VALUES(?,?,?,?,?,?,?)",
                                 new Object[] {
                                     id,
                                     i + 1,
@@ -80,9 +80,120 @@ public final class AndroidDiarizationRegression {
         store.delete(context, id);
     }
 
+    private static void checkWorkBatches(Context context, VoiceStore store) throws Exception {
+        String id = store.create("Batch checkpoints", true, 2);
+        RecognitionCheckpoints checkpoints = new RecognitionCheckpoints(store, id);
+        SpeechRegions detector = checkpoints.beginRegions(137L * 32 * 512);
+        for (int i = 0; i < 137; i++) {
+            for (int j = 0; j < 32; j++) detector.accept(j < 8 ? .75f : 0f, 512);
+        }
+        detector.finish();
+        try (Cursor regions = store.regions(id)) {
+            check(regions.getCount() == 137, "two full region batches and one tail");
+            check(
+                    regions.moveToLast()
+                            && regions.getInt(0) == 136
+                            && regions.getLong(1) == 136L * 32 * 512 - 3840
+                            && regions.getLong(2) == 136L * 32 * 512 + 4096 + 3840,
+                    "region offsets stay absolute between batches");
+        }
+        for (int i = 0; i < 137; i++)
+            store.embedding(
+                    id,
+                    i,
+                    i * 100,
+                    (i + 1) * 100,
+                    i % 2 == 0 ? new float[] {1, 0} : new float[] {0, 1});
+        SpeakerClusters clusters = new SpeakerClusters(2);
+        check(
+                checkpoints.restore(clusters, () -> {}) == 137 && clusters.size() == 2,
+                "centroids restored with a short last batch");
+        int[] calls = {0};
+        boolean cancelled = false;
+        try {
+            checkpoints.assign(
+                    clusters,
+                    () -> {
+                        if (++calls[0] == 3) throw new InterruptedException();
+                    });
+        } catch (InterruptedException expected) {
+            cancelled = true;
+        }
+        try (Cursor c =
+                store.getReadableDatabase()
+                        .rawQuery(
+                                "SELECT COUNT(*) FROM embeddings WHERE mid=? AND speaker>0",
+                                new String[] {id})) {
+            check(
+                    cancelled && c.moveToFirst() && c.getInt(0) == 64,
+                    "cancellation boundary preserves one committed batch");
+        }
+        checkpoints.assign(clusters, () -> {});
+        int matches = 0;
+        try (Cursor c =
+                store.getReadableDatabase()
+                        .rawQuery(
+                                "SELECT idx,speaker,score FROM embeddings WHERE mid=? ORDER BY idx",
+                                new String[] {id})) {
+            while (c.moveToNext()) {
+                if (c.getInt(0) == matches
+                        && c.getInt(1) == 1 + matches % 2
+                        && c.getDouble(2) == 1.0) matches++;
+            }
+        }
+        check(matches == 137, "all labels and scores survive a fresh assignment");
+        store.part(
+                id,
+                0,
+                Collections.singletonList(new SpeechRecognizer.Word("first", 0, 100)),
+                false,
+                0,
+                1000);
+        store.rebuildTurns(id);
+        store.part(
+                id,
+                1,
+                Collections.singletonList(new SpeechRecognizer.Word("second", 3100, 3300)),
+                false,
+                3000,
+                4000);
+        store.getWritableDatabase()
+                .execSQL(
+                        "CREATE TRIGGER qa_interrupt_finish BEFORE UPDATE OF asr_done ON meetings"
+                            + " WHEN NEW.asr_done=1 BEGIN SELECT RAISE(ABORT, 'simulated"
+                            + " interruption'); END");
+        boolean failed = false;
+        try {
+            store.finishRecognition(id);
+        } catch (RuntimeException expected) {
+            failed = true;
+        } finally {
+            store.getWritableDatabase().execSQL("DROP TRIGGER qa_interrupt_finish");
+        }
+        try (Cursor turns = store.turns(id)) {
+            check(
+                    failed
+                            && turns.getCount() == 1
+                            && turns.moveToFirst()
+                            && "first".equals(turns.getString(4))
+                            && store.get(id).getInt("asr_done") == 0,
+                    "failure after turn rebuild rolls back to earlier checkpoint");
+        }
+        store.finishRecognition(id);
+        try (Cursor turns = store.turns(id)) {
+            check(
+                    turns.getCount() == 2
+                            && store.get(id).getInt("asr_done") == 1
+                            && "done".equals(store.get(id).getString("state")),
+                    "retry commits turns and job state together");
+        }
+        store.delete(context, id);
+    }
+
     public static void run(Context context) throws Exception {
         try (VoiceStore store = new VoiceStore(context)) {
             checkProjections(context, store);
+            checkWorkBatches(context, store);
             String id = store.create("Speaker regression", true, 0);
             check(
                     store.get(id)
