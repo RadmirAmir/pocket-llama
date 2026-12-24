@@ -6,7 +6,7 @@ This page describes the current source tree. Older APKs can have different defau
 
 ## What stays on your phone
 
-Recording, GigaAM (RU) / Moonshine Streaming Medium (EN) speech recognition, speaker grouping, PaddleOCR, local LLM chat and summaries run on the Android device. There is no cloud inference account, advertising SDK, automatic analytics or automatic crash-reporting integration. Recordings, scans, transcripts and conversations are not automatically uploaded.
+Recording, GigaAM v4 (RU/EN) speech recognition, speaker grouping, PaddleOCR, local LLM chat and summaries run on the Android device. There is no cloud inference account, advertising SDK, automatic analytics or automatic crash-reporting integration. Recordings, scans, transcripts and conversations are not automatically uploaded.
 
 The public APK includes the speech and OCR assets. Chat and summaries need a compatible language model downloaded or imported once. After preparation, the core tools can run in airplane mode.
 

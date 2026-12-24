@@ -54,6 +54,7 @@ public final class ChatActivity extends dev.pocketllama.security.SecureActivity 
     private volatile long webConsentEpoch=-1;
     private final AtomicBoolean ragOperation=new AtomicBoolean();
     private volatile boolean destroyed, pageReady, vision;
+    private boolean interruptedByLock;
     private WebView web; private FrameLayout root;
     private ConfigStore store;
     private boolean chatBooted;private final java.util.ArrayList<Runnable> waitingResults=new java.util.ArrayList<>();
@@ -125,13 +126,7 @@ public final class ChatActivity extends dev.pocketllama.security.SecureActivity 
                         .setNegativeButton(dev.pocketllama.I18n.t("Отмена"), null).setPositiveButton(dev.pocketllama.I18n.t("Новый диалог"), (dialog, which) -> {disconnectWeb();emit("reset", new JSONObject());}).show();
             });
         }
-        @JavascriptInterface public void stop() {
-            stopRequested.set(true);
-            dev.pocketllama.search.WebSearch online=webSearch;if(online!=null)online.cancel();
-            dev.pocketllama.rag.RagManager search=rag;if(search!=null)search.cancel();
-            ChatApi active = request;
-            if (active != null) active.cancel();
-        }
+        @JavascriptInterface public void stop() { stopAnswer(); }
         @JavascriptInterface public void setWebSearch(boolean enable) {
             if(!dev.pocketllama.security.GateSession.isOpen()||destroyed)return;
             runOnUiThread(()->{
@@ -195,6 +190,15 @@ public final class ChatActivity extends dev.pocketllama.security.SecureActivity 
         }
     }
 
+    private void stopAnswer() {
+        stopRequested.set(true);
+        dev.pocketllama.search.WebSearch online = webSearch;
+        if (online != null) online.cancel();
+        dev.pocketllama.rag.RagManager search = rag;
+        if (search != null) search.cancel();
+        ChatApi active = request;
+        if (active != null) active.cancel();
+    }
     private void disconnectWeb(){webConnected=false;webConsentEpoch=-1;dev.pocketllama.search.WebSearch task=webSearch;if(task!=null)task.cancel();emit("webState",object("enabled",false));}
     private void ragStatus(){try{emit("ragState",dev.pocketllama.rag.RagManager.status(this));}catch(Exception e){fail(e);}}
     private void ragWork(String action) {
@@ -412,9 +416,25 @@ public final class ChatActivity extends dev.pocketllama.security.SecureActivity 
     private void fail(Exception e) { emit("error", object("message", useful(e))); }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c);if(!secureInitialized())return;UiHost.colors(this,root,web);web.getSettings().setTextZoom(Math.round(100*c.fontScale)); }
-    @Override protected void onResume() { super.onResume();if(!secureInitialized()||!dev.pocketllama.security.GateSession.isOpen())return; if(webConnected&&webConsentEpoch!=dev.pocketllama.security.GateSession.epoch())disconnectWeb();UiHost.syncLanguage(web);handler.post(refresh); }
+    @Override protected void onResume() {
+        super.onResume();
+        if (!secureInitialized() || !dev.pocketllama.security.GateSession.isOpen()) return;
+        if (webConnected && webConsentEpoch != dev.pocketllama.security.GateSession.epoch()) disconnectWeb();
+        if (interruptedByLock) {
+            interruptedByLock = false;
+            // The final event for a stopped request can be suppressed by the closed gate.
+            emit("sessionRestored", object("indexing", ragOperation.get()));
+            io.execute(this::ragStatus);
+        }
+        UiHost.syncLanguage(web);
+        handler.post(refresh);
+    }
     @Override protected void onPause() {if(!secureInitialized()){super.onPause();return;} handler.removeCallbacks(refresh); super.onPause(); }
-    @Override protected void onVaultLocked(){if(webConnected||webSearch!=null)disconnectWeb();}
+    @Override protected void onVaultLocked() {
+        if (pageReady) interruptedByLock = true;
+        if (generating.get()) stopAnswer();
+        if (webConnected || webSearch != null) disconnectWeb();
+    }
     @Override protected void onDestroy() {
         disconnectWeb();
         destroyed = true; handler.removeCallbacks(refresh);

@@ -1,5 +1,7 @@
 <p align="center"><b>English</b> · <a href="README-RU.md">Русский</a></p>
 
+> **[Pocket Preview 0.15.0](docs/RELEASE-NOTES-0.15.0.md)** · GigaAM v4 handles English and Russian. This isolated build adds batched OCR, ARM64 acceleration and a configurable PIN delay. The guide below describes the earlier release.
+
 ![Pocket. Your AI. Your phone. Your business. Record conversations, scan documents and think things through offline.](docs/media/hero-en.png)
 
 <h1 align="center">Pocket — Offline AI for Android</h1>

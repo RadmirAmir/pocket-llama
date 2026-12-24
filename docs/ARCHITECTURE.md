@@ -1,15 +1,12 @@
 # Architecture and extension boundaries
 
-This describes the existing Android application and the bounded refactoring on
-`feature/inference-performance`. The accepted 0.13.4 remains on `main` and the
-frozen branch recorded in [AGENTS.md](../AGENTS.md). No model, database schema,
-application ID, distribution policy or release version changes in this work.
+The [0.15.0 preview](RELEASE-NOTES-0.15.0.md) uses a separate Android package. The original signed APK and source snapshot remain available through [AGENTS.md](../AGENTS.md).
 
 ## Current responsibilities
 
 | Area | Policy / orchestration | Platform and runtime adapters |
 | --- | --- | --- |
-| Speech | `Transcription`, `SignalFeatures`, `SpeakerClusters`, `SpeechRecognizer.Word` | `SpeechService`, `VoiceStore`, encrypted `PcmFile`, `SpeechModels.Asr` (GigaAM/ORT), `MoonshineAsr` (JNI) |
+| Speech | `Transcription`, `SignalFeatures`, `SpeakerClusters`, `SpeechRecognizer.Word` | `SpeechService`, `VoiceStore`, encrypted `PcmFile`, `SpeechModels.Asr` (GigaAM v4/ORT) |
 | OCR | `SuryaPipeline`, `SuryaProtocol`, `SuryaPageHtml`, output/deadline guards, `ScanGeometry` | `OcrService`, `SuryaRuntime`, `OcrEngine`, `ScanImages`, `PhotoStore` / `DocumentStore` |
 | Summaries | `LocalSummary`, `SummarySource`, `VideoSummaryEvidence` | `SummaryService`, `VoiceSummarySource`, `ChatApi`, inference service |
 | Chat and knowledge | `ChatAgent`, intent/budget rules, `RagText` | activities, search/embedding runtimes, encrypted stores |
@@ -22,8 +19,9 @@ Android. The table does not claim that all domain code is portable today.
 ## Speech: replace the runtime without rewriting the job
 
 `SpeechRecognizer` owns no Android or ONNX types. It consumes mono 16 kHz PCM
-and returns words with absolute millisecond timestamps. Both existing language
-engines implement it. Persistence consumes this contract instead of depending
+and returns words with absolute millisecond timestamps. GigaAM v4 handles both languages.
+The engine marker on a job keeps legacy partial transcripts separate.
+Starting those jobs from scratch requires explicit confirmation. Persistence consumes this contract instead of depending
 on the ONNX wrapper's nested classes. Historical schema test fixtures retain
 their old types intentionally.
 

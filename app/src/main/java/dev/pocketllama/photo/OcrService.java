@@ -17,9 +17,18 @@ public final class OcrService extends Service {
     private final ExecutorService executor=Executors.newSingleThreadExecutor();private Future<?> task;private volatile Thread runningThread;private volatile boolean cancelled;
     private volatile OcrEngine engine;private volatile SuryaPipeline surya;private volatile SuryaAssets assets;private String id,pageId;private PhotoStore store;private DocumentStore documents;private PowerManager.WakeLock wake;private long started,pageStarted,lastProgress;
     private String currentPhase="";private long phaseStartedAt;
+    private void cancelWork() {
+        cancelled = true;
+        OcrEngine active = engine;
+        SuryaPipeline pipeline = surya;
+        SuryaAssets download = assets;
+        if (active != null) active.cancel();
+        if (pipeline != null) pipeline.cancel();
+        if (download != null) download.cancel();
+    }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(!dev.pocketllama.security.Vault.ready(this)){stopSelf();return START_NOT_STICKY;}
-        if(intent==null||CANCEL.equals(intent.getAction())){cancelled=true;if(engine!=null)engine.cancel();if(surya!=null)surya.cancel();if(assets!=null)assets.cancel();Thread t=runningThread;if(t!=null)t.interrupt();if(task==null)stopSelf();return START_NOT_STICKY;}
+        if(intent==null||CANCEL.equals(intent.getAction())){cancelWork();Thread t=runningThread;if(t!=null)t.interrupt();if(task==null)stopSelf();return START_NOT_STICKY;}
         if(task!=null)return START_NOT_STICKY;id=intent.getStringExtra("id");started=SystemClock.elapsedRealtime();
         if(Build.VERSION.SDK_INT>=34)startForeground(7,notification("Подготовка локального OCR"),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(7,notification("Подготовка локального OCR"));
         task=executor.submit(this::run);return START_NOT_STICKY;
@@ -63,6 +72,6 @@ public final class OcrService extends Service {
     private void check()throws Exception {if(cancelled||Thread.currentThread().isInterrupted())throw new InterruptedException();long now=SystemClock.elapsedRealtime();if(now-started>2*60*60*1000L||pageStarted>0&&now-pageStarted>30*60*1000L)throw new IOException("Лимит времени обработки. Готовые области сохранены; продолжите после паузы");if(getSystemService(PowerManager.class).getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_SEVERE)throw new IOException("Дайте телефону остыть и продолжите OCR");ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();getSystemService(ActivityManager.class).getMemoryInfo(memory);if(memory.lowMemory||memory.availMem<384L*1024*1024)throw new IOException("Недостаточно свободной памяти. Закройте другие приложения и продолжите");}
     private static String message(Throwable e){if(e instanceof InterruptedException)return "Можно продолжить распознавание.";if(e instanceof OutOfMemoryError)return "Недостаточно памяти для страницы.";if(e instanceof IOException||e instanceof IllegalArgumentException)return e.getMessage()==null?"Повторите распознавание.":e.getMessage();return "Не удалось обработать страницу. Готовые результаты сохранены.";}
     private Notification notification(String text){NotificationManager manager=getSystemService(NotificationManager.class);manager.createNotificationChannel(new NotificationChannel("photos",dev.pocketllama.I18n.t("Локальный сканер документов"),NotificationManager.IMPORTANCE_LOW));PendingIntent open=PendingIntent.getActivity(this,72,new Intent(this,PhotoActivity.class).putExtra("id",id),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);PendingIntent stop=PendingIntent.getService(this,73,new Intent(this,OcrService.class).setAction(CANCEL),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);return new Notification.Builder(this,"photos").setSmallIcon(R.drawable.ic_llama).setContentTitle(dev.pocketllama.I18n.t("Pocket · сканер")).setContentText(dev.pocketllama.I18n.status(text)).setWhen(phaseStartedAt>0?phaseStartedAt:System.currentTimeMillis()).setShowWhen(true).setUsesChronometer(true).setContentIntent(open).setVisibility(Notification.VISIBILITY_SECRET).setOnlyAlertOnce(true).setOngoing(true).addAction(new Notification.Action.Builder(null,dev.pocketllama.I18n.t("Остановить"),stop).build()).build();}
-    @Override public void onDestroy(){cancelled=true;if(engine!=null)engine.cancel();if(surya!=null)surya.cancel();if(assets!=null)assets.cancel();executor.shutdownNow();if(wake!=null&&wake.isHeld())wake.release();super.onDestroy();android.os.Process.killProcess(android.os.Process.myPid());}
+    @Override public void onDestroy(){cancelWork();executor.shutdownNow();if(wake!=null&&wake.isHeld())wake.release();super.onDestroy();android.os.Process.killProcess(android.os.Process.myPid());}
     @Override public IBinder onBind(Intent intent){return null;}
 }

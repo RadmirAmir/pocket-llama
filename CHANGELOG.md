@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0 preview — bilingual offline speech and mobile inference
+
+- Use one GigaAM v4 INT8 recognizer for both languages. Keep completed transcripts intact and require confirmation before restarting an incomplete transcript from a different model.
+- Batch compatible PaddleOCR lines and reuse the same detector, recognizer and scratch buffer across document pages.
+- Ship both ARM CPU profiles with hardware detection and a bounded startup fallback.
+- Offer immediate, 30-second, one-minute and five-minute PIN prompts after backgrounding. Resume chat controls without restoring internet permission.
+- Isolate the test install as Pocket Preview. See [installation and data safety](docs/RELEASE-NOTES-0.15.0.md).
+
 ## 0.13.3 — substantive video summaries and direct source navigation
 
 - Require concrete video claims rather than topic labels such as «Фрагмент про…». Repair malformed content once within the existing inference budget and reject persistent placeholders.

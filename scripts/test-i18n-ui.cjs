@@ -45,6 +45,11 @@ const models=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../distribution/
   await page.locator('.meeting-row').first().click();await page.locator('#meetingTitle').filter({hasText:'Новая запись'}).waitFor();assert((await page.locator('#meetingMeta').innerText()).includes('RU · GigaAM'),'A partial RU transcript keeps its engine');
   await page.goto(url+'/chat.html');await page.getByText('Model ready',{exact:true}).waitFor();assert((await page.locator('.message.user .prose').innerText()).includes('Новая запись'));assert((await page.locator('.message.assistant .prose').innerText()).includes('Ваши документы'));
   await page.locator('#input').fill('Оставь мой текст как есть.');await page.locator('#send').click();await page.waitForFunction(()=>window.sent);let sent=await page.evaluate(()=>window.sent);assert(sent.messages[0].content.includes('Reply in English'));assert(sent.messages.some(m=>m.content==='Оставь мой текст как есть.'));
+  await page.evaluate(()=>{PocketEvents({type:'webState',data:{enabled:true}});PocketEvents({type:'sessionRestored',data:{}});});
+  assert.equal(await page.locator('#webEnabled').isChecked(),false,'A PIN grace period never restores web consent');
+  await page.locator('#input').fill('Next message');
+  assert.equal(await page.locator('#send').isEnabled(),true,'A hidden completion must not leave the composer locked');
+  await page.locator('#send').click();await page.waitForFunction(()=>window.sent.messages.some(m=>m.content==='Next message'));
   await page.goto(url+'/photos.html');await page.getByRole('button',{name:'Scan a document',exact:true}).waitFor();assert((await page.locator('.photo-card').innerText()).includes('Ваши документы'),'Document title must not be translated');
   await page.goto(url+'/studio.html');await page.locator('[data-language=ru]').click();await page.waitForFunction(()=>document.documentElement.lang==='ru');await page.getByText('Язык интерфейса',{exact:true}).waitFor();assert.equal(await page.locator('[data-language=ru]').getAttribute('aria-pressed'),'true');
   await page.reload();await page.getByText('Язык интерфейса',{exact:true}).waitFor();assert.equal(await page.locator('html').getAttribute('lang'),'ru');

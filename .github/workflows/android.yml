@@ -28,6 +28,7 @@ jobs:
           CHAT_JSON_JAR: ${{ github.workspace }}/build/test-deps/json.jar
         run: |
           bash scripts/test-core.sh
+          bash scripts/test-server-recovery.sh
           bash scripts/test-voice-core.sh
           bash scripts/test-summary-pipeline.sh
           bash scripts/test-summary-transport.sh
@@ -91,18 +92,24 @@ jobs:
           bash scripts/build-native.sh cpu-fast
       - name: Build portable ARM64 speaker diarization
         run: python3 scripts/build-diarization.py
-      - name: Community test APK
-        run: ./gradlew --no-daemon -Ppocket.channel=community assembleDebug
+      - name: Isolated, non-debuggable community preview
+        run: ./gradlew --no-daemon -Ppocket.channel=community :app:assemblePreview
       - name: Check preview identity, native CPU variants and bundled models
         run: |
-          apk=app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep -F "package: name='dev.pocketllama.preview'"
+          apk=app/build/outputs/apk/preview/app-preview.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/aapt2" dump badging "$apk" > build/preview-badging.txt
+          grep -F "package: name='dev.pocketllama.preview'" build/preview-badging.txt
+          grep -F "application-label:'Pocket Preview'" build/preview-badging.txt
+          if grep -q '^application-debuggable' build/preview-badging.txt; then exit 1; fi
           python3 scripts/check-mobile-apk.py "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: Pocket-ARM64-preview
           compression-level: 0
-          path: app/build/outputs/apk/debug/*.apk*
+          path: app/build/outputs/apk/preview/*.apk*
+          if-no-files-found: error
       - name: Play bundle with install-time AI packs
         run: |
           python3 scripts/prepare-build-tools.py
@@ -166,5 +173,40 @@ jobs:
           name: search-runtime-evidence
           path: build/search-android/evidence/
 
-# This workflow builds previews only. Production signing keys, publisher settings,
-# device acceptance and store submission are intentionally publisher-controlled.
+  publish-mobile-preview:
+    needs: [host, frontend, android, search-runtime]
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'RadmirAmir/pocket-llama' &&
+      github.ref == 'refs/heads/feature/gigaam-v4-mobile' &&
+      contains(github.event.head_commit.message, '[publish-mobile-preview]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pocket-ARM64-preview
+          path: build/preview
+      - name: Publish only the tested isolated APK as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.15.0-preview.1
+          apk=PocketLlama-0.15.0-preview.1-arm64.apk
+          cd build/preview
+          sha256sum --check app-preview.apk.sha256
+          if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
+          mv app-preview.apk "$apk"
+          sha256sum "$apk" > SHA256SUMS.txt
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Pocket Preview 0.15.0 · GigaAM v4 · Android ARM64" \
+            --notes-file ../../docs/RELEASE-NOTES-0.15.0.md "$apk" SHA256SUMS.txt
+
+# Preview builds use the temporary CI test certificate and an isolated package.
+# Production signing and store submission remain publisher-controlled.

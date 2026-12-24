@@ -5,8 +5,8 @@ Pocket's own code is Apache-2.0. Preserve all third-party notices. This document
 | Component | Declared license / treatment |
 | --- | --- |
 | llama.cpp and ONNX Runtime | MIT; sources and pinned versions are in the lock files and build scripts |
-| GigaAM v3 and the selected ONNX conversion | MIT; preserve the model and converter notices |
-| Moonshine Voice 0.1.5 and English Streaming Medium | MIT; runtime, word-alignment decoder, model mirror revision and hashes are pinned in `moonshine-runtime.lock.json` and `moonshine-models.lock.json`; see `notices/MOONSHINE.txt` |
+| [GigaAM v4](https://huggingface.co/ai-sage/GigaAM-v4) and [ONNX export](https://huggingface.co/ai-babai/gigaam-v4-onnx/tree/d39e2a200f596315acef7003d246b65a73e9a327) | MIT. Preserve attribution and the model and conversion notices. See `speech-models.lock.json`. |
+| Moonshine Voice 0.1.5 and English Streaming Medium | MIT. Historical packages only. The locks and notices remain available for reconstruction. |
 | Silero VAD | MIT; preserve the bundled notice |
 | CAM++ / 3D-Speaker | Retains its upstream notice; the exact conversion is pinned in `speech-models.lock.json` |
 | Nemotron 3 Diarization Q8 | OpenMDW-1.1, with the complete agreement and NVIDIA origin notice in `notices/Nemotron-3-Diarization.txt`; model bytes/revision pinned in `diarization.lock.json` |

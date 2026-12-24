@@ -277,6 +277,12 @@ window.PocketEvents=function(event){
   $('ragEnabled').checked=data.ragConnected===true;webConnected=false;$('webEnabled').checked=false;
   if([256,512,1024,2048].indexOf(data.maxTokens)>=0)$('maxTokens').value=String(data.maxTokens);
   resize();draw();
+ }else if(event.type==='sessionRestored'){
+  webConnected=false;$('webEnabled').checked=false;
+  attachmentBusy=false;
+  if(!data.indexing)window.PocketEvents({type:'ragState',data:{working:false}});
+  if(busy&&currentId)window.PocketEvents({type:'complete',data:{id:currentId,reason:'cancelled'}});
+  else{notice('');controls();}
  }else if(event.type==='state'){
   state=data;$('model').textContent=data.model?data.model.replace(/-[a-f0-9]{8}\.gguf$/i,'').replace(/\.gguf$/i,''):_t('Модель пока не выбрана');
   $('dot').classList.toggle('ready',!!data.ready);

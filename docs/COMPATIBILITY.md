@@ -1,5 +1,7 @@
 # Platforms, memory and models
 
+> **[Pocket Preview 0.15.0](RELEASE-NOTES-0.15.0.md)** · GigaAM v4 handles English and Russian. This isolated build adds batched OCR, ARM64 acceleration and a configurable PIN delay. The guide below describes the earlier release.
+
 [← Pocket](../README.md) · [User guide](GETTING-STARTED.md) · [Русский ↓](#русский)
 
 ## Platform support

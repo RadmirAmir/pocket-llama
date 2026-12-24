@@ -11,11 +11,12 @@ Use JDK 17, Python 3.11+, Android SDK platform 36, build-tools 36.0.0 and NDK r2
 python3 -m pip install -r requirements-build.txt
 python3 scripts/prepare-runtime.py
 bash scripts/build-native.sh cpu
+bash scripts/build-native.sh cpu-fast
 python3 scripts/build-diarization.py
-./gradlew -Ppocket.channel=community assembleDebug
+./gradlew -Ppocket.channel=community :app:assemblePreview
 ```
 
-The bootstrap downloads locked runtime dependencies and verifies the pinned speech/OCR assets. Model weights, native outputs, caches and signing credentials are excluded from git. The portable public CPU build targets ARMv8-A Android ARM64.
+The bootstrap verifies pinned runtime, speech and OCR assets. The ARMv8-A dispatcher uses the fast build only when the required CPU features are available. The non-debuggable `app/build/outputs/apk/preview/app-preview.apk` uses a test certificate and the isolated community ID `dev.pocketllama.preview`. Debug builds also use a `.preview` suffix. Release IDs follow the table below. Keep all weights, native outputs, caches and signing credentials out of git.
 
 The Nemotron candidate bundles an additional pinned Q8 speaker model and a
 separate portable CPU JNI library. See [DIARIZATION.md](DIARIZATION.md).
@@ -32,7 +33,7 @@ An unsigned bundle is for structural validation. Upload requires the publisher's
 
 | Profile | Application ID | Model delivery |
 | --- | --- | --- |
-| `community` | `dev.pocketllama` | GigaAM v3 INT8, Moonshine Streaming Medium, Silero VAD, CAM++ and PaddleOCR in the APK; Surya VLM/projector downloaded on demand; no separate line detector |
+| `community` | `dev.pocketllama` | GigaAM v4 E2E CTC INT8 for RU/EN, Silero VAD, CAM++, Nemotron Q8 and PaddleOCR in the APK. Optional Surya weights download on demand. |
 | `play` | `dev.pocketllama` | The same models in install-time AI packs |
 | Personal | `dev.pocketllama.memoryfix` | Separate existing installation; restricted components require their own redistribution rights |
 
@@ -63,6 +64,7 @@ UI tests use synthetic data and native responses; they do not run phone models.
 ```bash
 CHAT_JSON_JAR=/path/to/json.jar bash scripts/test-distribution.sh
 bash scripts/test-core.sh
+bash scripts/test-server-recovery.sh
 python3 scripts/release-check.py
 ```
 

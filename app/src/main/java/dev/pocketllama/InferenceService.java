@@ -125,7 +125,11 @@ public final class InferenceService extends Service {
     private ServerRecovery.Result runAttempt(ConfigStore store, ServerConfig c, File model, File projector,
             dev.pocketllama.core.GgufMetadata meta, String fingerprint,
             ServerRecovery.Mode mode, File appProcess, File jni) throws Exception {
-        if (mode == ServerRecovery.Mode.CPU) {
+        if (mode == ServerRecovery.Mode.GENERIC_CPU) {
+            // Only this launch uses the baseline instruction set. Never rewrite the preference.
+            c.cpuAcceleration = false;
+            RuntimeState.log("CPU SIGILL · ARMv8-A");
+        } else if (mode == ServerRecovery.Mode.CPU) {
             c.backend = "cpu";
             RuntimeState.log("Vulkan недоступен: резервный запуск CPU. Настройка вычислений сохранена.");
         } else if (mode == ServerRecovery.Mode.VULKAN_ART) {
@@ -177,6 +181,7 @@ public final class InferenceService extends Service {
         boolean ready = false, resourceStop = false;
         String finalStatus = "Сервер остановлен";
         final java.util.concurrent.atomic.AtomicBoolean pipelineFailed = new java.util.concurrent.atomic.AtomicBoolean();
+        final java.util.concurrent.atomic.AtomicBoolean fastCpu = new java.util.concurrent.atomic.AtomicBoolean();
         String secret = store.apiKey();
         final String backend = c.backend;
         try {
@@ -190,8 +195,13 @@ public final class InferenceService extends Service {
                             try { childPid = Integer.parseInt(line.substring("POCKET_LLAMA_PID=".length()).trim()); }
                             catch (NumberFormatException ignored) { }
                         } else {
-                            if (line.startsWith("Pocket Llama CPU: fast")) RuntimeState.cpuProfile = "ускоренный";
-                            else if (line.startsWith("Pocket Llama CPU: generic")) RuntimeState.cpuProfile = "обычный";
+                            if (line.startsWith("Pocket Llama CPU: fast")) {
+                                fastCpu.set(true);
+                                RuntimeState.cpuProfile = "ускоренный";
+                            } else if (line.startsWith("Pocket Llama CPU: generic")) {
+                                fastCpu.set(false);
+                                RuntimeState.cpuProfile = "обычный";
+                            }
                             RuntimeState.log(line.replace(secret, "[redacted]"));
                             if (backend.equals("vulkan") && BackendEnvironment.pipelineFailure(line)) {
                                 pipelineFailed.set(true);
@@ -262,6 +272,8 @@ public final class InferenceService extends Service {
         }
         if (stopping) return new ServerRecovery.Result("Сервер остановлен", ServerRecovery.Failure.NONE, ready);
         ServerRecovery.Failure failure = resourceStop ? ServerRecovery.Failure.RESOURCE
+                : !ready && "cpu".equals(backend) && fastCpu.get() && running != null
+                && !running.isAlive() && running.exitValue() == 132 ? ServerRecovery.Failure.FAST_CPU_SIGILL
                 : pipelineFailed.get() ? ServerRecovery.Failure.PIPELINE : ServerRecovery.Failure.STARTUP;
         if (failure == ServerRecovery.Failure.PIPELINE) finalStatus = "Vulkan: драйвер не смог скомпилировать вычислительное ядро";
         RuntimeState.log(finalStatus);

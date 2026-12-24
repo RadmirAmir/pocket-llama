@@ -21,6 +21,13 @@ public final class ServerRecoveryTests {
         return seen;
     }
     public static void main(String[] args) throws Exception {
+        Result illegal = result(Failure.FAST_CPU_SIGILL, false);
+        check(sequence("cpu", false, illegal, illegal).equals(List.of(Mode.NATIVE, Mode.GENERIC_CPU)), "A fast CPU SIGILL permits only one generic retry");
+        check(sequence("vulkan", false, result(Failure.PIPELINE,false), illegal, result(Failure.NONE,true)).equals(List.of(Mode.NATIVE, Mode.CPU, Mode.GENERIC_CPU)), "CPU fallback can also recover from a missing instruction");
+        check(sequence("cpu", false, result(Failure.FAST_CPU_SIGILL,true)).equals(List.of(Mode.NATIVE)), "Never replay after the API became ready");
+        check(sequence("opencl", false, illegal).equals(List.of(Mode.NATIVE)), "Other backends do not use the CPU dispatcher");
+        for (Failure failure : List.of(Failure.STARTUP, Failure.RESOURCE))
+            check(sequence("cpu", false, result(failure,false)).equals(List.of(Mode.NATIVE)), "Do not retry unrelated CPU failure " + failure);
         check(sequence("vulkan", true, result(Failure.NONE,true)).equals(List.of(Mode.NATIVE)), "Working GPU is not restarted");
         check(sequence("vulkan", true, result(Failure.PIPELINE,false),result(Failure.NONE,true)).equals(List.of(Mode.NATIVE,Mode.VULKAN_ART)), "Known driver compilation failure tries ART once");
         check(sequence("vulkan", true, result(Failure.PIPELINE,false),result(Failure.PIPELINE,false),result(Failure.STARTUP,false)).equals(List.of(Mode.NATIVE,Mode.VULKAN_ART,Mode.CPU)), "Both failed GPU launches get one CPU attempt with no loop");

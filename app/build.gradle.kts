@@ -31,6 +31,12 @@ android {
         // Preview APKs install beside a signed vault, including on the same device.
         debug { applicationIdSuffix = ".preview" }
         release { isMinifyEnabled = false; if (signingFile != null) signingConfig = signingConfigs.getByName("publisher") }
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     sourceSets.getByName("main").assets.setSrcDirs(listOf(rootProject.file("build/distribution/$channel/assets")))
