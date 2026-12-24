@@ -16,7 +16,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 51669611457
+          run-id: 51676956797
           name: Pocket-ARM64-preview
           path: app/build/outputs/apk/preview
       - run: cd app/build/outputs/apk/preview && sha256sum --check app-preview.apk.sha256
@@ -25,7 +25,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Install signed preview and verify PIN on quick return, timeout and restart
+      - name: Check real WebView consent and Android microphone permission
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
@@ -36,4 +36,4 @@ jobs:
           disk-size: 8192M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: python3 scripts/test-preview-pin.py
+          script: python3 scripts/test-installed-reader.py

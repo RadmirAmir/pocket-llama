@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Exercise the real launcher and native PIN UI on a disposable empty emulator."""
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = 'dev.pocketllama.preview.voices2'
+APK = Path('app/build/outputs/apk/preview/app-preview.apk')
+
+
+def adb(*args):
+    return subprocess.check_output(['adb', *map(str, args)], text=True, timeout=150).strip()
+
+
+def shell(*args):
+    return adb('shell', *args)
+
+
+def launch(expect):
+    shell('am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c',
+          'android.intent.category.LAUNCHER', '-n', PACKAGE + '/dev.pocketllama.MainActivity')
+    await_activity(expect)
+
+
+def elapsed():
+    return float(shell('cat', '/proc/uptime').split()[0])
+
+
+def background(seconds):
+    # A Home input can precede the actual stop callback by several seconds on
+    # a heavily loaded emulator. Measure the grace period on Android's clock.
+    shell('input', 'keyevent', 'KEYCODE_HOME')
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        events = adb('logcat', '-d', '-b', 'events', '-v', 'brief', 'wm_on_stop_called:I',
+                     'wm_on_resume_called:I', 'wm_on_pause_called:I', '*:S')
+        session = [line for line in events.splitlines() if 'dev.pocketllama.voice.VoiceActivity' in line]
+        if session and 'wm_on_stop_called' in session[-1]:
+            break
+        time.sleep(0.25)
+    else:
+        raise AssertionError('VoiceActivity did not receive onStop after Home')
+    start = elapsed()
+    while True:
+        delta = elapsed() - start
+        if delta >= seconds:
+            break
+        time.sleep(min(seconds - delta, 5))
+    print(f'Android background interval {delta:.2f}s after onStop', flush=True)
+
+
+def diagnostics():
+    # Report lifecycle and process status only, never input events, PIN or text.
+    events = adb('logcat', '-d', '-b', 'events', '-v', 'brief', 'wm_on_stop_called:I',
+                 'wm_on_resume_called:I', 'wm_on_pause_called:I', 'wm_on_create_called:I', '*:S')
+    for line in events.splitlines():
+        if 'dev.pocketllama.' in line:
+            print(line[:200], flush=True)
+    for line in shell('dumpsys', 'activity', 'activities').splitlines():
+        if 'resumedactivity' in line.lower():
+            print(line.strip()[:190], flush=True)
+    for line in shell('dumpsys', 'power').splitlines():
+        if 'mWakefulness=' in line:
+            print(line.strip(),flush=True)
+    for line in shell('dumpsys','window').splitlines():
+        if 'mCurrentFocus=' in line or 'mFocusedApp=' in line:
+            print(line.strip()[:170],flush=True)
+    for line in adb('logcat', '-d', '-b', 'crash', '-v', 'brief', 'AndroidRuntime:E','*:S').splitlines():
+        if 'dev.pocketllama' in line or 'Exception:' in line:
+            print(line[:160],flush=True)
+
+
+def await_activity(name):
+    for _ in range(40):
+        active = shell('dumpsys', 'activity', 'activities')
+        if any('resumedactivity' in line.lower() and PACKAGE + '/' in line and name in line
+               for line in active.splitlines()):
+            return
+        time.sleep(0.5)
+    raise AssertionError('Did not reach ' + name)
+
+
+def tap_widget(kind):
+    controls = set()
+    waited = False
+    for _ in range(14):
+        xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+        if '<hierarchy' not in xml or '</hierarchy>' not in xml:
+            time.sleep(0.5)
+            continue
+        root = ET.fromstring(xml[xml.index('<hierarchy'):xml.index('</hierarchy>')+12])
+        for node in root.iter('node'):
+            resource = node.get('resource-id','')
+            controls.add((node.get('package',''),node.get('class',''),resource))
+            # System UI sometimes stalls during a cold emulator boot. Only choose
+            # Android's explicit wait action, never dismiss permissions or a crash.
+            if (node.get('package') == 'android' and resource == 'android:id/aerr_wait'
+                    and not waited and node.get('enabled') == 'true'):
+                waited = True
+                x, y, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+                shell('input','tap',(x+right)//2,(y+bottom)//2)
+                print('Waiting for the emulator to finish starting',flush=True)
+                break
+            if (node.get('package') == PACKAGE and node.get('class') == 'android.widget.' + kind
+                    and node.get('enabled') == 'true'):
+                x, y, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+                shell('input', 'tap', (x + right) // 2, (y + bottom) // 2)
+                return
+    print('Visible widget types',sorted(controls)[:28],flush=True)
+    raise AssertionError('Missing PIN ' + kind)
+
+
+def enter(pin):
+    tap_widget('EditText')
+    # No logs, screen captures or fixed credentials.
+    for digit in pin:
+        shell('input', 'keyevent', 'KEYCODE_' + digit)
+    tap_widget('Button')
+
+
+
+def snapshot():
+    for attempt in range(4):
+        xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+        if '<hierarchy' in xml and '</hierarchy>' in xml:
+            root = ET.fromstring(xml[xml.index('<hierarchy'):xml.index('</hierarchy>')+12])
+            return [n.attrib for n in root.iter('node')]
+        time.sleep(.25)
+    raise AssertionError('Could not inspect UI on the empty test emulator')
+
+
+def strings(n):
+    return (n.get('resource-id','').split('/')[-1].lower(), n.get('text','').strip().lower(),
+            n.get('content-desc','').strip().lower())
+
+
+def tap(node):
+    x,y,r,b=map(int,re.findall(r'-?\d+',node['bounds']))
+    assert r>x and b>y and node.get('enabled')=='true', node.get('class')
+    shell('input','tap',(x+r)//2,(y+b)//2)
+    time.sleep(.35)
+
+
+def find(label, match, tries=7):
+    for _ in range(tries):
+        nodes=snapshot()
+        for node in nodes:
+            if node.get('package')==PACKAGE and match(node):
+                return node
+        wait=next((n for n in nodes if n.get('package')=='android' and
+                  n.get('resource-id')=='android:id/aerr_wait' and n.get('enabled')=='true'),None)
+        if wait:tap(wait)
+        time.sleep(.45)
+    # The emulator is a private throwaway with no supplied text. Exclude all
+    # input contents, screenshots and native PIN controls from diagnostics.
+    print('UI roles',[(n.get('class','').split('.')[-1],n.get('resource-id','').split('/')[-1])
+          for n in nodes if n.get('package')==PACKAGE][:55],flush=True)
+    raise AssertionError('Missing '+label)
+
+
+def matches(*labels):
+    allowed={name.lower() for name in labels}
+    return lambda n: any(v in allowed for v in strings(n))
+
+
+def reader():
+    assert any(shell('getprop', key)=='1' for key in ('ro.kernel.qemu','ro.boot.qemu'))
+    tap(find('standalone editor',matches('openSpeech','Read aloud','Озвучить текст')))
+    find('text input',lambda n: n.get('class','').endswith('EditText') or matches('speechInput','Text to read aloud','Текст для озвучки')(n))
+    print('PASS installed WebView library -> standalone reader',flush=True)
+    tap(find('add voice',matches('Create my voice','Создать мой голос','+ Mine','+ Мой','+Mine','+Мой')))
+    button=matches('voiceCreate','Record 5 seconds','Записать 5 секунд')
+    assert find('inactive capture',button).get('enabled')=='false'
+    checkbox=find('voice consent', lambda n: n.get('checkable')=='true' or matches(
+        'voiceConsent','This is my voice or I have permission to use it.',
+        'Это мой голос или у меня есть разрешение на его использование.')(n))
+    # No host microphone or human sample. The emulator has audio disabled.
+    tap(checkbox)
+    ready=find('capture after consent',lambda n:button(n) and n.get('enabled')=='true')
+    print('PASS installed consent required before microphone enrollment',flush=True)
+    tap(ready)
+    for _ in range(8):
+        nodes=snapshot()
+        allowed={'com.android.permissioncontroller','com.google.android.permissioncontroller'}
+        system=[n for n in nodes if n.get('package') in allowed]
+        permission=next((n for n in system if strings(n)[0]=='permission_allow_foreground_only_button'),None)
+        if permission is not None:
+            message=' '.join(' '.join(strings(n)) for n in system)
+            assert any(s in message for s in ('record audio','microphone','микрофон','записывать аудио','записывать звук'))
+            tap(permission)
+            break
+        time.sleep(.4)
+    else:raise AssertionError('Expected first Android microphone permission prompt')
+    print('PASS real Android microphone permission dialog in the isolated preview',flush=True)
+    find('enrollment started',lambda n:any(
+        s.startswith(('starting in','начало через','speak ·','говорите ·','приготовьтесь','get ready'))
+        for s in strings(n)) or matches('Запись образца','Recording sample','Cancel','Отмена')(n),tries=3)
+    print('PASS Android foreground countdown after permission callback',flush=True)
+    shell('input','keyevent','KEYCODE_HOME')
+    time.sleep(2)
+    launch('VoiceActivity')
+    find('reader restored after cancellation',matches('Create my voice','Создать мой голос','+ Mine','+ Мой','+Mine','+Мой'))
+    assert not any(button(n) for n in snapshot() if n.get('package')==PACKAGE)
+    assert 'FATAL EXCEPTION' not in adb('logcat','-d','-b','crash','-v','brief','AndroidRuntime:E','*:S')
+    print('PASS stopped enrollment on background and returned to empty reader, no saved voice',flush=True)
+
+
+def main():
+    if not any(shell('getprop', key) == '1' for key in ['ro.kernel.qemu', 'ro.boot.qemu']):
+        raise SystemExit('Only an Android emulator is allowed')
+    if shell('pm', 'list', 'packages', PACKAGE):
+        raise SystemExit('The preview is already installed. Use an empty emulator.')
+    if 'Success' not in adb('install', '--no-streaming', '--no-incremental', APK):
+        raise AssertionError('Preview installation failed')
+    shell('input', 'keyevent', 'KEYCODE_WAKEUP')
+    shell('wm', 'dismiss-keyguard')
+    shell('settings','put','system','screen_off_timeout','600000')
+    launch('LockActivity')
+    pin = f'{secrets.randbelow(1000000):06d}'
+    enter(pin)
+    enter(pin)
+    await_activity('VoiceActivity')
+    time.sleep(2)
+    reader()
+
+
+if __name__=='__main__':
+    try:
+        main()
+    except Exception:
+        diagnostics()
+        raise
