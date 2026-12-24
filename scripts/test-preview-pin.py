@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Exercise the real launcher and native PIN UI on a disposable empty emulator."""
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = 'dev.pocketllama.preview'
+APK = Path('app/build/outputs/apk/preview/app-preview.apk')
+
+
+def adb(*args):
+    return subprocess.check_output(['adb', *map(str, args)], text=True, timeout=150).strip()
+
+
+def shell(*args):
+    return adb('shell', *args)
+
+
+def launch(expect):
+    shell('am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c',
+          'android.intent.category.LAUNCHER', '-n', PACKAGE + '/dev.pocketllama.MainActivity')
+    await_activity(expect)
+
+
+def await_activity(name):
+    for _ in range(40):
+        active = shell('dumpsys', 'activity', 'activities')
+        if any('resumedactivity' in line.lower() and PACKAGE + '/' in line and name in line
+               for line in active.splitlines()):
+            return
+        time.sleep(0.5)
+    raise AssertionError('Did not reach ' + name)
+
+
+def tap_widget(kind):
+    for _ in range(10):
+        xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+        if '<hierarchy' not in xml or '</hierarchy>' not in xml:
+            time.sleep(0.5)
+            continue
+        root = ET.fromstring(xml[xml.index('<hierarchy'):xml.index('</hierarchy>')+12])
+        for node in root.iter('node'):
+            if (node.get('package') == PACKAGE and node.get('class') == 'android.widget.' + kind
+                    and node.get('enabled') == 'true'):
+                x, y, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+                shell('input', 'tap', (x + right) // 2, (y + bottom) // 2)
+                return
+    raise AssertionError('Missing PIN ' + kind)
+
+
+def enter(pin):
+    tap_widget('EditText')
+    # No logs, screen captures or fixed credentials.
+    for digit in pin:
+        shell('input', 'keyevent', 'KEYCODE_' + digit)
+    tap_widget('Button')
+
+
+def main():
+    if not any(shell('getprop', key) == '1' for key in ['ro.kernel.qemu', 'ro.boot.qemu']):
+        raise SystemExit('Only an Android emulator is allowed')
+    if shell('pm', 'list', 'packages', PACKAGE):
+        raise SystemExit('The preview is already installed. Use an empty emulator.')
+    if 'Success' not in adb('install', '--no-streaming', '--no-incremental', '-g', APK):
+        raise AssertionError('Preview installation failed')
+    shell('input', 'keyevent', 'KEYCODE_WAKEUP')
+    shell('wm', 'dismiss-keyguard')
+    launch('LockActivity')
+    pin = f'{secrets.randbelow(1000000):06d}'
+    enter(pin)
+    enter(pin)
+    await_activity('VoiceActivity')
+    time.sleep(2)
+    shell('input', 'keyevent', 'KEYCODE_HOME')
+    time.sleep(3)
+    launch('VoiceActivity')
+    print('PASS: fresh install, initial PIN and quick return', flush=True)
+    shell('input', 'keyevent', 'KEYCODE_HOME')
+    time.sleep(63)
+    launch('LockActivity')
+    enter(pin)
+    await_activity('VoiceActivity')
+    print('PASS: PIN required after one minute, encrypted storage reopened', flush=True)
+    shell('input', 'keyevent', 'KEYCODE_HOME')
+    time.sleep(2)
+    shell('am', 'force-stop', PACKAGE)
+    launch('LockActivity')
+    print('PASS: process restart requires PIN even during grace', flush=True)
+
+
+if __name__ == '__main__':
+    main()

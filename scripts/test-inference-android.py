@@ -75,7 +75,7 @@ def test(work):
     classes.mkdir()
     sources = [SRC / 'voice' / (n + '.java') for n in
                ['SpeechRecognizer', 'SignalFeatures', 'SpeakerClusters', 'GigaAmCtc', 'SpeechModels']]
-    sources += [SRC / 'photo' / (n + '.java') for n in ['OcrEngine', 'OcrRaster', 'OcrGeometry']]
+    sources += [SRC / 'photo' / (n + '.java') for n in ['OcrEngine', 'OcrBatchPolicy', 'OcrRaster', 'OcrGeometry']]
     run('javac', '--release', '11', '-cp', os.pathsep.join(map(str, [ANDROID, jar])),
         '-d', classes, *sources, ROOT / 'tests/MobileInferenceTests.java')
     probe = work / 'inference.jar'
@@ -99,7 +99,7 @@ def test(work):
         for task in ('speech', 'ocr'):
             print('Android inference:', task, flush=True)
             run('adb', 'shell', 'env', 'LD_LIBRARY_PATH=' + remote, 'CLASSPATH=' + remote + '/inference.jar',
-                'app_process', '-Djava.library.path=' + remote, '/system/bin', 'MobileInferenceTests', remote, task)
+                'app_process', '-Djava.library.path=' + remote, '/system/bin', 'dev.pocketllama.photo.MobileInferenceTests', remote, task)
     finally:
         run('adb', 'shell', 'rm', '-rf', remote)
 

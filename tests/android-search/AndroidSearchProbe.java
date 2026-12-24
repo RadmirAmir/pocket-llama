@@ -15,7 +15,6 @@ import org.json.*;
 /** Runs the packaged Bionic CPython/extensions and real SearXNG on Android. */
 public final class AndroidSearchProbe extends Activity {
     private static final AtomicBoolean started=new AtomicBoolean();
-    private final CountDownLatch drawn=new CountDownLatch(1);
     private final AtomicBoolean checkingSearch=new AtomicBoolean(),extraWindow=new AtomicBoolean();
     private final java.util.Set<android.view.View> searchWindows=java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<android.view.View,Boolean>());
     private void inspectWindows(){for(android.view.View root:android.view.inspector.WindowInspector.getGlobalWindowViews())if(!searchWindows.contains(root))extraWindow.set(true);}
@@ -27,10 +26,23 @@ public final class AndroidSearchProbe extends Activity {
         setTurnScreenOn(true);setShowWhenLocked(true);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         android.widget.TextView status=new android.widget.TextView(this);status.setText("Pocket search runtime test");setContentView(status);
-        status.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){public boolean onPreDraw(){status.getViewTreeObserver().removeOnPreDrawListener(this);searchWindows.addAll(android.view.inspector.WindowInspector.getGlobalWindowViews());drawn.countDown();return true;}});
-        if(!started.compareAndSet(false,true))return;new Thread(()->{
+        // Boot-time configuration changes can replace the first Activity before
+        // it draws. Only the instance that actually draws can claim the probe.
+        status.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            public boolean onPreDraw() {
+                status.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (!isFinishing() && !isDestroyed() && started.compareAndSet(false,true)) {
+                    searchWindows.addAll(android.view.inspector.WindowInspector.getGlobalWindowViews());
+                    startProbe();
+                }
+                return true;
+            }
+        });
+    }
+    private void startProbe() {
+        new Thread(()->{
         try{
-            check(drawn.await(30,TimeUnit.SECONDS),"search probe drew its window");checkingSearch.set(true);
+            checkingSearch.set(true);
             // Inspect this process's actual windows. System UI overlays can take
             // global focus during boot and are unrelated to a search popup.
             android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());

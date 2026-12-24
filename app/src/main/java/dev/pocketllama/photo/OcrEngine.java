@@ -16,9 +16,13 @@ public final class OcrEngine implements AutoCloseable {
     private OrtSession detector, recognizer;
     private List<String> alphabet;
     private FloatBuffer input;
-    private boolean singleLine;
+    private final OcrBatchPolicy batches;
     private volatile boolean cancelled;
-    public OcrEngine(File models){this.models=models;}
+    public OcrEngine(File models) { this(models, OcrBatchPolicy.Mode.AUTO); }
+    OcrEngine(File models, OcrBatchPolicy.Mode mode) {
+        this.models = models;
+        batches = new OcrBatchPolicy(mode);
+    }
     public void cancel(){cancelled=true;OrtSession.RunOptions r=running;if(r!=null)try{r.setTerminate(true);}catch(Exception ignored){}}
     private OrtSession session(String name)throws Exception {
         try(OrtSession.SessionOptions o=new OrtSession.SessionOptions()){
@@ -131,16 +135,18 @@ public final class OcrEngine implements AutoCloseable {
             int width = width(boxes.get(first));
             if (width > 3200) throw new IOException("Слишком длинная строка. Снимите участок крупнее");
             int stride = padded(width);
-            int count = singleLine ? 1 : batchSize(boxes, first, stride);
+            int count = batches.choose(batchSize(boxes, first, stride), stride);
             try {
+                long start = System.nanoTime();
                 List<Line> batch = readLines(image, boxes, first, count, stride);
                 check();
+                batches.record(count, stride, System.nanoTime() - start);
                 lines.addAll(batch);
             } catch (OrtException | IOException failure) {
                 check();
                 if (count == 1) throw failure;
                 // Some providers only accept batch 1. Retry before committing any row.
-                singleLine = true;
+                batches.unsupported();
                 continue;
             }
             first += count;

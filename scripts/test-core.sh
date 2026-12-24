@@ -10,4 +10,6 @@ javac --release 11 -d "$test_dir/classes" "$project_dir"/app/src/main/java/dev/p
 java -cp "$test_dir/classes" NoteDraftTests
 javac --release 11 -d "$test_dir/classes" "$project_dir/app/src/main/java/dev/pocketllama/security/AccessSession.java" "$project_dir/tests/AccessSessionTests.java"
 java -cp "$test_dir/classes" dev.pocketllama.security.AccessSessionTests
+javac --release 11 -d "$test_dir/classes" "$project_dir/app/src/main/java/dev/pocketllama/photo/OcrBatchPolicy.java" "$project_dir/tests/OcrBatchPolicyTests.java"
+java -cp "$test_dir/classes" dev.pocketllama.photo.OcrBatchPolicyTests
 CHAT_JSON_JAR="${CHAT_JSON_JAR:-$project_dir/build/test-deps/json.jar}" bash "$project_dir/scripts/test-rag-core.sh"

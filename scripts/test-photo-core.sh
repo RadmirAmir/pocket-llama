@@ -17,7 +17,7 @@ preview=p.parents[1]/'ocr';preview.mkdir(exist_ok=True);im.save(preview/'russian
 im.save(p/'page.png');im.rotate(7,expand=True,fillcolor='white').save(p/'tilted.png');Image.new('RGB',(800,600),'white').save(p/'blank.png')
 PY
 javac --release 11 -encoding UTF-8 -cp "$OCR_ORT_JAR" -d "$test_dir/classes" \
- "$project_dir"/app/src/main/java/dev/pocketllama/photo/{EncryptedFiles,OcrRaster,OcrGeometry,OcrEngine}.java \
+ "$project_dir"/app/src/main/java/dev/pocketllama/photo/{EncryptedFiles,OcrRaster,OcrGeometry,OcrBatchPolicy,OcrEngine}.java \
  "$project_dir"/tests/{PhotoPrivacyTests,OcrHostProbe}.java
 java -XX:-UsePerfData -cp "$test_dir/classes" PhotoPrivacyTests
 for fixture in page tilted blank; do

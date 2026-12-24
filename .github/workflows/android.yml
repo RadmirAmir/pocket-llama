@@ -110,6 +110,23 @@ jobs:
           compression-level: 0
           path: app/build/outputs/apk/preview/*.apk*
           if-no-files-found: error
+      - name: Enable clean emulator for the signed preview
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install signed preview and verify PIN on quick return, timeout and restart
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          ram-size: 3072M
+          disk-size: 8192M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 scripts/test-preview-pin.py
       - name: Play bundle with install-time AI packs
         run: |
           python3 scripts/prepare-build-tools.py
@@ -163,10 +180,7 @@ jobs:
           ram-size: 3072M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: |
-            bash scripts/test-search-android.sh
-            python3 scripts/test-inference-android.py
-            python3 scripts/test-video-android.py --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME" --fixture tests/fixtures/video-tone.m4a
+          script: bash scripts/test-mobile-runtime.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
