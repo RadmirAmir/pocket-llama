@@ -36,7 +36,7 @@ public final class MobileInferenceTests {
 
     private static void synthesis(File dir, SpeechModels.Asr asr) throws Exception {
         for (String lang : new String[]{"ru", "en"}) {
-            for (String voice : new String[]{"f", "m"}) {
+            for (String voice : new String[]{"f", "m", "mine"}) {
                 byte[] bytes = Files.readAllBytes(new File(dir, lang + "-" + voice + ".s16").toPath());
                 ShortBuffer input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
                 float[] pcm = new float[input.remaining() * 2 / 3];

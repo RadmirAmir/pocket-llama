@@ -3,7 +3,7 @@
   "runtime": "13eb32dabc2c258e466e2f7f9c36a4fe9d13f4f0",
   "repository": "bgub/pokka",
   "revision": "b446ce463298e0b45565b8885c6ab5d74b5e141e",
-  "variant": "pokka-mini-web",
+  "variant": "pokka-mini-q8",
   "sampleRate": 24000,
   "files": [
     {
@@ -28,13 +28,13 @@
     },
     {
       "name": "config.json",
-      "bytes": 1702,
-      "sha256": "b099ff2ad39f5595ed681a8be4f52d6856ae11370274215a71c04dc0dd1fbbc2"
+      "bytes": 1687,
+      "sha256": "922dfef2404444a5af40c72bc019363ff2ef17d15fca06c633aff15bd985d3f5"
     },
     {
       "name": "model.safetensors",
-      "bytes": 131976892,
-      "sha256": "b65389f1f7c9a39b5e8f106338a94b5dafd85c57dfc103f948d949a899d7f393"
+      "bytes": 151480484,
+      "sha256": "a3f068aac433298ef35342c3772db2a533eccaa56708a12475f5cb92eabb4b38"
     },
     {
       "name": "tokenizer-v5.json",

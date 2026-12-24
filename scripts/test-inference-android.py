@@ -61,11 +61,31 @@ def check_pokka(work, remote, abi):
     run('adb', 'push', worker, remote + '/pocket-tts')
     run('adb', 'shell', 'chmod', '755', remote + '/pocket-tts')
     sentences = ['Сегодня в Москве отличная погода.', 'The weather in London is very nice today.']
-    for voice in ('f', 'm'):
+    command = ['adb', 'shell', '-T', 'env', 'RAYON_NUM_THREADS=2',
+               remote + '/pocket-tts', remote + '/bundle']
+    for voice in ('f', 'm', 'mine'):
         data = json.dumps(dict(voice=voice, language='auto', chunks=sentences)).encode()
+        options = []
+        if voice == 'mine':
+            # Synthetic reference only. No private recordings, real speakers or exported profiles.
+            reference = ((work / 'ru-f.s16').read_bytes() * 10)[:240000]
+            short = memoryview(reference).cast('h')
+            narrow = b''.join(struct.pack('<h', short[i * 3 // 2]) for i in range(80000))
+            for op, source in (('encode16', narrow), ('encode24', reference)):
+                before = time.monotonic()
+                profile = subprocess.check_output(command + [op], input=source, timeout=100)
+                assert profile[:4] == b'PKV1' and len(profile) == 8 + 63 * 128
+                assert struct.unpack_from('>I', profile, 4)[0] == 63
+                print('PASS: Pokka Mimi', op, 'five seconds, profile bytes', len(profile),
+                      'elapsed', round(time.monotonic()-before, 2), flush=True)
+            quiet = subprocess.run(command + ['encode16'], input=bytes(160000), stdout=subprocess.PIPE, timeout=30)
+            assert quiet.returncode == 2 and not quiet.stdout
+            bad = subprocess.run(command + ['personal'], input=b'PKV1'+bytes(4)+data, stdout=subprocess.PIPE, timeout=30)
+            assert bad.returncode != 0 and not bad.stdout
+            data = profile + data
+            options = ['personal']
         start = time.monotonic()
-        output = subprocess.check_output(['adb', 'shell', '-T', 'env', 'RAYON_NUM_THREADS=2',
-                                          remote + '/pocket-tts', remote + '/bundle'], input=data, timeout=150)
+        output = subprocess.check_output(command + options, input=data, timeout=150)
         pcm = [bytearray(), bytearray()]
         pos, packets, previous = 0, 0, 0
         while True:
