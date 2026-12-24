@@ -146,7 +146,7 @@ def test(work):
                ['SpeechRecognizer', 'SignalFeatures', 'SpeakerClusters', 'GigaAmCtc', 'SpeechModels']]
     sources += [SRC / 'photo' / (n + '.java') for n in ['OcrEngine', 'OcrBatchPolicy', 'OcrRaster', 'OcrGeometry']]
     run('javac', '--release', '11', '-cp', os.pathsep.join(map(str, [ANDROID, jar])),
-        '-d', classes, *sources, ROOT / 'tests/MobileInferenceTests.java')
+        '-d', classes, *sources, ROOT / 'tests/MobileInferenceTests.java', ROOT / 'tests/VadParityTests.java')
     probe = work / 'inference.jar'
     run('java', '-cp', TOOLS / 'lib/d8.jar', 'com.android.tools.r8.D8', '--release', '--min-api', '29',
         '--lib', ANDROID, '--output', probe, *sorted(classes.rglob('*.class')), jar)

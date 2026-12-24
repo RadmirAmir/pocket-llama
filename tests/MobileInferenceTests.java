@@ -1,6 +1,7 @@
 package dev.pocketllama.photo;
 
 import dev.pocketllama.voice.*;
+
 import java.io.File;
 import java.nio.*;
 import java.nio.file.Files;
@@ -22,34 +23,52 @@ public final class MobileInferenceTests {
         List<SpeechRecognizer.Word> words = asr.recognize(pcm, end);
         StringBuilder transcript = new StringBuilder();
         for (SpeechRecognizer.Word w : words) {
-            check(w.startMs >= end && w.endMs > w.startMs && w.endMs <= 800 + pcm.length / 16, "word times");
+            check(
+                    w.startMs >= end && w.endMs > w.startMs && w.endMs <= 800 + pcm.length / 16,
+                    "word times");
             end = w.endMs;
             transcript.append(w.text).append(' ');
         }
         String text = transcript.toString();
-        System.out.println("GigaAM v4 " + language + " audio_ms=" + pcm.length / 16 +
-                " inference_ms=" + (System.nanoTime() - time) / 1000000 + " " + text);
+        System.out.println(
+                "GigaAM v4 "
+                        + language
+                        + " audio_ms="
+                        + pcm.length / 16
+                        + " inference_ms="
+                        + (System.nanoTime() - time) / 1000000
+                        + " "
+                        + text);
         check(words.size() >= 4, "too few words");
-        if (language.equals("en")) check(text.toLowerCase(Locale.ROOT).contains("friends fell out"), "English sample");
+        if (language.equals("en"))
+            check(text.toLowerCase(Locale.ROOT).contains("friends fell out"), "English sample");
         else check(text.toLowerCase(Locale.ROOT).contains("лукоморья дуб"), "Russian sample");
     }
 
     private static void synthesis(File dir, SpeechModels.Asr asr) throws Exception {
-        for (String lang : new String[]{"ru", "en"}) {
-            for (String voice : new String[]{"f", "m", "mine"}) {
-                byte[] bytes = Files.readAllBytes(new File(dir, lang + "-" + voice + ".s16").toPath());
-                ShortBuffer input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+        for (String lang : new String[] {"ru", "en"}) {
+            for (String voice : new String[] {"f", "m", "mine"}) {
+                byte[] bytes =
+                        Files.readAllBytes(new File(dir, lang + "-" + voice + ".s16").toPath());
+                ShortBuffer input =
+                        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
                 float[] pcm = new float[input.remaining() * 2 / 3];
                 for (int i = 0; i < pcm.length; i++) {
                     int p = i * 3 / 2;
-                    pcm[i] = (input.get(p) + input.get(Math.min(input.limit()-1, p + i%2))) / 65536f;
+                    pcm[i] =
+                            (input.get(p) + input.get(Math.min(input.limit() - 1, p + i % 2)))
+                                    / 65536f;
                 }
                 StringBuilder words = new StringBuilder();
-                for (SpeechRecognizer.Word word : asr.recognize(pcm, 0)) words.append(word.text).append(' ');
+                for (SpeechRecognizer.Word word : asr.recognize(pcm, 0))
+                    words.append(word.text).append(' ');
                 String text = words.toString().toLowerCase(Locale.ROOT);
                 System.out.println("Pokka -> GigaAM " + lang + "/" + voice + " " + text);
-                check(lang.equals("ru") ? text.contains("москв") || text.contains("погод")
-                        : text.contains("weather") || text.contains("london"), "Pokka round trip " + voice + lang);
+                check(
+                        lang.equals("ru")
+                                ? text.contains("москв") || text.contains("погод")
+                                : text.contains("weather") || text.contains("london"),
+                        "Pokka round trip " + voice + lang);
             }
         }
     }
@@ -57,49 +76,96 @@ public final class MobileInferenceTests {
     private static void ocr(File dir) throws Exception {
         byte[] luma = Files.readAllBytes(new File(dir, "page.gray").toPath());
         int[] pixels = new int[luma.length];
-        for (int i=0; i<pixels.length; i++) pixels[i] = 0xff000000 | ((luma[i]&255)*0x010101);
+        for (int i = 0; i < pixels.length; i++)
+            pixels[i] = 0xff000000 | ((luma[i] & 255) * 0x010101);
         OcrRaster image = new OcrRaster(1120, 720, pixels);
         String first = null;
         for (OcrBatchPolicy.Mode mode : OcrBatchPolicy.Mode.values()) {
-          try (OcrEngine ocr = new OcrEngine(dir, mode)) {
-            for (int i = 0; i < 2; i++) {
-                int[] batches = {0, 0};
-                long[] detectionEnd = {0};
-                long started = System.nanoTime();
-                List<OcrEngine.Line> lines = ocr.recognize(image, (done, total, partial) -> {
-                    if (done == 0) detectionEnd[0] = System.nanoTime();
-                    if (done > 0) {
-                        check(done > batches[1] && done <= total, "ordered progress");
-                        batches[0]++;
-                        batches[1] = done;
-                    }
-                });
-                StringBuilder text = new StringBuilder();
-                for (OcrEngine.Line line : lines) text.append(line.text).append(' ');
-                long end = System.nanoTime();
-                System.out.println("OCR mode=" + mode + " page=" + (i+1) + " elapsed_ms=" + (end-started)/1000000 +
-                        " recognition_ms=" + (end-detectionEnd[0])/1000000 +
-                        " batches=" + batches[0] + " lines=" + lines.size() + " " + text);
-                String normalized = text.toString().toLowerCase(Locale.ROOT);
-                check(normalized.contains("москва") && normalized.contains("hello") &&
-                        normalized.contains("12500") && lines.size() == 8, "bilingual OCR");
-                check(normalized.indexOf("москва") < normalized.indexOf("hello"), "line order");
-                check(batches[1] == 8, "all rows committed");
-                if (mode == OcrBatchPolicy.Mode.SINGLE) check(batches[0] == 8, "one run per line");
-                if (mode == OcrBatchPolicy.Mode.BATCH || mode == OcrBatchPolicy.Mode.AUTO && i == 0)
-                    check(batches[0] < 8, "short lines were batched");
-                if (first == null) first = normalized;
-                else check(first.equals(normalized), "session reuse changed the page");
+            try (OcrEngine ocr = new OcrEngine(dir, mode)) {
+                for (int i = 0; i < 2; i++) {
+                    int[] batches = {0, 0};
+                    long[] detectionEnd = {0};
+                    long started = System.nanoTime();
+                    List<OcrEngine.Line> lines =
+                            ocr.recognize(
+                                    image,
+                                    (done, total, partial) -> {
+                                        if (done == 0) detectionEnd[0] = System.nanoTime();
+                                        if (done > 0) {
+                                            check(
+                                                    done > batches[1] && done <= total,
+                                                    "ordered progress");
+                                            batches[0]++;
+                                            batches[1] = done;
+                                        }
+                                    });
+                    StringBuilder text = new StringBuilder();
+                    for (OcrEngine.Line line : lines) text.append(line.text).append(' ');
+                    long end = System.nanoTime();
+                    System.out.println(
+                            "OCR mode="
+                                    + mode
+                                    + " page="
+                                    + (i + 1)
+                                    + " elapsed_ms="
+                                    + (end - started) / 1000000
+                                    + " recognition_ms="
+                                    + (end - detectionEnd[0]) / 1000000
+                                    + " batches="
+                                    + batches[0]
+                                    + " lines="
+                                    + lines.size()
+                                    + " "
+                                    + text);
+                    String normalized = text.toString().toLowerCase(Locale.ROOT);
+                    check(
+                            normalized.contains("москва")
+                                    && normalized.contains("hello")
+                                    && normalized.contains("12500")
+                                    && lines.size() == 8,
+                            "bilingual OCR");
+                    check(normalized.indexOf("москва") < normalized.indexOf("hello"), "line order");
+                    check(batches[1] == 8, "all rows committed");
+                    if (mode == OcrBatchPolicy.Mode.SINGLE)
+                        check(batches[0] == 8, "one run per line");
+                    if (mode == OcrBatchPolicy.Mode.BATCH
+                            || mode == OcrBatchPolicy.Mode.AUTO && i == 0)
+                        check(batches[0] < 8, "short lines were batched");
+                    if (first == null) first = normalized;
+                    else check(first.equals(normalized), "session reuse changed the page");
+                }
+                int[] blank = new int[pixels.length];
+                java.util.Arrays.fill(blank, 0xffffffff);
+                check(
+                        ocr.recognize(new OcrRaster(1120, 720, blank), (d, t, p) -> {}).isEmpty(),
+                        "stale text on blank page");
+                ocr.cancel();
+                try {
+                    ocr.recognize(image, (d, t, p) -> {});
+                    throw new AssertionError("ignored cancellation");
+                } catch (InterruptedException expected) {
+                }
             }
-            int[] blank = new int[pixels.length];
-            java.util.Arrays.fill(blank, 0xffffffff);
-            check(ocr.recognize(new OcrRaster(1120, 720, blank), (d,t,p)->{}).isEmpty(), "stale text on blank page");
-            ocr.cancel();
-            try {
-                ocr.recognize(image, (d,t,p)->{});
-                throw new AssertionError("ignored cancellation");
-            } catch (InterruptedException expected) {}
-          }
+        }
+    }
+
+    private static void embedding(File dir) throws Exception {
+        float[] longWindow = new float[48000];
+        java.util.Random random = new java.util.Random(0x5412);
+        for (int i = 0; i < longWindow.length; i++)
+            longWindow[i] = (random.nextFloat() - .5f) * .4f;
+        float[] shortWindow = java.util.Arrays.copyOf(longWindow, 12800);
+        try (SpeechModels.Speaker speaker = new SpeechModels.Speaker(dir, 1)) {
+            float[] full = speaker.embed(longWindow);
+            float[] partial = speaker.embed(shortWindow);
+            check(full.length > 0 && full.length == partial.length, "CAM++ output dimensions");
+            check(
+                    Math.abs(SpeakerClusters.dot(partial, partial) - 1.0) < 1e-5,
+                    "normalized CAM++ output");
+            check(
+                    java.util.Arrays.equals(full, speaker.embed(longWindow)),
+                    "CAM++ stale frame after shorter window");
+            System.out.println("PASS CAM++ embeddings across 3 s, 0.8 s and 3 s windows");
         }
     }
 
@@ -107,6 +173,8 @@ public final class MobileInferenceTests {
         try {
             File dir = new File(args[0]);
             if ("speech".equals(args[1])) {
+                VadParityTests.main(args);
+                embedding(dir);
                 try (SpeechModels.Asr asr = new SpeechModels.Asr(dir, 2)) {
                     speech(dir, asr, "en");
                     speech(dir, asr, "ru");
