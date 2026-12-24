@@ -84,10 +84,10 @@ jobs:
           python3 -m pip install -r requirements-build.txt
       - name: Select pinned native compiler
         run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-      - name: Restore pinned runtimes and models
-        run: python3 scripts/prepare-runtime.py
       - name: Build Pokka Mini CPU worker
         run: bash scripts/build-pokka.sh aarch64-linux-android
+      - name: Restore pinned runtimes and models
+        run: python3 scripts/prepare-runtime.py
       - name: Build portable and accelerated ARM64 CPU runtimes
         run: |
           bash scripts/build-native.sh cpu
@@ -138,6 +138,45 @@ jobs:
         with:
           name: pocket-play-bundle
           path: artifacts/*.aab
+  speech-runtime:
+    name: Android speech round trip and OCR
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Build Pokka and verify the offline models
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          bash scripts/build-pokka.sh x86_64-linux-android
+          python3 -m pip install PyYAML==6.0.3 Pillow==12.2.0
+          python3 scripts/prepare-pokka.py
+          python3 scripts/prepare-speech.py
+          python3 scripts/prepare-ocr.py
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Synthesize with four voices and recognize the speech with GigaAM
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 scripts/test-inference-android.py
   search-runtime:
     name: Android runtime checks
     runs-on: ubuntu-latest
@@ -161,21 +200,15 @@ jobs:
           python3 scripts/prepare-video.py
           python3 scripts/prepare-search.py --abi x86_64
           python3 scripts/build-search-test.py
-      - name: Restore verified speech and OCR test models
+      - name: Restore encrypted storage dependencies
         run: |
-          python3 -m pip install PyYAML==6.0.3 Pillow==12.2.0
-          python3 scripts/prepare-speech.py
-          python3 scripts/prepare-ocr.py
           python3 scripts/prepare-security.py
-          python3 scripts/prepare-pokka.py
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
-          bash scripts/build-pokka.sh x86_64-linux-android
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: On-device ASR, OCR, CPython, native parsers and cancellation
+      - name: On-device CPython, native parsers, storage and cancellation
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -193,7 +226,7 @@ jobs:
           path: build/search-android/evidence/
 
   publish-mobile-preview:
-    needs: [host, frontend, android, search-runtime]
+    needs: [host, frontend, android, search-runtime, speech-runtime]
     if: >-
       github.event_name == 'push' &&
       github.repository == 'RadmirAmir/pocket-llama' &&
