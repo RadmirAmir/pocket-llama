@@ -31,6 +31,7 @@ public final class PokkaPlayer implements AutoCloseable {
             .setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE).build();
 
     private final Context context;
+    private final VoiceProfiles profiles;
     private final AudioManager manager;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -40,8 +41,9 @@ public final class PokkaPlayer implements AutoCloseable {
         @Override public void onReceive(Context context, Intent intent) { stop(); }
     };
 
-    public PokkaPlayer(Context app, Listener listener) {
+    public PokkaPlayer(Context app, VoiceProfiles profiles, Listener listener) {
         context = app.getApplicationContext();
+        this.profiles = profiles;
         manager = context.getSystemService(AudioManager.class);
         this.listener = listener;
         IntentFilter filter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
@@ -62,8 +64,12 @@ public final class PokkaPlayer implements AutoCloseable {
         Session job = current;
         if ("start".equals(command)) {
             String language = args.getString("language"), voice = args.getString("voice");
-            if (!language.matches("auto|ru|en") || !voice.matches("m|f") || ticket < 1)
+            long audition = args.optLong("audition",0);
+            if (!language.matches("auto|ru|en") || !voice.matches("m|f|mine") || ticket < 1 ||
+                    audition < 0 || (audition > 0 && !"mine".equals(voice)))
                 throw new IOException(I18n.t("Проверьте параметры озвучки"));
+            if ("mine".equals(voice) && audition == 0 && !profiles.available())
+                throw new IOException(I18n.t("Сначала создайте голос"));
             String text = args.getString("text");
             boolean summary = args.optBoolean("summary");
             if (text.length() > (summary ? SpeechText.SUMMARY_LIMIT : SpeechText.TEXT_LIMIT))
@@ -74,7 +80,7 @@ public final class PokkaPlayer implements AutoCloseable {
             current = next;
             next.notifyState("loading", "");
             main.postDelayed(next.watch, 5000);
-            executor.execute(() -> next.run(text, summary, language, voice));
+            executor.execute(() -> next.run(text, summary, language, voice, audition));
             return;
         }
         if (job == null || job.ticket != ticket) return;
@@ -179,24 +185,28 @@ public final class PokkaPlayer implements AutoCloseable {
                 throw new ResourceLimit("Телефон перегрелся. Попробуйте позже.");
         }
 
-        void run(String text, boolean summary, String language, String voice) {
+        void run(String text, boolean summary, String language, String voice, long audition) {
             String error = "";
+            byte[] request = null, profile = null;
             try {
                 checkDevice();
                 List<String> chunks = SpeechText.prepare(text, summary);
                 total = chunks.size();
-                byte[] request = new JSONObject().put("language", language).put("voice", voice)
+                request = new JSONObject().put("language", language).put("voice", voice)
                         .put("chunks", new JSONArray(chunks)).toString().getBytes(StandardCharsets.UTF_8);
                 File bundle = PokkaAssets.prepare(context, this::cancelled);
                 checkDevice();
-                File executable = new File(context.getApplicationInfo().nativeLibraryDir, "libpocket_pokka.so");
-                ProcessBuilder builder = new ProcessBuilder(executable.getAbsolutePath(), bundle.getAbsolutePath());
-                builder.directory(context.getFilesDir());
-                builder.environment().put("RAYON_NUM_THREADS", Runtime.getRuntime().availableProcessors() >= 6 ? "3" : "2");
-                builder.redirectError(new File("/dev/null"));
-                process = builder.start();
+                if ("mine".equals(voice)) profile = profiles.read(audition);
                 checkDevice();
-                try (OutputStream input = process.getOutputStream()) { input.write(request); }
+                process = PokkaAssets.start(context,bundle,profile == null ? "" : "personal");
+                checkDevice();
+                try (OutputStream input = process.getOutputStream()) {
+                    if (profile != null) {
+                        input.write(profile);
+                        java.util.Arrays.fill(profile,(byte)0);
+                    }
+                    input.write(request);
+                }
                 java.util.Arrays.fill(request, (byte)0);
                 try (InputStream audio = new BufferedInputStream(process.getInputStream(), 16384)) {
                     SpeechFrames.read(audio, total, this::write);
@@ -215,6 +225,8 @@ public final class PokkaPlayer implements AutoCloseable {
             } catch (Exception failure) {
                 error = I18n.t("Не удалось озвучить текст. Попробуйте ещё раз.");
             } finally {
+                if (profile != null) java.util.Arrays.fill(profile,(byte)0);
+                if (request != null) java.util.Arrays.fill(request,(byte)0);
                 Process child = process;
                 process = null;
                 if (child != null && child.isAlive()) child.destroyForcibly();

@@ -65,6 +65,9 @@ def diagnostics():
     for line in shell('dumpsys', 'power').splitlines():
         if 'mWakefulness=' in line:
             print(line.strip(),flush=True)
+    for line in shell('dumpsys','window','windows').splitlines():
+        if 'mCurrentFocus=' in line or 'mFocusedApp=' in line:
+            print(line.strip()[:170],flush=True)
     for line in adb('logcat', '-d', '-b', 'crash', '-v', 'brief', 'AndroidRuntime:E','*:S').splitlines():
         if 'dev.pocketllama' in line or 'Exception:' in line:
             print(line[:160],flush=True)
@@ -81,18 +84,21 @@ def await_activity(name):
 
 
 def tap_widget(kind):
-    for _ in range(10):
+    controls = set()
+    for _ in range(14):
         xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
         if '<hierarchy' not in xml or '</hierarchy>' not in xml:
             time.sleep(0.5)
             continue
         root = ET.fromstring(xml[xml.index('<hierarchy'):xml.index('</hierarchy>')+12])
         for node in root.iter('node'):
+            controls.add((node.get('package'),node.get('class')))
             if (node.get('package') == PACKAGE and node.get('class') == 'android.widget.' + kind
                     and node.get('enabled') == 'true'):
                 x, y, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
                 shell('input', 'tap', (x + right) // 2, (y + bottom) // 2)
                 return
+    print('Visible widget types',sorted(controls)[:28],flush=True)
     raise AssertionError('Missing PIN ' + kind)
 
 

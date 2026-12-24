@@ -16,6 +16,16 @@ final class PokkaAssets {
     private static File ready;
     private PokkaAssets() {}
 
+    static Process start(Context context, File bundle, String operation) throws IOException {
+        File executable = new File(context.getApplicationInfo().nativeLibraryDir, "libpocket_pokka.so");
+        ProcessBuilder builder = new ProcessBuilder(executable.getAbsolutePath(), bundle.getAbsolutePath());
+        if (!operation.isEmpty()) builder.command().add(operation);
+        builder.directory(context.getFilesDir());
+        builder.environment().put("RAYON_NUM_THREADS", Runtime.getRuntime().availableProcessors() >= 6 ? "3" : "2");
+        builder.redirectError(new File("/dev/null"));
+        return builder.start();
+    }
+
     static synchronized File prepare(Context context, BooleanSupplier cancelled) throws Exception {
         if (ready != null && ready.isDirectory()) return ready;
         StringBuilder manifest = new StringBuilder();

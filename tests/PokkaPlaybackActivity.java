@@ -1,4 +1,4 @@
-package dev.pocketllama.test;
+package dev.pocketllama.tts;
 
 import android.app.Activity;
 import android.os.Bundle;
@@ -8,7 +8,10 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.view.WindowManager;
 import dev.pocketllama.security.GateSession;
-import dev.pocketllama.tts.PokkaPlayer;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
 import org.json.JSONObject;
 
 /** Runs in a disposable, unprivileged, offline test APK on an empty emulator. */
@@ -16,6 +19,8 @@ public final class PokkaPlaybackActivity extends Activity {
     private static final String TAG = "PocketAudioTest";
     private final Handler main = new Handler(Looper.getMainLooper());
     private PokkaPlayer player;
+    private VoiceProfiles profiles;
+    private VoiceEnrollment enrollment;
     private boolean began, paused, resumed, secondPart;
     private long started;
 
@@ -23,7 +28,18 @@ public final class PokkaPlaybackActivity extends Activity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         GateSession.unlock();
-        player = new PokkaPlayer(this,this::event);
+        try {
+            SecretKey key = KeyGenerator.getInstance("AES").generateKey();
+            profiles = new VoiceProfiles(getNoBackupFilesDir(),()->key);
+        } catch (Exception e) { throw new AssertionError(e); }
+        player = new PokkaPlayer(this,profiles,this::event);
+        enrollment = new VoiceEnrollment(this,profiles,(id,status,percent,volume,error)->{
+            if (status.equals("failed")) Log.e(TAG,"FAIL enrollment "+error);
+            if (status.equals("ready")) {
+                if (profiles.available()) throw new AssertionError("Audition must be ephemeral");
+                main.post(()->send(3,"start"));
+            }
+        });
     }
 
     @Override public void onResume() {
@@ -43,6 +59,8 @@ public final class PokkaPlaybackActivity extends Activity {
                     .put("summary",ticket==1).put("text",ticket==1
                         ? "- Сегодня в Москве отличная погода. [#18]\n- The sky is clear. [#19]"
                         : "Проверка остановки воспроизведения. Вторая фраза.");
+                if(ticket>=3)args.put("voice","mine").put("text","У нас всё получилось.");
+                if(ticket==3)args.put("audition",7);
             }
             if(action.equals("speed"))args.put("speed",1.25);
             player.control(args);
@@ -71,6 +89,22 @@ public final class PokkaPlaybackActivity extends Activity {
             main.post(()->{send(1,"stop");send(2,"stop");});
         } else if (ticket==2 && state.equals("stopped")) {
             main.postDelayed(()->{
+                try {enrollment.start(7,this::reference);}
+                catch (Exception e) {throw new AssertionError(e);}
+            },400);
+        } else if (ticket==3 && state.equals("ended")) {
+            try {
+                profiles.accept(7);
+                if (!profiles.available()) throw new AssertionError("Missing saved profile");
+                main.post(()->send(4,"start"));
+            } catch (Exception e) {throw new AssertionError(e);}
+        } else if (ticket==4 && state.equals("ended")) {
+            try {
+                profiles.delete();
+                if(profiles.available())throw new AssertionError("Profile retained");
+                Log.i(TAG,"PASS private profile encode, audition, save, replay and delete");
+            } catch(Exception e) {throw new AssertionError(e);}
+            main.postDelayed(()->{
                 GateSession.lock();
                 try {
                     player.control(new JSONObject().put("ticket",3).put("command","start"));
@@ -82,9 +116,30 @@ public final class PokkaPlaybackActivity extends Activity {
         }
     }
 
+    // Exercise the existing-recording path with a synthetic stock-voice reference.
+    private byte[] reference() throws Exception {
+        File bundle=PokkaAssets.prepare(this,()->false);
+        Process child=PokkaAssets.start(this,bundle,"");
+        try {
+            try(OutputStream in=child.getOutputStream()){
+                in.write("{\"language\":\"ru\",\"voice\":\"f\",\"chunks\":[\"Сегодня в городе солнечно и тепло.\"]}".getBytes(StandardCharsets.UTF_8));
+            }
+            ByteArrayOutputStream audio=new ByteArrayOutputStream();
+            SpeechFrames.read(child.getInputStream(),1,(index,pcm,n)->audio.write(pcm,0,n));
+            if(child.waitFor()!=0 || audio.size()<24000)throw new AssertionError();
+            byte[] source=audio.toByteArray(),result=new byte[160000];
+            for(int i=0;i<80000;i++){
+                int off=((i*3/2)*2)%source.length;
+                result[i*2]=source[off];result[i*2+1]=source[off+1];
+            }
+            return result;
+        } finally { if(child.isAlive())child.destroyForcibly(); }
+    }
+
     @Override public void onDestroy() {
         main.removeCallbacksAndMessages(null);
         if(player!=null)player.close();
+        if(enrollment!=null)enrollment.close();
         super.onDestroy();
     }
 }

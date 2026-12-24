@@ -15,6 +15,10 @@ import android.widget.FrameLayout;
 import dev.pocketllama.*;
 import dev.pocketllama.core.*;
 import dev.pocketllama.tts.PokkaPlayer;
+import dev.pocketllama.tts.VoiceProfiles;
+import dev.pocketllama.tts.VoiceEnrollment;
+import dev.pocketllama.security.GateSession;
+import dev.pocketllama.security.Vault;
 import dev.pocketllama.video.*;
 import org.json.*;
 import java.io.*;
@@ -28,6 +32,9 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private final ExecutorService io = Executors.newSingleThreadExecutor(), files = Executors.newSingleThreadExecutor();
     private VoiceStore store; private ConfigStore config; private WebView web; private FrameLayout root;
     private PokkaPlayer speech;
+    private VoiceProfiles voices;
+    private VoiceEnrollment enrollment;
+    private String microphoneRequest = "";
     private volatile boolean destroyed, ready, resumed, importing; private boolean sqlFold;
     private String selection = "", exportId = "", exportFormat = "md", permissionRequest = "";
     private dev.pocketllama.security.AudioSource playerSource;private MediaPlayer player; private String playerId = ""; private boolean playerReady; private long pendingSeek; private float playbackSpeed=1f;
@@ -41,7 +48,12 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     }};
     @Override protected void onSecureCreate(Bundle state) {
         store = new VoiceStore(this); config = new ConfigStore(this);
-        speech = new PokkaPlayer(this,(ticket,status,part,total,error)->{
+        voices = new VoiceProfiles(Vault.root(this),()->Vault.key(this));
+        enrollment = new VoiceEnrollment(this, voices, (id,status,progress,level,error)->{
+            root.setKeepScreenOn(!"failed".equals(status)&&!"ready".equals(status));
+            emit("voiceProfile",object("id",id,"state",status,"progress",progress,"level",level,"error",error));
+        });
+        speech = new PokkaPlayer(this,voices,(ticket,status,part,total,error)->{
             if (root != null) root.setKeepScreenOn("playing".equals(status)||"loading".equals(status));
             emit("speech",object("ticket",ticket,"state",status,"part",part,"total",total,"error",error));
         });
@@ -57,7 +69,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         @JavascriptInterface public String speechPreferences() {
             if (!dev.pocketllama.security.GateSession.isOpen()) return "{}";
             SharedPreferences prefs=getSharedPreferences("interface",MODE_PRIVATE);
-            return object("voice",prefs.getString("speechVoice","f"),
+            return object("hasVoice",voices.available(),"voice",prefs.getString("speechVoice","f"),
                     "language",prefs.getString("speechLanguage","auto"),
                     "speed",prefs.getInt("speechSpeed",100)/100.0).toString();
         }
@@ -69,7 +81,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 JSONObject args = new JSONObject(payload);
                 if (action.equals("copyTranscript")) {
                     copyTranscript(request,args.optString("id"));
-                } else if (Arrays.asList("speech","record","pauseRecord","stopRecord","process","summarize","cancel","play","seek","speed","importAudio","importVideo","openVideo","export","photos","notes","chat","theme","language","importModel","startServer","stopServer","copy","copyApiKey","security","pinTimeout","lock","licenses","downloadModel","pauseModelDownload","catalogueSource").contains(action)) {
+                } else if (Arrays.asList("speech","voiceProfile","record","pauseRecord","stopRecord","process","summarize","cancel","play","seek","speed","importAudio","importVideo","openVideo","export","photos","notes","chat","theme","language","importModel","startServer","stopServer","copy","copyApiKey","security","pinTimeout","lock","licenses","downloadModel","pauseModelDownload","catalogueSource").contains(action)) {
                     main.post(() -> { try { ui(request, action, args); } catch(Exception e) { reject(request,e); } });
                 } else io.execute(() -> { try { reply(request, data(action,args)); } catch(Exception e) { reject(request,e); } });
             } catch (Exception e) { reject(request,e); }
@@ -150,20 +162,24 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private void ui(String request, String action, JSONObject a) throws Exception {
         dev.pocketllama.security.GateSession.requireOpen();
         String id=a.optString("id");
-        if(Arrays.asList("play","seek","record","process","summarize","importAudio","importVideo","startServer","lock").contains(action))
+        if(Arrays.asList("play","seek","record","process","summarize","importAudio","importVideo","startServer","lock").contains(action)){
+            cancelProfile();
             speech.stop();
+        }
         switch(action) {
+            case "voiceProfile": voiceProfile(request,a); return;
             case "speech":
                 if(!resumed||destroyed)throw new IOException(I18n.t("Откройте приложение для озвучки"));
                 if("start".equals(a.optString("command"))){
                     if(VoiceState.recording||VoiceState.busy||importing||dev.pocketllama.rag.RagManager.busy()||store.anyBusy()||dev.pocketllama.photo.PhotoStore.busy(this))
                         throw new IOException(I18n.t("Сначала завершите текущую задачу"));
+                    if(enrollment.busy())throw new IOException(I18n.t("Сначала завершите текущую задачу"));
                     if(a.optBoolean("summary"))a.put("text",store.get(id).optString("summary",""));
                     if(playerReady&&player!=null){if(player.isPlaying())player.pause();}
                     else if(player!=null)releasePlayer();
                 }
                 speech.control(a);
-                if("start".equals(a.optString("command"))||"speed".equals(a.optString("command"))){
+                if(!a.has("audition")&&("start".equals(a.optString("command"))||"speed".equals(a.optString("command")))){
                     SharedPreferences.Editor prefs=getSharedPreferences("interface",MODE_PRIVATE).edit();
                     if("start".equals(a.optString("command")))
                         prefs.putString("speechVoice",a.getString("voice")).putString("speechLanguage",a.getString("language"));
@@ -265,6 +281,74 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         }
         reply(request,object("ok",true));
     }
+    private void cancelProfile() {
+        if(enrollment==null)return;
+        boolean capturing=enrollment.busy();
+        enrollment.cancel();
+        if(capturing && root!=null)root.setKeepScreenOn(false);
+    }
+    private byte[] voiceSample(String id,long offset) throws Exception {
+        GateSession.requireOpen();
+        if(!store.get(id).optString("video_url").isEmpty())throw new IOException();
+        try(PcmFile file=new PcmFile(VoiceStore.audio(this,id),false,Vault.key(this))){
+            long frames=file.samples();
+            if(frames<3L*PcmFile.RATE)throw new IOException();
+            int samples=(int)Math.min(frames,5L*PcmFile.RATE);
+            long start=Math.max(0,Math.min(frames-samples,offset*PcmFile.RATE/1000));
+            byte[] bytes=new byte[2*samples];
+            if(file.readBytes(start*2,bytes,0,bytes.length)!=bytes.length)throw new EOFException();
+            return bytes;
+        }
+    }
+    private void voiceProfile(String request,JSONObject a) throws Exception {
+        String command=a.getString("command");
+        long token=a.optLong("token");
+        if("cancel".equals(command)){cancelProfile();reply(request,object("ok",true));return;}
+        if(!resumed||destroyed)throw new IOException(I18n.t("Откройте приложение для озвучки"));
+        switch(command){
+            case "permission":
+                if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){
+                    reply(request,object("granted",true));
+                }else{
+                    if(!microphoneRequest.isEmpty())throw new IOException(I18n.t("Сначала завершите текущую задачу"));
+                    microphoneRequest=request;
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},41);
+                }
+                return;
+            case "create":
+                if(!a.optBoolean("consent"))throw new IOException(I18n.t("Подтвердите право использовать голос"));
+                if(VoiceState.recording||VoiceState.busy||importing||store.anyBusy()||enrollment.busy()||
+                        dev.pocketllama.rag.RagManager.busy()||dev.pocketllama.photo.PhotoStore.busy(this))
+                    throw new IOException(I18n.t("Сначала завершите текущую задачу"));
+                String id=a.optString("recording");
+                if(id.isEmpty()&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
+                    throw new IOException(I18n.t("Разрешите доступ к микрофону"));
+                long ms=Math.max(0,Math.min(a.optLong("position"),Integer.MAX_VALUE));
+                speech.stop();
+                if(playerReady&&player!=null){if(player.isPlaying())player.pause();}
+                else if(player!=null)releasePlayer();
+                enrollment.start(token,id.isEmpty()?null:()->voiceSample(id,ms));
+                break;
+            case "save":
+            case "delete":
+                if(enrollment.busy())throw new IOException(I18n.t("Сначала завершите текущую задачу"));
+                speech.stop();
+                long epoch=GateSession.epoch();
+                io.execute(()->{
+                    try{
+                        GateSession.requireOpen();
+                        if(!resumed||destroyed||GateSession.epoch()!=epoch)throw new IOException();
+                        boolean save="save".equals(command);
+                        if(save)voices.accept(token);else voices.delete();
+                        getSharedPreferences("interface",MODE_PRIVATE).edit().putString("speechVoice",save?"mine":"f").apply();
+                        reply(request,object("ok",true));
+                    }catch(Exception error){reject(request,new IOException(I18n.t("Не удалось изменить голосовой профиль")));}
+                });
+                return;
+            default: throw new IOException(I18n.t("Неизвестное действие"));
+        }
+        reply(request,object("ok",true));
+    }
     private void copyTranscript(String request,String id) {
         long epoch=dev.pocketllama.security.GateSession.epoch();
         io.execute(()->{try{
@@ -342,7 +426,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private JSONArray modelFiles(File dir) throws Exception {
         JSONArray result=new JSONArray(); File[] list=dir.listFiles((d,n)->n.endsWith(".gguf"));if(list!=null){Arrays.sort(list,Comparator.comparing(File::getName));for(File file:list)result.put(object("name",file.getName(),"bytes",file.length()));}return result;
     }
-    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(deferResult(()->onRequestPermissionsResult(code,permissions,results)))return;if(code==40){String req=permissionRequest;permissionRequest="";try{if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw new IOException(dev.pocketllama.I18n.t("Доступ к микрофону выключен. Разрешите его в настройках Android, чтобы записать голос."));beginRecord(req);}catch(Exception e){reject(req,e);}}}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(deferResult(()->onRequestPermissionsResult(code,permissions,results)))return;if(code==41){String req=microphoneRequest;microphoneRequest="";if(!req.isEmpty())main.post(()->reply(req,object("granted",resumed&&GateSession.isOpen()&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)));return;}if(code==40){String req=permissionRequest;permissionRequest="";try{if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw new IOException(dev.pocketllama.I18n.t("Доступ к микрофону выключен. Разрешите его в настройках Android, чтобы записать голос."));beginRecord(req);}catch(Exception e){reject(req,e);}}}
     private void playAt(String id,long ms) throws Exception {
         if(VoiceState.recording)throw new IOException(dev.pocketllama.I18n.t("Сначала завершите запись"));
         if(playerReady&&player!=null&&playerId.equals(id)){player.seekTo((int)Math.max(0,Math.min(ms,player.getDuration())),MediaPlayer.SEEK_CLOSEST);player.start();return;}
@@ -382,9 +466,10 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     @Override protected void onResume(){super.onResume();if(!secureInitialized()||!dev.pocketllama.security.GateSession.isOpen())return;resumed=true;main.post(pulse);if(web!=null){web.onResume();UiHost.syncLanguage(web);}emit("resume",new JSONObject());consumeSharedLink();}
     @Override protected void onVaultLocked(){
         if(speech!=null)speech.stop();
+        cancelProfile();
         if(root!=null)root.setKeepScreenOn(false);
         releasePlayer();
     }
-    @Override protected void onPause(){if(!secureInitialized()){super.onPause();return;}resumed=false;speech.stop();root.setKeepScreenOn(false);emit("visibility",object("visible",false));main.removeCallbacks(pulse);if(playerReady&&player!=null)try{player.pause();}catch(Exception ignored){}if(web!=null)web.onPause();super.onPause();}
-    @Override protected void onDestroy(){destroyed=true;main.removeCallbacksAndMessages(null);if(speech!=null)speech.close();releasePlayer();io.shutdown();files.shutdown();if(web!=null){web.removeJavascriptInterface("Studio");web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onPause(){if(!secureInitialized()){super.onPause();return;}resumed=false;speech.stop();cancelProfile();root.setKeepScreenOn(false);emit("visibility",object("visible",false));main.removeCallbacks(pulse);if(playerReady&&player!=null)try{player.pause();}catch(Exception ignored){}if(web!=null)web.onPause();super.onPause();}
+    @Override protected void onDestroy(){destroyed=true;main.removeCallbacksAndMessages(null);if(speech!=null)speech.close();if(enrollment!=null)enrollment.close();releasePlayer();io.shutdown();files.shutdown();if(web!=null){web.removeJavascriptInterface("Studio");web.destroy();web=null;}super.onDestroy();}
 }

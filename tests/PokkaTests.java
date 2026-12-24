@@ -2,6 +2,11 @@ package dev.pocketllama.tts;
 
 import java.io.*;
 import java.util.*;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
 
 /** Protocol limits, malformed streams and Markdown to speech. No Android classes needed. */
 public final class PokkaTests {
@@ -26,7 +31,36 @@ public final class PokkaTests {
             throw new AssertionError("accepted invalid stream");
         } catch(IOException ok) { count++; }
     }
+    private static void profile() throws Exception {
+        File dir=Files.createTempDirectory("pokka-test").toFile();
+        SecretKey key=KeyGenerator.getInstance("AES").generateKey();
+        VoiceProfiles store=new VoiceProfiles(dir,()->key);
+        byte[] data=new byte[VoiceProfiles.MAX_BYTES];
+        ByteBuffer fields=ByteBuffer.wrap(data);
+        fields.putInt(0x504b5631).putInt(63).order(ByteOrder.LITTLE_ENDIAN).putFloat(0.125f);
+        try {
+            store.stage(1,data);
+            check(!store.available() && dir.list().length==0);
+            check(Arrays.equals(store.read(1),data));
+            try {store.accept(2);throw new AssertionError();}catch(IOException expected){count++;}
+            store.accept(1);
+            check(store.available() && dir.list().length==1);
+            byte[] ciphertext=Files.readAllBytes(dir.listFiles()[0].toPath());
+            check(ciphertext.length>data.length && ciphertext[2]!='V');
+            check(Arrays.equals(new VoiceProfiles(dir,()->key).read(0),data));
+            store.stage(2,data);
+            store.discard();
+            try {store.accept(2);throw new AssertionError();}catch(IOException expected){count++;}
+            check(Arrays.equals(store.read(0),data));
+            fields.putFloat(8,Float.NaN);
+            try {store.stage(3,data);throw new AssertionError();}catch(IOException expected){count++;}
+            try {store.stage(3,new byte[28]);throw new AssertionError();}catch(IOException expected){count++;}
+            store.delete();
+            check(!store.available()&&dir.list().length==0);
+        } finally {store.delete();Files.delete(dir.toPath());}
+    }
     public static void main(String[] args) throws Exception {
+        profile();
         String summary = "## Главное\r\n- **Бюджет** утвердили. [#18] [#19]\n1. Read [the notes](https://example.org).";
         check(SpeechText.prepare(summary,true).equals(Arrays.asList("Главное.","Бюджет утвердили.","Read the notes.")));
         check(SpeechText.prepare("Привет!\nHello world.",false).equals(Arrays.asList("Привет!","Hello world.")));
@@ -59,6 +93,6 @@ public final class PokkaTests {
         invalidPacket(0,3);
         invalidPacket(2,4,1,-1,0);
         invalidPacket(-1,4,1);
-        System.out.println("PASS: "+count+" Pokka text and PCM checks");
+        System.out.println("PASS: "+count+" Pokka text, PCM and private profile checks");
     }
 }

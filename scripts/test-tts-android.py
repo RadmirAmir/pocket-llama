@@ -32,7 +32,7 @@ def build(tmp):
     manifest.write_text(f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{PACKAGE}">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
     <application android:extractNativeLibs="true" android:allowBackup="false">
-        <activity android:name="dev.pocketllama.test.PokkaPlaybackActivity" android:exported="true"/>
+        <activity android:name="dev.pocketllama.tts.PokkaPlaybackActivity" android:exported="true"/>
     </application>
     </manifest>''')
     spec = json.loads((ROOT / 'pokka.lock.json').read_text())
@@ -53,7 +53,7 @@ def build(tmp):
     classes.mkdir()
     run('javac', '--release', '11', '-encoding', 'UTF-8', '-cp', ANDROID, '-d', classes, types,
         SRC / 'I18n.java', SRC / 'security/GateSession.java', SRC / 'security/AccessSession.java',
-        *sorted((SRC / 'tts').glob('*.java')), ROOT / 'tests/PokkaPlaybackActivity.java')
+        SRC / 'photo/EncryptedFiles.java', *sorted((SRC / 'tts').glob('*.java')), ROOT / 'tests/PokkaPlaybackActivity.java')
     run('java', '-cp', TOOLS / 'lib/d8.jar', 'com.android.tools.r8.D8', '--release', '--min-api', '29',
         '--lib', ANDROID, '--output', tmp, *sorted(classes.rglob('*.class')))
     base = tmp / 'base.apk'
@@ -82,11 +82,11 @@ def test(tmp):
     try:
         run('adb', 'shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
         run('adb', 'shell', 'wm', 'dismiss-keyguard')
-        run('adb', 'shell', 'am', 'start', '-W', '-n', PACKAGE + '/dev.pocketllama.test.PokkaPlaybackActivity')
+        run('adb', 'shell', 'am', 'start', '-W', '-n', PACKAGE + '/dev.pocketllama.tts.PokkaPlaybackActivity')
         pid = adb('shell', 'pidof', PACKAGE)
         if not pid.isnumeric():
             raise RuntimeError('No Android playback process')
-        end = time.monotonic() + 130
+        end = time.monotonic() + 200
         lines = 0
         while time.monotonic() < end:
             log = adb('logcat', '-d', '--pid=' + pid, '-v', 'brief', 'PocketAudioTest:I', 'AndroidRuntime:E', '*:S')
