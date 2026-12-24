@@ -23,7 +23,7 @@ def main():
  files += [source/n for n in ['ConfigStore.java','security/EncryptedPreferences.java','core/ServerConfig.java','core/ModelFingerprint.java']]
  files += [source/'rag'/(name+'.java') for name in ['RagText','RagMcp','RagStore','RagSources']]
  files += [source/'voice/SpeakerDiarization.java',source/'voice/WordSpeakers.java',source/'voice/VoiceQueries.java',source/'UiMessage.java']
- files += [source/'photo'/(name+'.java') for name in ['PhotoStore','DocumentStore','PhotoKey','EncryptedFiles','ScanGeometry']]
+ files += [source/'photo'/(name+'.java') for name in ['PhotoStore','PageMetadata','DocumentStore','PhotoKey','EncryptedFiles','ScanGeometry']]
  run([jdk/'bin/javac','--release','11','-cp',os.pathsep.join(map(str,[android]+jars)),'-d',build/'classes']+files)
  run([jdk/'bin/java','-cp',tools/'lib/d8.jar','com.android.tools.r8.D8','--release','--min-api','29','--lib',android,'--output',build/'dex']+sorted((build/'classes').rglob('*.class'))+jars)
  archive=build/'regression.jar'

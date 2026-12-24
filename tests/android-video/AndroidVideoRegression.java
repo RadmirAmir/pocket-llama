@@ -67,6 +67,7 @@ public final class AndroidVideoRegression {
   File published=new File(root,"published.apk");
   if(published.isFile())AndroidPublishedKnowledgeRegression.run(published);
   AndroidSettingsRegression.run(c);
+  AndroidGalleryRegression.run(c);
   AndroidDiarizationRegression.run(c);
   AndroidNotesRegression.run(c);
   AndroidKnowledgeRegression.run(c);

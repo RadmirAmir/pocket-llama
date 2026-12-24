@@ -31,7 +31,7 @@ public final class SuryaPipeline implements AutoCloseable {
     }
     public void page(String id,File model,Progress progress)throws Exception {
         begin(progress);
-        JSONObject page=photos.get(id);String signature=signature(page);JSONObject analysis=page.optJSONObject("analysis");
+        JSONObject page=photos.get(id);String signature=signature(page);JSONObject analysis=page.optBoolean("replacePending")?null:page.optJSONObject("analysis");
         if(analysis==null||!signature.equals(analysis.optString("signature")))analysis=new JSONObject().put("version",SuryaProtocol.VERSION).put("signature",signature).put("modelSha256",SuryaAssets.MODEL_SHA);
         final JSONObject result=analysis;Bitmap image=ScanImages.render(photos.image(id,false),page,4096);boolean complete=false;
         long started=SystemClock.elapsedRealtime(),previous=performance(result).optLong("recognition_ms");performance(result).put("runtime_reused",runtime!=null);

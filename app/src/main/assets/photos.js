@@ -1220,7 +1220,10 @@
         break;
       case 'resume':
         active = true;
-        poll();
+        if (typeof d.exporting === 'boolean') $('export').disabled = d.exporting || working();
+        if (typeof d.importing === 'boolean' && d.importing !== busyImport) {
+          window.PhotoEvents({ type: 'importing', data: { active: d.importing } });
+        } else poll();
         break;
       case 'pause':
         active = false;

@@ -36,6 +36,8 @@ jobs:
           bash scripts/test-distribution.sh
           python3 scripts/release-check.py
           bash scripts/test-search-core.sh
+          bash scripts/test-rag-core.sh
+          bash scripts/test-video-core.sh
       - name: Embedded SearXNG protocol and privacy checks
         run: |
           python3 scripts/prepare-search-host.py
@@ -93,6 +95,13 @@ jobs:
         run: bash scripts/build-pokka.sh aarch64-linux-android
       - name: Restore pinned runtimes and models
         run: python3 scripts/prepare-runtime.py
+      - name: Scanner checkpoints, private gallery, searchable PDF and XLSX
+        env:
+          CHAT_JSON_JAR: ${{ github.workspace }}/build/test-deps/json.jar
+        run: |
+          python3 scripts/prepare-test-deps.py
+          python3 -m pip install PyMuPDF==1.26.7 openpyxl==3.1.5
+          bash scripts/test-scanner-core.sh
       - name: Build portable and accelerated ARM64 CPU runtimes
         run: |
           bash scripts/build-native.sh cpu
@@ -133,7 +142,9 @@ jobs:
           disk-size: 8192M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: python3 scripts/test-preview-pin.py
+          script: |
+            python3 scripts/test-preview-pin.py
+            python3 scripts/test-scanner-android.py --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME"
       - name: Play bundle with install-time AI packs
         run: |
           python3 scripts/prepare-build-tools.py
