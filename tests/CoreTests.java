@@ -141,10 +141,11 @@ public final class CoreTests {
         check(MemoryPolicy.readMemAvailable(new StringReader("MemAvailable: 99999999999999999 kB\n"))==-1,"Overflowed memory is invalid");
         check(MemoryPolicy.readMemAvailable(new StringReader("MemAvailable: 12 MB\n"))==-1,"Memory units are checked");
         c.cacheV="q8_0";
-        List<String> command=ServerCommand.build(new File("/safe/native/libllama_cpu.so"),new File("/safe/model with spaces.gguf"),new File("/safe/server.key"),c);
+        File spacedModel = new File("/safe/model with spaces.gguf");
+        List<String> command=ServerCommand.build(new File("/safe/native/libllama_cpu.so"),spacedModel,new File("/safe/server.key"),c);
         check(command.get(command.indexOf("--ctx-size")+1).equals("2048"),"Explicit context");
         check(command.get(command.indexOf("--flash-attn")+1).equals("on"),"Quantized V requires flash attention");
-        check(command.contains("/safe/model with spaces.gguf"),"Path remains one argv item");
+        check(command.indexOf("--model") > 0 && command.get(command.indexOf("--model")+1).equals(spacedModel.getAbsolutePath()),"Path remains one argv item");
         check(!command.contains("--api-key"),"Secret not placed in argv");
         check(command.get(command.indexOf("--device")+1).equals("none"),"CPU mode disables GPU");
         check(!command.contains("--gpu-layers"),"CPU does not pass GPU-only option and emit a misleading warning");
@@ -186,7 +187,7 @@ public final class CoreTests {
         c.backend="cpu";c.vulkanCompatibility=true;
         c.projectorName="mmproj-test.gguf";
         List<String> visionCommand=ServerCommand.build(new File("/app/lib/libllama_cpu.so"),new File("/app/files/models/model.gguf"),new File("/app/files/key"),c);
-        check(visionCommand.get(visionCommand.indexOf("--mmproj")+1).equals("/app/files/projectors/mmproj-test.gguf"),"Projector uses private, bounded path");
+        check(visionCommand.get(visionCommand.indexOf("--mmproj")+1).equals(new File("/app/files/projectors/mmproj-test.gguf").getAbsolutePath()),"Projector uses private, bounded path");
         check(visionCommand.contains("--no-mmproj-offload"),"Image encoder uses CPU for mobile compatibility");
         MemoryPolicy.Plan visionPlan=MemoryPolicy.plan(c,qwen,12L*1024*MemoryPolicy.MIB,8L*1024*MemoryPolicy.MIB,700L*MemoryPolicy.MIB);
         check(visionPlan.fileBytes==qwen.fileBytes+700L*MemoryPolicy.MIB,"Memory plan includes projector weights");

@@ -29,6 +29,7 @@ jobs:
         run: |
           bash scripts/test-core.sh
           bash scripts/test-server-recovery.sh
+          bash scripts/test-chat-api.sh
           bash scripts/test-voice-core.sh
           bash scripts/test-summary-pipeline.sh
           bash scripts/test-summary-transport.sh
@@ -61,6 +62,8 @@ jobs:
           node scripts/test-native-rpc.cjs
           node scripts/test-catalogue-ui.cjs
           node scripts/test-studio-ui.cjs
+          node scripts/test-diarization-ui.cjs
+          node scripts/test-chat-ui.cjs
           node scripts/test-tts-ui.cjs
           node scripts/test-scanner-ui.cjs
           node scripts/test-i18n-ui.cjs

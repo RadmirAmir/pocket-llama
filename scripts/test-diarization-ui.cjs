@@ -1,37 +1,92 @@
-// Production recognition-sheet behavior in a DOM. Layout/device checks use Playwright/Android.
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {JSDOM}=require('jsdom');
-const root=path.resolve(__dirname,'..'),source=fs.readFileSync(path.join(root,'app/src/main/assets/studio.js'),'utf8');
-const start=source.indexOf('function processSheet(){'),end=source.indexOf('\nfunction modelNeededSheet()',start);
-assert(start>=0&&end>start);
-let checks=0;
-function sheet(meeting,english=false){
- const dom=new JSDOM('<!doctype html><html><body></body></html>',{runScripts:'outside-only'}),w=dom.window,d=w.document;
- const dictionary=JSON.parse(fs.readFileSync(path.join(root,'app/src/main/assets/i18n-en.json'),'utf8'));
- w.meeting=Object.assign({diarize:1,expected:0,turnCount:0,asr_done:0,speakers_done:0},meeting);w.selected='fixture';
- w.PocketI18n={language:()=>english?'en':'ru'};w._t=t=>english?(dictionary[t]||t):t;w.plural=(_,a)=>a;
- w.el=(tag,cls,text)=>{const e=d.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e;};
- w.button=(text,cls,callback)=>{const e=w.el('button',cls,text);e.onclick=callback;return e;};
- w.openSheet=(_,box)=>d.body.append(box);w.perform=(action,args)=>{w.sent={action,args};};
- w.confirmSheet=(_,__,___,callback)=>callback();w.eval(source.slice(start,end));w.processSheet();
- return {w,d,dom,submit:()=>{d.querySelector('button').click();return JSON.parse(JSON.stringify(w.sent));}};
+'use strict';
+const assert = require('node:assert/strict');
+const {run} = require('./ui-test.cjs');
+
+function studio({meeting, english, translations}) {
+  const item = {
+    id: 'test', title: 'Meeting', created: 1000, samples: 320000, state: 'ready',
+    diarize: 1, expected: 0, turnCount: 0, asr_done: 0, speakers_done: 0,
+    diarization_engine: 'nemotron-q8-v1', ...meeting
+  };
+  const emit = (type, data) => window.StudioEvents({type, data});
+  window.requests = [];
+  window.Studio = {
+    appearance: () => 'light',
+    language: () => english ? 'en' : 'ru',
+    translations: () => translations,
+    ready() {
+      queueMicrotask(() => { emit('boot', {}); emit('open', {id: item.id}); });
+    },
+    call(request, action, raw) {
+      const args = JSON.parse(raw);
+      let value = {ok: true};
+      if (action === 'snapshot') value = {busy: false, recording: false, meeting: args.id ? item : null};
+      if (action === 'detail') value = item;
+      if (action === 'turns') value = {turns: [], total: 0};
+      if (action === 'process') window.requests.push(args);
+      queueMicrotask(() => emit('reply', {request, value}));
+    }
+  };
 }
-function check(ok,label){assert(ok,label);checks++;}
-let s=sheet({diarization_engine:'nemotron-q8-v1'});
-check(s.d.querySelector('#speakerEngine').value==='nemotron-q8-v1','new job selects actual stored engine');
-check(s.d.querySelector('#speakerCount').hidden,'Nemotron does not offer unsupported speaker limit');
-check(s.submit().args.diarization_engine==='nemotron-q8-v1'&&s.w.sent.args.expected===0,'submit sends automatic Nemotron settings');
-let engine=s.d.querySelector('#speakerEngine');engine.value='cam++';engine.dispatchEvent(new s.w.Event('change'));
-check(!s.d.querySelector('#speakerCount').hidden,'CAM++ exposes original count setting');
-s.d.querySelector('#speakerCount').value='2';check(s.submit().args.expected===2&&s.w.sent.args.diarization_engine==='cam++','explicit CAM++ count reaches native bridge');
-engine.value='nemotron-q8-v1';engine.dispatchEvent(new s.w.Event('change'));
-check(s.submit().args.expected===0,'switching to Nemotron discards hidden CAM++ limit');s.dom.window.close();
-s=sheet({diarization_engine:'cam++',turnCount:2,speakers_done:1,expected:2});
-check(s.d.querySelector('#speakerEngine').disabled,'partial transcript cannot silently switch engine');
-check(s.submit().args.diarization_engine==='cam++'&&!s.w.sent.args.restart,'resume retains original checkpoint semantics');s.dom.window.close();
-s=sheet({diarization_engine:'cam++',turnCount:2,speakers_done:1,asr_done:1});
-check(!s.d.querySelector('#speakerEngine').disabled&&s.submit().args.restart,'completed transcript permits explicit clean restart');s.dom.window.close();
-s=sheet({diarization_engine:'nemotron-q8-v1'},true);
-check(s.d.body.textContent.includes('up to 8 voices')&&!/[А-Яа-яЁё]/.test(s.d.body.textContent),'new sheet has complete English translations');
-s.dom.window.close();
-console.log('PASS: '+checks+' production recognition-sheet DOM checks');
+
+run(async open => {
+  async function sheet(meeting = {}, english = false) {
+    const page = await open('studio', studio, {meeting, english});
+    await page.waitForFunction(() => document.querySelector('#meetingTitle').textContent === 'Meeting');
+    await page.click('#meetingMenu');
+    await page.locator('#sheetContent button').filter({hasText: english ? 'Transcription settings' : 'Параметры распознавания'}).click();
+    const engine = page.locator('#speakerEngine');
+    const count = page.locator('#speakerCount');
+    const submit = async (restart = false) => {
+      const confirm = page.locator('#sheetContent button.primary');
+      await confirm.click();
+      if (restart) {
+        assert.equal(await page.evaluate(() => requests.length), 0, 'No restart before confirmation');
+        await confirm.click();
+      }
+      await page.waitForFunction(() => requests.length === 1);
+      const result = await page.evaluate(() => requests[0]);
+      await page.close();
+      return result;
+    };
+    return {page, engine, count, submit};
+  }
+
+  const fresh = await sheet();
+  assert.equal(await fresh.engine.inputValue(), 'nemotron-q8-v1');
+  assert.equal(await fresh.count.isHidden(), true);
+  assert.deepEqual(await fresh.submit(), {
+    id: 'test', diarize: true, expected: 0, diarization_engine: 'nemotron-q8-v1', restart: false
+  });
+
+  const cam = await sheet();
+  await cam.engine.selectOption('cam++');
+  assert.equal(await cam.count.isVisible(), true);
+  await cam.count.selectOption('2');
+  const sent = await cam.submit();
+  assert.equal(sent.diarization_engine, 'cam++');
+  assert.equal(sent.expected, 2);
+
+  const back = await sheet({diarization_engine: 'cam++', expected: 2});
+  await back.engine.selectOption('nemotron-q8-v1');
+  assert.equal((await back.submit()).expected, 0);
+
+  const partial = await sheet({diarization_engine: 'cam++', turnCount: 2, speakers_done: 1, expected: 2});
+  assert.equal(await partial.engine.isDisabled(), true);
+  const resumed = await partial.submit();
+  assert.equal(resumed.diarization_engine, 'cam++');
+  assert.equal(resumed.restart, false);
+
+  for (const prior of [{asr_done: 1}, {asr_engine: 'legacy'}]) {
+    const old = await sheet({diarization_engine: 'cam++', turnCount: 2, speakers_done: 1, ...prior});
+    assert.equal(await old.engine.isEnabled(), true);
+    assert.equal((await old.submit(true)).restart, true);
+  }
+
+  const translated = await sheet({}, true);
+  const text = await translated.page.locator('#sheetContent').textContent();
+  assert.match(text, /up to 8 voices/);
+  assert.doesNotMatch(text, /[А-Яа-яЁё]/);
+  await translated.page.close();
+  console.log('PASS: real RU/EN speaker settings, checkpoint resume and explicit restart');
+}).catch(e => { console.error(e); process.exitCode = 1; });

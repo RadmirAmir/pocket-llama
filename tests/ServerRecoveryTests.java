@@ -51,9 +51,11 @@ public final class ServerRecoveryTests {
         catch (IOException expected) { threw = true; }
         check(threw,"Preparation errors propagate without another allocation");
         List<String> server = List.of("/app/lib/libllama_vulkan.so","--model","/app/models/model with spaces.gguf","--api-key-file","/proc/self/fd/0");
-        List<String> command = AndroidServerCommand.build(new File("/system/bin/app_process64"),new File("/app/lib/libpocket_vulkan.so"),server);
+        File process = new File("/system/bin/app_process64");
+        File library = new File("/app/lib/libpocket_vulkan.so");
+        List<String> command = AndroidServerCommand.build(process,library,server);
         check(command.subList(6,command.size()).equals(server),"JNI preserves argv boundaries and the stdin key path");
-        check(command.get(0).equals("/system/bin/app_process64") && command.get(4).equals("dev.pocketllama.AndroidServerMain"),"ART starts the packaged Java entry point directly");
+        check(command.get(0).equals(process.getAbsolutePath()) && command.get(5).equals(library.getAbsolutePath()) && command.get(4).equals("dev.pocketllama.AndroidServerMain"),"ART starts the packaged Java entry point directly");
         check(command.contains("--application") && !command.contains("sh") && !command.contains("--api-key"),"No shell or credential in the launcher argv");
         check(BackendEnvironment.pipelineFailure("ggml_vulkan: Compute pipeline creation failed for mul_mat_vec_q4_k_f32_f32"),"Uppercase compiler diagnostics recognized");
         check(BackendEnvironment.pipelineFailure("vk::Device::createComputePipelines: ErrorUnknown"),"Plural Vulkan entry point recognized");
