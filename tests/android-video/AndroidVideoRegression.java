@@ -45,10 +45,17 @@ public final class AndroidVideoRegression {
     check(store.get(pending).getString("asr_engine").equals(VoiceStore.CURRENT_ASR),"pending job uses v4");
     check(store.get(id).getString("asr_engine").equals("legacy"),"old transcript keeps engine marker");
     check(store.get(partial).getString("asr_engine").equals("legacy")&&store.partDone(partial,0),"empty checkpoint remains legacy");
-    store.restartRecognition(partial);
+    boolean legacyBlocked=false;
+    try{store.prepareRecognition(partial,true,0,null,false,"en");}catch(IOException expected){legacyBlocked=true;}
+    check(legacyBlocked&&store.partDone(partial,0),"cross-engine checkpoint needs an explicit restart");
+    store.prepareRecognition(partial,true,0,null,true,"en");
     check(store.get(partial).getString("asr_engine").equals(VoiceStore.CURRENT_ASR)&&!store.partDone(partial,0),"explicit restart uses v4");
     check(store.getWritableDatabase().getVersion()==4,"v"+old+" upgrades to schema 4");JSONObject row=store.get(id);check(row.getString("diarization_engine").equals("cam++"),"legacy speaker engine preserved");check(row.optString("asr_language").equals("ru"),"legacy transcript keeps Russian ASR default");check(row.getString("title").equals("Старая запись · тест")&&row.getString("summary").equals("Сохранённый конспект"),"v"+old+" keeps original text and summary");check(row.optString("video_url").isEmpty()&&row.optInt("auto_summary")==0,"legacy row has neutral video defaults");
     try(Cursor turns=store.turns(id)){check(turns.moveToFirst()&&turns.getString(4).contains("Не потерять"),"v"+old+" retains transcript");}
+    store.startJob(id,"summarizing");
+    store.recover(legacy,false);
+    try(Cursor turns=store.turns(id)){check(turns.moveToFirst()&&turns.getString(4).contains("Не потерять"),"v"+old+" recovery after interrupted summary preserves turns without words");}
+    check(store.get(id).getString("state").equals("interrupted"),"summary recovery releases the worker slot");
     String video=store.create("Новый ролик",false,0);ContentValues meta=new ContentValues();meta.put("video_url",url);meta.put("auto_summary",1);store.update(video,meta);store.startJob(video,"downloading");check(store.anyBusy()&&VoiceStore.busy("downloading"),"download reserves cross-process job slot");
     boolean rejected=false;try{store.startJob(id,"processing");}catch(IOException e){rejected=true;}check(rejected,"ASR cannot overlap another video job");
     store.recover(legacy,false);check(store.get(video).getString("state").equals("interrupted"),"dead downloader becomes resumable");check(store.get(id).getString("title").contains("Старая"),"recovery preserves existing recording");

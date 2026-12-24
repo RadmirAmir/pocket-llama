@@ -105,7 +105,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             }
             case "detail": {
                 JSONObject j=store.get(id);summaryFreshness(j); j.put("imported",(!j.optString("source_uri").isEmpty()||!j.optString("video_url").isEmpty()));j.remove("source_uri"); j.remove("summary_key"); j.put("turnCount",countTurns(id,""));j.put("summaryTag",j.optString("summary").length()+":"+j.optString("summary").hashCode());
-                JSONArray names=new JSONArray(); for(int n=0;n<=12;n++) names.put(store.speaker(id,n)); j.put("names",names); return j;
+                j.put("hasParts",store.hasParts(id));j.put("names",store.speakers(id).json()); return j;
             }
             case "turns": return turns(id,a.optString("query"),a.optInt("offset"));
             case "sourceTurns": {
@@ -203,14 +203,9 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             case "stopRecord": command(RecorderService.class,RecorderService.STOP,id); break;
             case "process": {
                 if(dev.pocketllama.rag.RagManager.busy()||store.anyBusy()||dev.pocketllama.photo.PhotoStore.busy(this)||VoiceState.busy||importing) throw new IOException(dev.pocketllama.I18n.t("Сначала завершите текущую задачу"));
-                if (!a.optBoolean("restart") && !VoiceStore.CURRENT_ASR.equals(store.get(id).getString("asr_engine")))
-                    throw new IOException(dev.pocketllama.I18n.t("Для перехода на GigaAM v4 выберите «Распознать заново»."));
-                store.configure(id,a.optBoolean("diarize",true),bounded(a.optInt("expected"),0,12),a.optString("diarization_engine",store.get(id).getString("diarization_engine")));
-                if(a.optBoolean("restart"))store.restartRecognition(id);
-                store.recognitionLanguage(id,I18n.language());
-                JSONObject source=store.get(id);
-                if(!source.optString("video_url").isEmpty()&&!VoiceStore.audio(this,id).isFile()){startForegroundService(new Intent(this,VideoImportService.class).setAction(VideoImportService.START).putExtra("id",id));break;}
-                Intent work=new Intent(this,SpeechService.class).setAction(SpeechService.PROCESS).putExtra("id",id);if(source.optLong("samples")==0&&!source.optString("source_uri").isEmpty())work.putExtra("uri",source.optString("source_uri"));startForegroundService(work);break;
+                VoiceStore.RecordingSource source=store.prepareRecognition(id,a.optBoolean("diarize",true),bounded(a.optInt("expected"),0,12),a.has("diarization_engine")?a.getString("diarization_engine"):null,a.optBoolean("restart"),I18n.language());
+                if(!source.video.isEmpty()&&!VoiceStore.audio(this,id).isFile()){startForegroundService(new Intent(this,VideoImportService.class).setAction(VideoImportService.START).putExtra("id",id));break;}
+                Intent work=new Intent(this,SpeechService.class).setAction(SpeechService.PROCESS).putExtra("id",id);if(source.samples==0&&!source.uri.isEmpty())work.putExtra("uri",source.uri);startForegroundService(work);break;
             }
             case "summarize":
                 if(store.anyBusy()||dev.pocketllama.photo.PhotoStore.busy(this)||VoiceState.busy||importing) throw new IOException(dev.pocketllama.I18n.t("Сначала завершите текущую задачу"));
@@ -391,18 +386,18 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         try(Cursor c=store.getReadableDatabase().rawQuery("SELECT count(*) FROM turns t LEFT JOIN edits e ON e.mid=t.mid AND e.idx=t.idx WHERE t.mid=?"+where,args)){return c.moveToFirst()?c.getInt(0):0;}
     }
     private JSONObject turns(String id,String query,int offset) throws Exception {
-        offset=Math.max(0,offset); if(query.length()>200)query=query.substring(0,200);
+        VoiceStore.Speakers names=store.speakers(id);offset=Math.max(0,offset); if(query.length()>200)query=query.substring(0,200);
         if(!sqlFold&&!query.isEmpty()){
             JSONArray matches=new JSONArray();int total=0;String needle=query.toLowerCase(Locale.ROOT);
             try(Cursor c=store.turns(id)){while(c.moveToNext())if(c.getString(4).toLowerCase(Locale.ROOT).contains(needle)){
-                if(total>=offset&&matches.length()<100)matches.put(object("index",c.getInt(0),"start",c.getLong(1),"end",c.getLong(2),"speaker",c.getInt(3),"text",c.getString(4),"name",store.speaker(id,c.getInt(3))));total++;
+                if(total>=offset&&matches.length()<100)matches.put(object("index",c.getInt(0),"start",c.getLong(1),"end",c.getLong(2),"speaker",c.getInt(3),"text",c.getString(4),"name",names.get(c.getInt(3))));total++;
             }}return object("id",id,"query",query,"offset",offset,"total",total,"turns",matches);
         }
         String where=query.isEmpty()?"":" AND "+fold("COALESCE(e.text,t.text)")+" LIKE ? ESCAPE '\\'";
         ArrayList<String> args=new ArrayList<>();args.add(id);if(!query.isEmpty())args.add("%"+escapeLike(query.toLowerCase(Locale.ROOT))+"%");args.add("100");args.add(""+offset);
         JSONArray rows=new JSONArray();
         try(Cursor c=store.getReadableDatabase().rawQuery("SELECT t.idx,t.start,t.end,COALESCE(e.speaker,t.speaker),COALESCE(e.text,t.text) FROM turns t LEFT JOIN edits e ON e.mid=t.mid AND e.idx=t.idx WHERE t.mid=?"+where+" ORDER BY t.idx LIMIT ? OFFSET ?",args.toArray(new String[0]))) {
-            while(c.moveToNext()) rows.put(object("index",c.getInt(0),"start",c.getLong(1),"end",c.getLong(2),"speaker",c.getInt(3),"text",c.getString(4),"name",store.speaker(id,c.getInt(3))));
+            while(c.moveToNext()) rows.put(object("index",c.getInt(0),"start",c.getLong(1),"end",c.getLong(2),"speaker",c.getInt(3),"text",c.getString(4),"name",names.get(c.getInt(3))));
         }
         return object("id",id,"query",query,"offset",offset,"total",countTurns(id,query),"turns",rows);
     }

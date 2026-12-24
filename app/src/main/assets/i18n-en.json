@@ -1421,6 +1421,7 @@
   "Загрузка GigaAM v4…": "Loading GigaAM v4…",
   "Недостаточно места для речевых моделей (нужно около 310 МБ)": "Not enough storage for speech models (about 310 MB required)",
   "Часть записи распознана прежней моделью. Для перехода на GigaAM v4 начните заново.": "An earlier model transcribed part of this recording. Restart to switch to GigaAM v4.",
+  "Чтобы изменить параметры, выберите «Распознать заново».": "Select Transcribe again to change these settings.",
   "Для перехода на GigaAM v4 выберите «Распознать заново».": "To switch to GigaAM v4, select Transcribe again.",
   "GigaAM v4 распознаёт русскую и английскую речь независимо от языка интерфейса.": "GigaAM v4 recognizes Russian and English speech in either interface language.",
   "Озвучить текст": "Read aloud",
