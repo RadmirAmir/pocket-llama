@@ -1,0 +1,207 @@
+package dev.pocketllama.voice;
+
+import static dev.pocketllama.UiMessage.object;
+
+import android.content.*;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+
+import dev.pocketllama.ConfigStore;
+import dev.pocketllama.I18n;
+import dev.pocketllama.InferenceService;
+import dev.pocketllama.models.ModelDownloadService;
+import dev.pocketllama.photo.PhotoStore;
+import dev.pocketllama.rag.RagManager;
+import dev.pocketllama.video.VideoImportService;
+import dev.pocketllama.video.VideoUrl;
+
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
+
+/** Serial pre-flight checks and durable handoff to Android foreground services. */
+final class StudioJobs {
+    private final Context context;
+    private final VoiceStore store;
+    private final ConfigStore config;
+    private final BooleanSupplier importing;
+
+    StudioJobs(Context context, VoiceStore store, ConfigStore config, BooleanSupplier importing) {
+        this.context = context.getApplicationContext();
+        this.store = store;
+        this.config = config;
+        this.importing = importing;
+    }
+
+    void requireIdle() throws IOException {
+        if (VoiceState.busy
+                || importing.getAsBoolean()
+                || RagManager.busy()
+                || store.anyBusy()
+                || PhotoStore.busy(context))
+            throw new IOException(I18n.t("Сначала завершите текущую задачу"));
+    }
+
+    JSONObject record() throws Exception {
+        requireIdle();
+        String title =
+                I18n.t("Запись ")
+                        + new SimpleDateFormat(
+                                        "d MMMM, HH:mm", Locale.forLanguageTag(I18n.language()))
+                                .format(new Date());
+        String id = store.create(title, true, 0, I18n.language());
+        launch(
+                id,
+                new Intent(context, RecorderService.class).setAction(RecorderService.RECORD),
+                "Не удалось открыть микрофон");
+        return object("id", id);
+    }
+
+    void process(String id, JSONObject args) throws Exception {
+        requireIdle();
+        VoiceStore.RecordingSource source =
+                store.prepareRecognition(
+                        id,
+                        args.optBoolean("diarize", true),
+                        args.optInt("expected"),
+                        args.has("diarization_engine")
+                                ? args.getString("diarization_engine")
+                                : null,
+                        args.optBoolean("restart"),
+                        I18n.language());
+        if (!source.video.isEmpty() && !VoiceStore.audio(context, id).isFile()) {
+            startVideo(id);
+            return;
+        }
+        startTranscription(id, source.samples == 0 ? source.uri : "");
+    }
+
+    private void startTranscription(String id, String uri) throws Exception {
+        Intent work = new Intent(context, SpeechService.class).setAction(SpeechService.PROCESS);
+        if (!uri.isEmpty()) work.putExtra("uri", uri);
+        launch(
+                id,
+                work,
+                "Задача прервана. Запись и контрольные точки сохранены; можно продолжить.");
+    }
+
+    void summarize(String id, boolean restart) throws Exception {
+        requireIdle();
+        if (config.load().modelName.isEmpty())
+            throw new IOException(I18n.t("Добавьте модель для конспектов в Настройках"));
+        if (store.get(id).optInt("asr_done") == 0)
+            throw new IOException(I18n.t("Сначала завершите распознавание"));
+        if (restart) store.clearSummary(id);
+        launch(
+                id,
+                new Intent(context, SummaryService.class).setAction(SummaryService.START),
+                "Задача прервана. Запись и контрольные точки сохранены; можно продолжить.");
+    }
+
+    JSONObject video(JSONObject a) throws Exception {
+        requireIdle();
+        String url = VideoUrl.parse(a.optString("url"));
+        boolean automatic = a.optBoolean("summarize", true);
+        if (automatic && config.load().modelName.isEmpty())
+            throw new IOException(
+                    I18n.t("Добавьте GGUF в Настройках или выберите только расшифровку"));
+        String video =
+                store.create(
+                        I18n.t("Видео · ") + VideoUrl.host(url),
+                        a.optBoolean("diarize", true),
+                        0,
+                        I18n.language());
+        ContentValues values = new ContentValues();
+        values.put("video_url", url);
+        values.put("video_platform", VideoUrl.host(url));
+        values.put("video_stage", "queued");
+        values.put("auto_summary", automatic ? 1 : 0);
+        store.update(video, values);
+        startVideo(video);
+        return object("id", video);
+    }
+
+    private void startVideo(String id) throws Exception {
+        launch(
+                id,
+                new Intent(context, VideoImportService.class).setAction(VideoImportService.START),
+                "Не удалось запустить загрузку. Можно повторить.");
+    }
+
+    private void launch(String id, Intent work, String failure) throws Exception {
+        try {
+            context.startForegroundService(work.putExtra("id", id));
+        } catch (RuntimeException e) {
+            if (!VoiceStore.busy(store.get(id).optString("state")))
+                store.state(id, "interrupted", I18n.t(failure), 0);
+            throw e;
+        }
+    }
+
+    void startServer() throws Exception {
+        requireIdle();
+        config.load().validate();
+        context.startForegroundService(
+                new Intent(context, InferenceService.class).setAction(InferenceService.START));
+    }
+
+    void download(String id) {
+        context.startForegroundService(
+                new Intent(context, ModelDownloadService.class)
+                        .setAction(ModelDownloadService.START)
+                        .putExtra("id", id));
+    }
+
+    void cancel(String id) throws Exception {
+        String state = store.get(id).optString("state");
+        if ("downloading".equals(state))
+            command(VideoImportService.class, VideoImportService.CANCEL, id);
+        else if ("summarizing".equals(state))
+            command(SummaryService.class, SummaryService.CANCEL, id);
+        else if ("processing".equals(state) || "preparing".equals(state))
+            command(SpeechService.class, SpeechService.CANCEL, id);
+    }
+
+    private void command(Class<?> service, String action, String id) {
+        context.startService(new Intent(context, service).setAction(action).putExtra("id", id));
+    }
+
+    String audioTitle(Uri uri) {
+        try (Cursor c =
+                context.getContentResolver()
+                        .query(
+                                uri,
+                                new String[] {OpenableColumns.DISPLAY_NAME},
+                                null,
+                                null,
+                                null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) {
+                String title = c.getString(0).replaceFirst("\\.[^.]+$", "").trim();
+                if (!title.isEmpty()) return title.substring(0, Math.min(120, title.length()));
+            }
+        } catch (RuntimeException ignored) {
+            /* Providers can omit display metadata. */
+        }
+        return I18n.t("Импортированная запись");
+    }
+
+    String importAudio(Uri uri, String title) throws Exception {
+        requireIdle();
+        try {
+            context.getContentResolver()
+                    .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException ignored) {
+        }
+        String id = store.create(title, true, 0, I18n.language());
+        ContentValues source = new ContentValues();
+        source.put("source_uri", uri.toString());
+        store.update(id, source);
+        startTranscription(id, uri.toString());
+        return id;
+    }
+}
