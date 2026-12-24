@@ -35,7 +35,7 @@ def check(apk):
         with archive.open(worker) as binary:
             header = binary.read(20)
             assert header[:6] == b'\x7fELF\x02\x01' and header[16:20] == b'\x03\x00\xb7\x00', 'Android ARM64 PIE required'
-        for asset in ('studio.html', 'studio.js', 'speech.js', 'speech.css', 'i18n-en.json'):
+        for asset in ('studio.html', 'studio.js', 'speech.js', 'voice-profile.js', 'speech.css', 'i18n-en.json'):
             assert archive.read('assets/' + asset) == (ROOT / 'app/src/main/assets' / asset).read_bytes(), asset
         for group in ('speech', 'ocr', 'diarization', 'pokka'):
             folder = 'assets/' + group + '/'

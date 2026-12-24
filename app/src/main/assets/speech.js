@@ -3,20 +3,24 @@
 
 // Only one request can own the foreground audio session. A delayed callback
 // from an earlier screen must never change the next reader's controls.
-function create({$,el,button,icon,call,fail,navigate,t}){
+function create({$,el,button,icon,call,fail,navigate,t,openSheet,closeSheet,toast,time,source}){
  const input=$('speechInput'), counter=$('speechCounter'), clear=$('speechClear');
  const speeds=[0.8,1,1.25,1.5];
- const voices={f:t('Женский'),m:t('Мужской')};
+ const voices={f:t('Женский'),m:t('Мужской'),mine:t('Мой')};
  const languages={auto:t('Авто'),ru:t('Русский'),en:t('Английский')};
- let settings={voice:'f',language:'auto',speed:1};
+ let settings={voice:'f',language:'auto',speed:1}, hasVoice=false;
  try{
   const stored=JSON.parse(window.Studio.speechPreferences());
-  if(['f','m'].includes(stored.voice))settings.voice=stored.voice;
+  hasVoice=stored.hasVoice===true;
+  if(['f','m'].includes(stored.voice)||(hasVoice&&stored.voice==='mine'))settings.voice=stored.voice;
   if(['auto','ru','en'].includes(stored.language))settings.language=stored.language;
   if(speeds.includes(stored.speed))settings.speed=stored.speed;
  }catch(ignored){}
  let active=null, nextTicket=0, summaryId='', summaryTag='', expanded=false;
  const reader=build($('readerSpeech'),false), summary=build($('summarySpeech'),true);
+ const profile=window.PocketVoice.create({$,el,button,call,t,time,openSheet,closeSheet,toast,preview,stop,
+  onChange(saved){hasVoice=saved;settings.voice=saved?'mine':'f';draw();}
+ });
 
  function group(title,options,name){
   const row=el('div','speech-choice'), label=el('span','speech-label',title), choices=el('div','speech-segment');
@@ -26,6 +30,7 @@ function create({$,el,button,icon,call,fail,navigate,t}){
    const caption=key==='ru'?'RU':key==='en'?'EN':options[key];
    const b=button(caption,'',function(){
     if(active)return;
+    if(key==='mine'&&!hasVoice){profile.open(source(),false,false,false);return;}
     settings[name]=key;
     draw();
    });
@@ -56,16 +61,18 @@ function create({$,el,button,icon,call,fail,navigate,t}){
   options.id=host.id+'Options';
   adjust.setAttribute('aria-controls',options.id);
   options.append(group(t('Голос'),voices,'voice'),group(t('Язык'),languages,'language'));
+  const manage=button(t('Управление голосом'),'voice-manage',()=>profile.open(source(),false,true,hasVoice),'settings');
+  options.append(manage);
   copy.append(title,note);
   play.append(disc,copy);
   bar.append(play,speed,stopButton);
   if(compact){bar.append(adjust);host.append(bar,options);}
   else host.append(options,bar);
-  return {host,compact,play,disc,title,note,speed,stopButton,adjust,options};
+  return {host,compact,play,disc,title,note,speed,stopButton,adjust,options,manage};
  }
 
  function render(ui){
-  const job=active&&active.compact===ui.compact?active:null;
+  const job=active&&!active.preview&&active.compact===ui.compact?active:null;
   const state=job?job.state:'idle';
   const paused=state==='paused', loading=state==='loading', playing=state==='playing';
   const speed=String(settings.speed)+'×';
@@ -86,8 +93,14 @@ function create({$,el,button,icon,call,fail,navigate,t}){
   ui.adjust.hidden=!!job;
   ui.adjust.setAttribute('aria-expanded',String(expanded));
   ui.options.hidden=ui.compact&&(!expanded||!!job);
+  ui.manage.hidden=!hasVoice||settings.voice!=='mine'||!!job;
   ui.options.querySelectorAll('button').forEach(function(b){
    b.disabled=!!job;
+   if(b===ui.manage)return;
+   if(b.dataset.value==='mine'){
+    b.querySelector('span').textContent=hasVoice?t('Мой'):'+ '+t('Мой');
+    b.setAttribute('aria-label',hasVoice?t('Мой голос'):t('Создать мой голос'));
+   }
    b.setAttribute('aria-pressed',String(settings[b.dataset.setting]===b.dataset.value));
   });
  }
@@ -106,7 +119,7 @@ function create({$,el,button,icon,call,fail,navigate,t}){
   reader.play.disabled=!input.value.trim()&&!active;
  }
 
- function reset(){active=null;draw();}
+ function reset(){if(active&&active.preview)profile.playback('idle');active=null;draw();}
  function stop(){
   if(!active)return;
   const ticket=active.ticket;
@@ -118,6 +131,18 @@ function create({$,el,button,icon,call,fail,navigate,t}){
   settings.speed=speeds[(speeds.indexOf(settings.speed)+1)%speeds.length];
   draw();
   if(active)call('speech',{ticket:active.ticket,command:'speed',speed:settings.speed}).catch(fail);
+ }
+
+ async function preview(audition){
+  if(active){stop();return;}
+  const job={ticket:++nextTicket,preview:true,state:'loading'};
+  active=job;
+  profile.playback('loading');
+  const language=settings.language==='auto'?window.PocketI18n.language():settings.language;
+  const text=language==='en'?'It is a lovely day to take a walk by the river.':'Сегодня прекрасный день, чтобы прогуляться вдоль реки.';
+  try{
+   await call('speech',{command:'start',ticket:job.ticket,summary:false,voice:'mine',language,speed:1,text,audition});
+  }catch(error){if(active===job){reset();fail(error);}}
  }
 
  async function toggle(compact){
@@ -151,6 +176,7 @@ function create({$,el,button,icon,call,fail,navigate,t}){
    active.state=data.state;
    active.part=data.part||0;
    active.total=data.total||0;
+   if(active.preview){profile.playback(data.state);return;}
    draw();
   }else{
    reset();
@@ -176,7 +202,7 @@ function create({$,el,button,icon,call,fail,navigate,t}){
  clear.onclick=function(){input.value='';updateInput();input.focus();};
  updateInput();
  draw();
- return {showSummary,event,stop,reset};
+ return {showSummary,event,stop,reset,profile,fromRecording:()=>profile.open(source(),true,false,hasVoice)};
 }
 window.PocketSpeech=Object.freeze({create});
 })();

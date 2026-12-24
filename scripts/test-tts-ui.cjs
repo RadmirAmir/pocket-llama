@@ -28,6 +28,7 @@ const server=http.createServer((req,res)=>{
     const items=[{...common,id:'meeting',title:'Встреча с куратором'},{...common,id:'video',title:'Новая выставка',video_url:'https://youtu.be/test123',video_platform:'YouTube'},
      {...common,id:'draft',title:'Черновик',has_summary:false,summary:''}];
     window.events=[];
+    window.profiles=[];
     window.Studio={appearance:()=>theme,language:()=>language,translations:()=>dictionary,
      speechPreferences:()=>JSON.stringify({language:'auto',voice:'f',speed:1}),
      ready(){window.StudioEvents({type:'boot',data:{}});},
@@ -35,6 +36,7 @@ const server=http.createServer((req,res)=>{
       const args=JSON.parse(payload);
       let value={ok:true};
       if(action==='speech')window.events.push(args);
+      if(action==='voiceProfile'){window.profiles.push(args);value={ok:true,granted:true};}
       const m=items.find(item=>item.id===args.id);
       if(action==='snapshot')value=args.library?{library:{items}}:m?{meeting:{...m}}:{};
       if(action==='detail')value=m;
@@ -45,6 +47,11 @@ const server=http.createServer((req,res)=>{
    },{language,theme,dictionary});
    const pick=s=>page.locator(s),click=s=>pick(s).click();
    const last=()=>page.evaluate(()=>window.events.at(-1));
+   const profileAction=()=>page.evaluate(()=>window.profiles.at(-1));
+   async function profileState(state,token,progress=0,level=0){
+    await page.evaluate(({state,id,progress,level})=>window.StudioEvents({type:'voiceProfile',data:{state,id,progress,level,error:'Try again'}}),
+                         {state,id:token,progress,level});
+   }
    async function event(state,ticket){
     await page.evaluate(({state,ticket})=>window.StudioEvents({type:'speech',data:{ticket,state,part:2,total:4,error:state==='failed'?'Unavailable':''}}),{state,ticket});
    }
@@ -90,8 +97,33 @@ const server=http.createServer((req,res)=>{
    check(await input.isEditable()&&(await last()).command==='stop','stop releases editor');
    await click('#speechClear');
    check(!await input.inputValue()&&await pick(toggle).isDisabled(),'clear');
+   const mine='#readerSpeech [data-value="mine"]';
+   await click(mine);
+   await capture('create');
+   check(await pick('#voiceCreate').isDisabled(),'explicit consent before sampling');
+   if(language==='en')check(!/[а-яё]/i.test(await pick('#sheet').innerText()),'English voice dialog');
+   await click('#voiceConsent');await click('#voiceCreate');
+   const token=(await profileAction()).token;
+   check((await profileAction()).consent&&!('text' in await profileAction()),'capture passes consent and no PCM');
+   await profileState('countdown',token,3);
+   await profileState('listening',token,48,78);
+   await capture('recording');
+   await profileState('encoding',token,100);
+   await profileState('ready',token-1);
+   check(await pick('#voiceSave').count()===0,'ignore old candidate');
+   await profileState('ready',token);
+   await capture('review');
+   await click('#voiceListen');
+   const demo=await last();
+   check(demo.voice==='mine'&&demo.audition===token&&!demo.summary&&demo.text.length>10,'audition before saving');
+   await event('playing',demo.ticket);
+   await click('#voiceListen');
+   check((await last()).command==='stop','stop audition');
+   await click('#voiceSave');
+   check((await profileAction()).command==='save'&&await pick(mine).getAttribute('aria-pressed')==='true','save and select');
    await input.fill('A new text');
    await click(toggle);
+   check((await last()).voice==='mine'&&!('audition' in await last()),'use saved voice');
    await page.evaluate(()=>window.StudioBack());
    check((await last()).command==='stop'&&await pick('#openSpeech').isVisible(),'Android back stops speech');
    for(const id of ['meeting','video','draft']){
@@ -106,12 +138,22 @@ const server=http.createServer((req,res)=>{
     await capture(id+'-settings');
     await click(listen);
     const speech=await last();
-    check(speech.id===id&&speech.summary&&!('text' in speech)&&speech.language==='en'&&speech.voice==='m','summary native lookup '+id);
+    check(speech.id===id&&speech.summary&&!('text' in speech)&&speech.language==='en'&&speech.voice==='mine','personal summary native lookup '+id);
     await event('playing',speech.ticket);
     await capture(id+'-playing');
     if(id==='meeting'){
      await click('#transcriptTab');
      check((await last()).command==='stop','transcript stops summary');
+     await click('#meetingMenu');
+     await page.getByText(language==='en'?'Create voice from recording':'Создать голос из записи',{exact:false}).first().click();
+     await capture('clip');
+     await pick('.voice-range').fill('42000');
+     await click('#voiceConsent');await click('#voiceCreate');
+     const clip=await profileAction();
+     check(clip.recording==='meeting'&&clip.position===42000&&clip.consent,'encrypted recording excerpt');
+     await profileState('ready',clip.token);
+     await click('#closeSheet');
+     check((await profileAction()).command==='cancel','discard candidate on sheet close');
     }else{
      await event('failed',speech.ticket);
      check(await pick('#toast').isVisible()&&await pick('#summarySpeech').getAttribute('data-state')==='idle','failure recovers');
@@ -119,6 +161,16 @@ const server=http.createServer((req,res)=>{
      await page.evaluate(()=>window.StudioEvents({type:'visibility',data:{visible:false}}));
      check(await pick('#summarySpeech').getAttribute('data-state')==='idle','background resets state');
      await page.evaluate(()=>window.StudioEvents({type:'resume',data:{}}));
+     await click('#summarySpeech .speech-adjust');
+     await click('#summarySpeech .voice-manage');
+     await click('#voiceRemove');await click('#confirmVoiceRemove');
+     check((await profileAction()).command==='delete','confirmed voice deletion');
+     await click('#summarySpeech [data-value="mine"]');
+     check(await pick('.voice-sources').count()===0,'video offers microphone only');
+     await click('#voiceConsent');await click('#voiceCreate');
+     await profileState('failed',(await profileAction()).token);
+     check(await pick('.voice-error').isVisible()&&await pick('#voiceCreate').isDisabled(),'quality error and retry');
+     await click('#closeSheet');
     }
     await click('#detailBack');
    }

@@ -103,8 +103,8 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk"
           "$tools/aapt2" dump badging "$apk" > build/preview-badging.txt
-          grep -F "package: name='dev.pocketllama.preview.tts'" build/preview-badging.txt
-          grep -F "application-label:'Pocket Voice'" build/preview-badging.txt
+          grep -F "package: name='dev.pocketllama.preview.voices'" build/preview-badging.txt
+          grep -F "application-label:'Pocket Voice+'" build/preview-badging.txt
           if grep -q '^application-debuggable' build/preview-badging.txt; then exit 1; fi
           python3 scripts/check-mobile-apk.py "$apk"
       - uses: actions/upload-artifact@v4
@@ -167,7 +167,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Synthesize with four voices and recognize the speech with GigaAM
+      - name: Create an offline voice profile and check stock and personal speech with GigaAM
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -234,7 +234,7 @@ jobs:
       github.event_name == 'push' &&
       github.repository == 'RadmirAmir/pocket-llama' &&
       github.ref == 'refs/heads/codex/pokka-tts' &&
-      contains(github.event.head_commit.message, '[publish-pokka-preview]')
+      contains(github.event.head_commit.message, '[publish-voice-preview]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -252,16 +252,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.16.0-preview.1
-          apk=PocketLlama-0.16.0-preview.1-arm64.apk
+          tag=v0.16.1-preview.1
+          apk=PocketLlama-0.16.1-preview.1-arm64.apk
           cd build/preview
           sha256sum --check app-preview.apk.sha256
           if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
           mv app-preview.apk "$apk"
           sha256sum "$apk" > SHA256SUMS.txt
           gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Pocket Voice 0.16.0 · Pokka Mini · Android ARM64" \
-            --notes-file ../../docs/RELEASE-NOTES-0.16.0.md "$apk" SHA256SUMS.txt
+            --title "Pocket Voice+ 0.16.1 · Мой голос · Android ARM64" \
+            --notes-file ../../docs/RELEASE-NOTES-0.16.1.md "$apk" SHA256SUMS.txt
 
 # Preview builds use the temporary CI test certificate and an isolated package.
 # Production signing and store submission remain publisher-controlled.

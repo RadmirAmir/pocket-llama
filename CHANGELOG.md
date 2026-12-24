@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.1 preview · personal voice
+
+- Create a voice from a five-second microphone sample or a 3–5 second segment of an encrypted local recording.
+- Preview a new sentence before replacing the saved profile. Store the accepted profile encrypted and support removal from the reader.
+- Speak both Russian and English with the saved voice in the standalone reader and in video and recording summaries.
+- Install as Pocket Voice+ alongside earlier builds. [Setup and limitations](docs/RELEASE-NOTES-0.16.1.md)
+
 ## 0.16.0 preview · local speech synthesis
 
 - Open Read aloud in Recordings or listen directly to a completed video or recorder summary.
