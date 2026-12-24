@@ -36,6 +36,8 @@ def check(apk):
             assert archive.read(folder + 'manifest.json') == manifest
             for item in json.loads(manifest)['files']:
                 name = folder + item['name']
+                if group == 'pokka' and name.endswith('.gz'):
+                    name += '.pokka'
                 assert names.count(name) == 1 and archive.getinfo(name).file_size == item['bytes'], name
                 with archive.open(name) as stream:
                     assert digest(stream) == item['sha256'], name

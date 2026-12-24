@@ -14,6 +14,7 @@ import android.webkit.*;
 import android.widget.FrameLayout;
 import dev.pocketllama.*;
 import dev.pocketllama.core.*;
+import dev.pocketllama.tts.PokkaPlayer;
 import dev.pocketllama.video.*;
 import org.json.*;
 import java.io.*;
@@ -26,6 +27,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor(), files = Executors.newSingleThreadExecutor();
     private VoiceStore store; private ConfigStore config; private WebView web; private FrameLayout root;
+    private PokkaPlayer speech;
     private volatile boolean destroyed, ready, resumed, importing; private boolean sqlFold;
     private String selection = "", exportId = "", exportFormat = "md", permissionRequest = "";
     private dev.pocketllama.security.AudioSource playerSource;private MediaPlayer player; private String playerId = ""; private boolean playerReady; private long pendingSeek; private float playbackSpeed=1f;
@@ -38,7 +40,11 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         main.postDelayed(this, VoiceState.recording || playerReady && player != null && player.isPlaying() ? 120 : 900);
     }};
     @Override protected void onSecureCreate(Bundle state) {
-         store = new VoiceStore(this); config = new ConfigStore(this);
+        store = new VoiceStore(this); config = new ConfigStore(this);
+        speech = new PokkaPlayer(this,(ticket,status,part,total,error)->{
+            if (root != null) root.setKeepScreenOn("playing".equals(status)||"loading".equals(status));
+            emit("speech",object("ticket",ticket,"state",status,"part",part,"total",total,"error",error));
+        });
         if (state != null) { selection=state.getString("selection", ""); exportId=state.getString("exportId", ""); exportFormat=state.getString("exportFormat", "md"); }
         else {String source=getIntent().getStringExtra("id");if(source!=null&&source.matches("[a-f0-9-]{36}"))selection=source;}
         root = new FrameLayout(this); web = new WebView(this); root.addView(web, new FrameLayout.LayoutParams(-1,-1)); setContentView(root);
@@ -56,7 +62,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 JSONObject args = new JSONObject(payload);
                 if (action.equals("copyTranscript")) {
                     copyTranscript(request,args.optString("id"));
-                } else if (Arrays.asList("record","pauseRecord","stopRecord","process","summarize","cancel","play","seek","speed","importAudio","importVideo","openVideo","export","photos","notes","chat","theme","language","importModel","startServer","stopServer","copy","copyApiKey","security","pinTimeout","lock","licenses","downloadModel","pauseModelDownload","catalogueSource").contains(action)) {
+                } else if (Arrays.asList("speech","record","pauseRecord","stopRecord","process","summarize","cancel","play","seek","speed","importAudio","importVideo","openVideo","export","photos","notes","chat","theme","language","importModel","startServer","stopServer","copy","copyApiKey","security","pinTimeout","lock","licenses","downloadModel","pauseModelDownload","catalogueSource").contains(action)) {
                     main.post(() -> { try { ui(request, action, args); } catch(Exception e) { reject(request,e); } });
                 } else io.execute(() -> { try { reply(request, data(action,args)); } catch(Exception e) { reject(request,e); } });
             } catch (Exception e) { reject(request,e); }
@@ -137,7 +143,20 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private void ui(String request, String action, JSONObject a) throws Exception {
         dev.pocketllama.security.GateSession.requireOpen();
         String id=a.optString("id");
+        if(Arrays.asList("play","seek","record","process","summarize","importAudio","importVideo","startServer","lock").contains(action))
+            speech.stop();
         switch(action) {
+            case "speech":
+                if(!resumed||destroyed)throw new IOException(I18n.t("Откройте приложение для озвучки"));
+                if("start".equals(a.optString("command"))){
+                    if(VoiceState.recording||VoiceState.busy||importing||dev.pocketllama.rag.RagManager.busy()||store.anyBusy()||dev.pocketllama.photo.PhotoStore.busy(this))
+                        throw new IOException(I18n.t("Сначала завершите текущую задачу"));
+                    if(a.optBoolean("summary"))a.put("text",store.get(id).optString("summary",""));
+                    if(playerReady&&player!=null){if(player.isPlaying())player.pause();}
+                    else if(player!=null)releasePlayer();
+                }
+                speech.control(a);
+                break;
             case "record":
                 if(dev.pocketllama.rag.RagManager.busy()||store.anyBusy()||dev.pocketllama.photo.PhotoStore.busy(this)||VoiceState.busy||importing) throw new IOException(dev.pocketllama.I18n.t("Сначала завершите текущую задачу"));
                 ArrayList<String> permissions=new ArrayList<>();
@@ -348,6 +367,11 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);if(!secureInitialized()||!dev.pocketllama.security.GateSession.isOpen())return;UiHost.colors(this,root,web);web.getSettings().setTextZoom(Math.round(100*c.fontScale));}
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("selection",selection);state.putString("exportId",exportId);state.putString("exportFormat",exportFormat);}
     @Override protected void onResume(){super.onResume();if(!secureInitialized()||!dev.pocketllama.security.GateSession.isOpen())return;resumed=true;main.post(pulse);if(web!=null){web.onResume();UiHost.syncLanguage(web);}emit("resume",new JSONObject());consumeSharedLink();}
-    @Override protected void onPause(){if(!secureInitialized()){super.onPause();return;}resumed=false;emit("visibility",object("visible",false));main.removeCallbacks(pulse);if(playerReady&&player!=null)try{player.pause();}catch(Exception ignored){}if(web!=null)web.onPause();super.onPause();}
-    @Override protected void onDestroy(){destroyed=true;main.removeCallbacksAndMessages(null);releasePlayer();io.shutdown();files.shutdown();if(web!=null){web.removeJavascriptInterface("Studio");web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onVaultLocked(){
+        if(speech!=null)speech.stop();
+        if(root!=null)root.setKeepScreenOn(false);
+        releasePlayer();
+    }
+    @Override protected void onPause(){if(!secureInitialized()){super.onPause();return;}resumed=false;speech.stop();root.setKeepScreenOn(false);emit("visibility",object("visible",false));main.removeCallbacks(pulse);if(playerReady&&player!=null)try{player.pause();}catch(Exception ignored){}if(web!=null)web.onPause();super.onPause();}
+    @Override protected void onDestroy(){destroyed=true;main.removeCallbacksAndMessages(null);if(speech!=null)speech.close();releasePlayer();io.shutdown();files.shutdown();if(web!=null){web.removeJavascriptInterface("Studio");web.destroy();web=null;}super.onDestroy();}
 }

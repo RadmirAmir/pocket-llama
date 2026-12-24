@@ -29,6 +29,7 @@ public final class VideoSummaryContentTests {
     static void reset(String value){mode=value;calls=0;requests.clear();}
     public static void main(String[] args)throws Exception{
         HttpServer server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        server.createContext("/v1/models",e->reply(e,"{\"data\":[]}","application/json"));
         server.createContext("/",e->{try{
             JSONObject body=new JSONObject(new String(e.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));String path=e.getRequestURI().getPath();
             if(path.equals("/apply-template")){reply(e,new JSONObject().put("prompt",body.getJSONArray("messages").toString()).toString(),"application/json");return;}

@@ -35,11 +35,15 @@ class SuryaDistributionTests(unittest.TestCase):
             (assets / 'rag/model.json').write_bytes((ROOT / 'app/src/main/assets/rag/model.json').read_bytes())
             (root / 'rag-model.lock.json').write_bytes((ROOT / 'rag-model.lock.json').read_bytes())
             (root / 'pokka.lock.json').write_text(json.dumps({'revision': 'fixture', 'files': [
-                {'name': 'voices/presets/ru.safetensors', 'bytes': 4, 'sha256': 'stub'}]}))
+                {'name': 'voices/presets/ru.safetensors', 'bytes': 4, 'sha256': 'stub'},
+                {'name': 'assets/en_pos.bin.gz', 'bytes': 4, 'sha256': 'stub'}]}))
             presets = root / '.cache/pokka/fixture/voices/presets'
             presets.mkdir(parents=True)
             (presets / 'ru.safetensors').write_bytes(b'test')
             (presets / 'stale.safetensors').write_bytes(b'stale')
+            dictionaries = root / '.cache/pokka/fixture/assets'
+            dictionaries.mkdir()
+            (dictionaries / 'en_pos.bin.gz').write_bytes(b'gzip')
             for group in ['speech', 'moonshine', 'ocr', 'diarization']:
                 (assets / group).mkdir(parents=True)
                 (assets / group / 'manifest.json').write_text('{"files": []}')
@@ -63,6 +67,7 @@ class SuryaDistributionTests(unittest.TestCase):
                     voices = (root / 'speech_pack/src/main/assets' if channel == 'play' else stage / 'assets') / 'pokka'
                     self.assertEqual((voices / 'voices/presets/ru.safetensors').read_bytes(), b'test')
                     self.assertFalse((voices / 'voices/presets/stale.safetensors').exists())
+                    self.assertEqual((voices / 'assets/en_pos.bin.gz.pokka').read_bytes(), b'gzip')
                     if channel == 'play':
                         self.assertFalse((stage / 'assets/pokka').exists())
                     self.assertFalse(any('line-detector' in n or n == 'assets/surya/manifest.json' for n in names))

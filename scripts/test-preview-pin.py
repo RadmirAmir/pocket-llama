@@ -7,7 +7,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = 'dev.pocketllama.preview'
+PACKAGE = 'dev.pocketllama.preview.tts'
 APK = Path('app/build/outputs/apk/preview/app-preview.apk')
 
 

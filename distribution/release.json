@@ -1,6 +1,6 @@
 {
-  "versionName": "0.15.0-rc.1",
-  "versionCode": 40,
+  "versionName": "0.16.0-preview.1",
+  "versionCode": 41,
   "applicationId": "dev.pocketllama",
   "legacyApplicationId": "dev.pocketllama.memoryfix",
   "publisher": {

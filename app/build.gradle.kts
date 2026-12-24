@@ -33,7 +33,7 @@ android {
         release { isMinifyEnabled = false; if (signingFile != null) signingConfig = signingConfigs.getByName("publisher") }
         create("preview") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".preview"
+            applicationIdSuffix = ".preview.tts"
             isDebuggable = false
             signingConfig = signingConfigs.getByName("debug")
         }

@@ -96,7 +96,10 @@ def prepare(channel,with_surya=None,bundle_surya=None):
  for f in pokka['files']:
   source=ROOT/'.cache/pokka'/pokka['revision']/f['name']
   checked(source,f['bytes'],f['sha256'])
-  copy(source,destination/'pokka'/f['name'])
+  # aapt treats a .gz suffix as a request to unpack the resource. Keep the
+  # original compressed dictionary bytes until Pokka opens them itself.
+  name=f['name']+'.pokka' if f['name'].endswith('.gz') else f['name']
+  copy(source,destination/'pokka'/name)
  if channel=='play':packs['speech_pack']=sum(p.stat().st_size for p in destination.rglob('*') if p.is_file())
  report={'channel':channel,'surya':with_surya,'suryaBundled':bool(with_surya and bundle_surya),'assetBytes':sum(p.stat().st_size for p in common.rglob('*') if p.is_file()),'packs':packs}
  (stage/'manifest.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True);return stage
