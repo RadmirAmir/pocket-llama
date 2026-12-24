@@ -20,5 +20,6 @@ def main():
     if dest.stat().st_size!=f['bytes'] or digest(dest)!=f['sha256']:raise ValueError('ONNX Runtime extracted file mismatch')
  for script,args in [('prepare-security.py',[]),('prepare-ocr.py',[]),('prepare-speech.py',[]),('prepare-diarization.py',[]),('prepare-scanner.py',[]),('prepare-video.py',[]),('prepare-search.py',[])]:
   subprocess.run([sys.executable,str(ROOT/'scripts'/script),*args],cwd=ROOT,check=True)
- print('Runtime restored. Build llama with scripts/build-native.sh cpu before Gradle.')
+ subprocess.run([sys.executable,str(ROOT/'scripts/prepare-pokka.py')],cwd=ROOT,check=True)
+ print('Runtime restored. Build llama and Pokka before Gradle.')
 if __name__=='__main__':main()

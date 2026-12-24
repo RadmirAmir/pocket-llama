@@ -34,6 +34,26 @@ public final class MobileInferenceTests {
         else check(text.toLowerCase(Locale.ROOT).contains("лукоморья дуб"), "Russian sample");
     }
 
+    private static void synthesis(File dir, SpeechModels.Asr asr) throws Exception {
+        for (String lang : new String[]{"ru", "en"}) {
+            for (String voice : new String[]{"f", "m"}) {
+                byte[] bytes = Files.readAllBytes(new File(dir, lang + "-" + voice + ".s16").toPath());
+                ShortBuffer input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+                float[] pcm = new float[input.remaining() * 2 / 3];
+                for (int i = 0; i < pcm.length; i++) {
+                    int p = i * 3 / 2;
+                    pcm[i] = (input.get(p) + input.get(Math.min(input.limit()-1, p + i%2))) / 65536f;
+                }
+                StringBuilder words = new StringBuilder();
+                for (SpeechRecognizer.Word word : asr.recognize(pcm, 0)) words.append(word.text).append(' ');
+                String text = words.toString().toLowerCase(Locale.ROOT);
+                System.out.println("Pokka -> GigaAM " + lang + "/" + voice + " " + text);
+                check(lang.equals("ru") ? text.contains("москв") || text.contains("погод")
+                        : text.contains("weather") || text.contains("london"), "Pokka round trip " + voice + lang);
+            }
+        }
+    }
+
     private static void ocr(File dir) throws Exception {
         byte[] luma = Files.readAllBytes(new File(dir, "page.gray").toPath());
         int[] pixels = new int[luma.length];
@@ -90,6 +110,7 @@ public final class MobileInferenceTests {
                 try (SpeechModels.Asr asr = new SpeechModels.Asr(dir, 2)) {
                     speech(dir, asr, "en");
                     speech(dir, asr, "ru");
+                    synthesis(dir, asr);
                     check(asr.recognize(new float[16000], 0).isEmpty(), "silence");
                 }
             } else {

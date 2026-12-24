@@ -3,6 +3,9 @@
 import hashlib
 import json
 import os
+import shutil
+import struct
+import time
 from pathlib import Path
 import subprocess
 import tempfile
@@ -37,6 +40,52 @@ def fetch(url, sha, path):
 
 def run(*args):
     subprocess.run([str(a) for a in args], check=True, timeout=360)
+
+
+def check_pokka(work, remote, abi):
+    worker = (ROOT / 'build/pokka-test/pocket-tts' if abi == 'x86_64' else
+              ROOT / 'app/src/main/jniLibs/arm64-v8a/libpocket_pokka.so')
+    if not worker.is_file():
+        raise ValueError('Build Pokka for the device ABI with scripts/build-pokka.sh')
+    spec = json.loads((ROOT / 'pokka.lock.json').read_text())
+    cache = ROOT / '.cache/pokka' / spec['revision']
+    bundle = work / 'bundle'
+    for item in spec['files']:
+        source = cache / item['name']
+        with source.open('rb') as f:
+            assert hashlib.file_digest(f, 'sha256').hexdigest() == item['sha256']
+        target = bundle / item['name']
+        target.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(source, target)
+    run('adb', 'push', bundle, remote + '/')
+    run('adb', 'push', worker, remote + '/pocket-tts')
+    run('adb', 'shell', 'chmod', '755', remote + '/pocket-tts')
+    sentences = ['Сегодня в Москве отличная погода.', 'The weather in London is very nice today.']
+    for voice in ('f', 'm'):
+        data = json.dumps(dict(voice=voice, language='auto', chunks=sentences)).encode()
+        start = time.monotonic()
+        output = subprocess.check_output(['adb', 'shell', '-T', 'env', 'RAYON_NUM_THREADS=2',
+                                          remote + '/pocket-tts', remote + '/bundle'], input=data, timeout=150)
+        pcm = [bytearray(), bytearray()]
+        pos, packets, previous = 0, 0, 0
+        while True:
+            part, size = struct.unpack_from('>ii', output, pos)
+            pos += 8
+            if part == -1:
+                assert size == 0 and pos == len(output)
+                break
+            assert previous <= part < 2 and 0 < size <= 16384 and size % 2 == 0
+            pcm[part].extend(output[pos:pos+size])
+            pos += size
+            packets += 1
+            previous = part
+        assert packets > 5
+        for lang, samples in zip(['ru', 'en'], pcm):
+            assert 24000 < len(samples) < 48000 * 15
+            assert max(abs(s) for s, in struct.iter_unpack('<h', samples)) > 500
+            (work / f'{lang}-{voice}.s16').write_bytes(samples)
+            run('adb', 'push', work / f'{lang}-{voice}.s16', remote + '/')
+        print('PASS: Pokka Android CPU', voice, 'packets', packets, 'elapsed', round(time.monotonic()-start, 2))
 
 
 def test(work):
@@ -95,6 +144,7 @@ def test(work):
     try:
         run('adb', 'push', *files, remote + '/')
         run('adb', 'shell', 'chmod', '444', remote + '/inference.jar')
+        check_pokka(work, remote, abi)
         # Match the application's isolated worker lifetimes.
         for task in ('speech', 'ocr'):
             print('Android inference:', task, flush=True)

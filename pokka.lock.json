@@ -1,0 +1,70 @@
+{
+  "engine": "Pokka Mini 1.0 Q8",
+  "runtime": "13eb32dabc2c258e466e2f7f9c36a4fe9d13f4f0",
+  "repository": "bgub/pokka",
+  "revision": "b446ce463298e0b45565b8885c6ab5d74b5e141e",
+  "variant": "pokka-mini-web",
+  "sampleRate": 24000,
+  "files": [
+    {
+      "name": "assets/LICENSES.md",
+      "bytes": 1659,
+      "sha256": "2aced9f3ec5c13760b577ca004a8031d8acff3d08f4fc4f380eebbae7539962a"
+    },
+    {
+      "name": "assets/en_pos.bin.gz",
+      "bytes": 1289314,
+      "sha256": "27a7d8252ec54e0d1606bc749c2bb6ca30bd135a6b5ca90b1f0f3fdc8dd636e0"
+    },
+    {
+      "name": "assets/en_us.json.gz",
+      "bytes": 1347651,
+      "sha256": "321b89f9cb51f374bee52c06d29a12af8bace6319266568d37c61185163f99b0"
+    },
+    {
+      "name": "assets/ru_stress.json.gz",
+      "bytes": 2319790,
+      "sha256": "c90d5eb5144d828b1ba92b423ead39d18c765eef3060e3345f5afb5688539901"
+    },
+    {
+      "name": "config.json",
+      "bytes": 1702,
+      "sha256": "b099ff2ad39f5595ed681a8be4f52d6856ae11370274215a71c04dc0dd1fbbc2"
+    },
+    {
+      "name": "model.safetensors",
+      "bytes": 131976892,
+      "sha256": "b65389f1f7c9a39b5e8f106338a94b5dafd85c57dfc103f948d949a899d7f393"
+    },
+    {
+      "name": "tokenizer-v5.json",
+      "bytes": 961201,
+      "sha256": "631b948cc618319785a833f1d210b2d4c4278e7a2690cc0d559578e771036b46"
+    },
+    {
+      "name": "voices/presets/en-us-f.safetensors",
+      "bytes": 8608,
+      "sha256": "be449ded6dae9556589dde9accdc56328596982e68df619246ee73a526fd2989"
+    },
+    {
+      "name": "voices/presets/en-us-m.safetensors",
+      "bytes": 7112,
+      "sha256": "c6087d75fbc9541d9a7697be533c83bc1f32cb2960104d879ecab9a6cdc207f5"
+    },
+    {
+      "name": "voices/presets/ru-f.safetensors",
+      "bytes": 8624,
+      "sha256": "2f5ef3e780ac2237c9b8bbee7a078979db67bf267f956a0d16363f615a2fd3c6"
+    },
+    {
+      "name": "voices/presets/ru.safetensors",
+      "bytes": 8616,
+      "sha256": "dfd2c49b874690cab695c092841577facddf1063d36a2c009642852f34d17783"
+    },
+    {
+      "name": "voices/voices.json",
+      "bytes": 19620,
+      "sha256": "59790571d77d2a0755769f8ffa9c86dd56fbc0e2f5da89b153944ced31081058"
+    }
+  ]
+}

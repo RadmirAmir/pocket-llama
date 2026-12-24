@@ -1,0 +1,28 @@
+Pokka Mini 1.0 Q8 — Russian and US English speech synthesis
+Pokka project and contributors · Apache License 2.0
+https://github.com/bgub/pokka/tree/13eb32dabc2c258e466e2f7f9c36a4fe9d13f4f0
+https://huggingface.co/bgub/pokka/tree/b446ce463298e0b45565b8885c6ab5d74b5e141e/pokka-mini-web
+Only the CPU runtime, compact model, selected dictionaries and four stock
+voice presets are used. Pocket supplies an Android streaming adapter.
+Pokka incorporates Kyutai Mimi (CC BY 4.0) https://huggingface.co/kyutai/mimi
+The voice encoder is excluded from this compact bundle.
+
+Preset attribution from https://github.com/bgub/pokka/blob/13eb32dabc2c258e466e2f7f9c36a4fe9d13f4f0/docs/voice-attribution.md
+Presets are voice embeddings derived by Pokka from these recordings.
+ru    Google FLEURS-R ru_ru/dev, speaker 1564, 18380473692645993159.wav, CC BY 4.0
+ru-f  Google FLEURS-R ru_ru/dev, speaker 1597, 11819816506701627173.wav, CC BY 4.0
+https://huggingface.co/datasets/google/fleurs-r
+en-us-f  Kyutai voice donations, 3973_enhanced, CC0 1.0
+https://huggingface.co/kyutai/tts-voices
+en-us-m  LibriSpeech 5105, 5105/28233/5105-28233-0001.flac, enhanced by Kyutai, CC BY 4.0
+https://huggingface.co/kyutai/librispeech-enhanced-voice-prompts
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+US English pronunciation dictionary derived from hexgrad/misaki (Apache-2.0).
+https://github.com/hexgrad/misaki
+Russian stress dictionary derived from Den4ikAI/ruaccent (MIT).
+https://huggingface.co/ruaccent/accentuator
+Pokka English POS tagger distilled from spaCy en_core_web_sm 3.8.0
+(Explosion AI, MIT) on public domain text.
+See pokka/assets/LICENSES.md in the model bundle for the full asset inventory.

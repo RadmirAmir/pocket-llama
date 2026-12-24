@@ -64,6 +64,7 @@ def main():
     libs = ROOT / 'app/src/main/jniLibs/arm64-v8a'
     if not (libs / 'libllama_cpu.so').is_file(): parser.error('Run scripts/build-native.sh cpu first')
     if not (libs / 'libpocket_nemotron.so').is_file(): parser.error('Run python3 scripts/build-diarization.py first')
+    if not (libs / 'libpocket_pokka.so').is_file(): parser.error('Run bash scripts/build-pokka.sh aarch64-linux-android first')
     speech = ROOT / 'app/src/main/assets/speech'
     manifest_path = speech / 'manifest.json'
     if not manifest_path.is_file(): parser.error('Missing speech manifest; restore sources')

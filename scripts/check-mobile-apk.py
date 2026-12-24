@@ -29,9 +29,10 @@ def check(apk):
                 variants.add(digest(binary))
                 print('Packaged', name, archive.getinfo(name).file_size)
         assert len(variants) == 3, 'CPU binaries must be distinct'
-        for group in ('speech', 'ocr', 'diarization'):
+        assert archive.getinfo('lib/arm64-v8a/libpocket_pokka.so').file_size > 100000
+        for group in ('speech', 'ocr', 'diarization', 'pokka'):
             folder = 'assets/' + group + '/'
-            manifest = (ROOT / 'app/src/main' / folder / 'manifest.json').read_bytes()
+            manifest = (ROOT / 'pokka.lock.json' if group == 'pokka' else ROOT / 'app/src/main' / folder / 'manifest.json').read_bytes()
             assert archive.read(folder + 'manifest.json') == manifest
             for item in json.loads(manifest)['files']:
                 name = folder + item['name']

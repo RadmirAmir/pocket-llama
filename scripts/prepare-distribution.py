@@ -62,7 +62,7 @@ def prepare(channel,with_surya=None,bundle_surya=None):
   if any(part.startswith('.') for part in rel.parts):continue
   if rel.parts[0] in allowed and rel.name not in allowed[rel.parts[0]]:continue
   if rel.parts[0]=='surya':continue  # Only explicitly staged GGUF files may be bundled.
-  if rel.parts[0]=='moonshine':continue  # Exclude any files left by older builds.
+  if rel.parts[0] in ('moonshine','pokka'):continue  # TTS is staged only from the verified allowlist.
   if channel=='play' and rel.parts[0] in ['speech','ocr','diarization','surya']:continue
   copy(p,common/rel)
  for p in (ROOT/'notices').glob('*.txt'):copy(p,common/'notices'/p.name)
@@ -90,6 +90,14 @@ def prepare(channel,with_surya=None,bundle_surya=None):
  video_bundle.validate_assets(common,video)
  search_bundle.validate_assets(common,search)
  assert_scanner_assets(common,bundle_surya and channel!='play',scanner if with_surya else {})
+ pokka=json.loads((ROOT/'pokka.lock.json').read_text())
+ destination=ROOT/'speech_pack/src/main/assets' if channel=='play' else common
+ copy(ROOT/'pokka.lock.json',destination/'pokka/manifest.json')
+ for f in pokka['files']:
+  source=ROOT/'.cache/pokka'/pokka['revision']/f['name']
+  checked(source,f['bytes'],f['sha256'])
+  copy(source,destination/'pokka'/f['name'])
+ if channel=='play':packs['speech_pack']=sum(p.stat().st_size for p in destination.rglob('*') if p.is_file())
  report={'channel':channel,'surya':with_surya,'suryaBundled':bool(with_surya and bundle_surya),'assetBytes':sum(p.stat().st_size for p in common.rglob('*') if p.is_file()),'packs':packs}
  (stage/'manifest.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True);return stage
 def main():
