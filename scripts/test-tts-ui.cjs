@@ -16,7 +16,7 @@ const server=http.createServer((req,res)=>{
  let checks=0;
  const check=(ok,message)=>{assert(ok,message);checks++;};
  try{
-  for(const [language,theme,width,height] of [['ru','light',393,852],['ru','dark',320,640],['en','dark',393,852]]){
+  for(const [language,theme,width,height] of [['ru','light',393,852],['ru','dark',320,640],['en','dark',393,852],['ru','light',360,800]]){
    const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'});
    const errors=[];
    const tag=language+'-'+width;
@@ -62,12 +62,14 @@ const server=http.createServer((req,res)=>{
    }
    await page.goto('http://127.0.0.1:'+server.address().port+'/studio.html');
    await page.evaluate(()=>document.fonts.ready);
+   if(width===360)await page.evaluate(()=>{document.documentElement.style.fontSize='21px';});
    await capture('library');
    await click('#openSpeech');
    const toggle='#readerSpeech .speech-toggle',input=pick('#speechInput');
    check(await pick(toggle).isDisabled(),'empty editor');
    check(!await pick('#newRecording').isVisible(),'recording action is not under the reader');
    await capture('empty');
+   check(await page.evaluate(()=>[...document.querySelectorAll('#readerSpeech .speech-segment button span')].every(s=>s.getClientRects().length===1)),'whole option labels, including large fonts');
    if(language==='en')check(!/[а-яё]/i.test((await pick('#speechScreen').innerText())+await input.getAttribute('placeholder')),'English reader');
    await input.fill(language==='en'?'The sky was clear. The city was still asleep.':'Город ещё спал. На набережной пахло свежим кофе, а над рекой медленно поднималось солнце.\n\nСегодня у нас целый день, чтобы гулять без карты.');
    await click('#readerSpeech [data-value="m"]');
@@ -148,7 +150,17 @@ const server=http.createServer((req,res)=>{
      await page.getByText(language==='en'?'Create voice from recording':'Создать голос из записи',{exact:false}).first().click();
      await capture('clip');
      await pick('.voice-range').fill('42000');
+     await click('#clipPreview');
+     const sample=await last();
+     check(sample.command==='clip'&&sample.id==='meeting'&&sample.position===42000&&!('text' in sample),'listen only to chosen range');
+     await event('playing',sample.ticket);
+     await click('.clip-step:last-child');
+     check((await last()).command==='stop'&&await pick('.voice-range').inputValue()==='43000','moving by one second stops previous audio');
+     await click('.clip-step:first-child');
+     check(await pick('.voice-range').inputValue()==='42000','move back one second');
+     await click('#clipPreview');
      await click('#voiceConsent');await click('#voiceCreate');
+     check((await last()).command==='stop','sampling stops range preview');
      const clip=await profileAction();
      check(clip.recording==='meeting'&&clip.position===42000&&clip.consent,'encrypted recording excerpt');
      await profileState('ready',clip.token);

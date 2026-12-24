@@ -1490,5 +1490,10 @@
   "Слишком тихо. Подойдите ближе к микрофону.": "Too quiet. Move closer to the microphone.",
   "Звук перегружен. Отодвиньте микрофон.": "The sound is distorted. Move the microphone farther away.",
   "Подтвердите право использовать голос": "Confirm that you have permission to use this voice",
-  "Не удалось изменить голосовой профиль": "Couldn’t update the voice profile"
+  "Не удалось изменить голосовой профиль": "Couldn’t update the voice profile",
+  "с": "s",
+  "На секунду раньше": "One second earlier",
+  "На секунду позже": "One second later",
+  "Прослушать фрагмент": "Listen to clip",
+  "Стоп": "Stop"
 }

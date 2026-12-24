@@ -9,7 +9,7 @@ function create({$,el,button,call,t,time,openSheet,closeSheet,toast,preview,stop
  function open(recording,fromRecording,manage,exists){
   stop();
   const panel=el('div','voice-profile');
-  view={panel,recording,source:fromRecording?'recording':'mic',exists,token:0,stage:'start',play:null};
+  view={panel,recording,source:fromRecording&&recording?'recording':'mic',exists,token:0,stage:'start',play:null};
   openSheet(t('Мой голос'),panel);
   if(manage)review(true);else setup();
  }
@@ -47,19 +47,33 @@ function create({$,el,button,call,t,time,openSheet,closeSheet,toast,preview,stop
    range.min='0';
    range.max=String(Math.max(0,m.duration-5000));
    range.step='100';
-   range.value=String(Math.max(0,Math.min(Number(range.max),m.position)));
+   const position=v.position===undefined?m.position:v.position;
+   range.value=String(Math.max(0,Math.min(Number(range.max),position)));
    range.setAttribute('aria-label',t('Начало образца'));
    const update=()=>{
+    stop();
     v.position=Number(range.value);
     const chosen=time(v.position)+' – '+time(Math.min(m.duration,v.position+5000));
     from.textContent=chosen;
     range.setAttribute('aria-valuetext',chosen);
+    left.disabled=v.position<=0;
+    right.disabled=v.position>=Number(range.max);
    };
+   const controls=el('div','clip-controls');
+   const step=delta=>{range.value=String(Number(range.value)+delta);update();};
+   const left=button('−1 '+t('с'),'clip-step',()=>step(-1000));
+   const right=button('+1 '+t('с'),'clip-step',()=>step(1000));
+   left.setAttribute('aria-label',t('На секунду раньше'));
+   right.setAttribute('aria-label',t('На секунду позже'));
+   v.play=button(t('Слушать'),'clip-preview',()=>preview(0,{id:m.id,position:v.position}),'play');
+   v.play.id='clipPreview';
+   v.play.setAttribute('aria-label',t('Прослушать фрагмент'));
+   controls.append(left,v.play,right);
    range.oninput=update;
    range.disabled=Number(range.max)===0;
    update();
    line.append(from,full);
-   picker.append(el('span','voice-source-name',m.title),range,line);
+   picker.append(el('span','voice-source-name',m.title),range,line,controls);
    box.append(picker);
   }else{
    box.append(el('p','voice-sample',phrase));
@@ -86,6 +100,7 @@ function create({$,el,button,call,t,time,openSheet,closeSheet,toast,preview,stop
 
  async function start(v){
   if(view!==v||v.stage!=='start'||!$('voiceConsent').checked)return;
+  stop();
   const mic=v.source==='mic';
   v.token=++serial;
   const token=v.token;
@@ -160,7 +175,10 @@ function create({$,el,button,call,t,time,openSheet,closeSheet,toast,preview,stop
   const running=state==='loading'||state==='playing'||state==='paused';
   const b=view.play;
   b.classList.toggle('active',running);
-  const label=state==='loading'?t('Готовим голос…'):running?t('Остановить озвучку'):t('Послушать голос');
+  const clip=b.id==='clipPreview';
+  const label=clip?(running?t('Стоп'):t('Слушать')):
+      state==='loading'?t('Готовим голос…'):running?t('Остановить озвучку'):t('Послушать голос');
+  if(clip)b.setAttribute('aria-label',running?t('Остановить'):t('Прослушать фрагмент'));
   b.querySelector('span').textContent=label;
   b.querySelector('path').setAttribute('d',running?'M6 6h12v12H6z':'m9 5 11 7-11 7V5Z');
  }

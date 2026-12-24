@@ -3,6 +3,7 @@
 ## 0.16.1 preview · personal voice
 
 - Create a voice from a five-second microphone sample or a 3–5 second segment of an encrypted local recording.
+- Listen to the exact recording range and nudge the start in one-second steps. Keep speech options legible at large text sizes.
 - Preview a new sentence before replacing the saved profile. Store the accepted profile encrypted and support removal from the reader.
 - Speak both Russian and English with the saved voice in the standalone reader and in video and recording summaries.
 - Install as Pocket Voice+ alongside earlier builds. [Setup and limitations](docs/RELEASE-NOTES-0.16.1.md)

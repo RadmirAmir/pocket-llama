@@ -25,7 +25,7 @@ public final class PokkaPlayer implements AutoCloseable {
         void state(long ticket, String state, int part, int total, String error);
     }
 
-    private static final int RATE = 24000;
+    private static final int VOICE_RATE = 24000, RECORDING_RATE = 16000;
     private static final AudioAttributes ATTRIBUTES = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE).build();
@@ -74,12 +74,7 @@ public final class PokkaPlayer implements AutoCloseable {
             boolean summary = args.optBoolean("summary");
             if (text.length() > (summary ? SpeechText.SUMMARY_LIMIT : SpeechText.TEXT_LIMIT))
                 throw new IOException(I18n.t("Текст слишком длинный. Разделите его на части."));
-            stop();
-            Session next = new Session(ticket, speed(args));
-            if (!next.requestFocus()) throw new IOException(I18n.t("Звук занят другим приложением"));
-            current = next;
-            next.notifyState("loading", "");
-            main.postDelayed(next.watch, 5000);
+            Session next = start(ticket, speed(args), VOICE_RATE);
             executor.execute(() -> next.run(text, summary, language, voice, audition));
             return;
         }
@@ -100,6 +95,24 @@ public final class PokkaPlayer implements AutoCloseable {
         }
     }
 
+    /** Audition just the selected window. Never seek the original recording player. */
+    public void previewClip(long ticket,VoiceEnrollment.Recording source) throws IOException {
+        GateSession.requireOpen();
+        if(ticket<1 || source==null)throw new IOException(I18n.t("Проверьте параметры озвучки"));
+        Session next=start(ticket,1,RECORDING_RATE);
+        executor.execute(()->next.playClip(source));
+    }
+
+    private Session start(long ticket,float speed,int sampleRate) throws IOException {
+        stop();
+        Session next = new Session(ticket,speed,sampleRate);
+        if (!next.requestFocus()) throw new IOException(I18n.t("Звук занят другим приложением"));
+        current = next;
+        next.notifyState("loading", "");
+        main.postDelayed(next.watch, 5000);
+        return next;
+    }
+
     public void stop() {
         Session job = current;
         if (job != null) job.finish("stopped", "");
@@ -114,6 +127,7 @@ public final class PokkaPlayer implements AutoCloseable {
     private final class Session {
         final long ticket, epoch = GateSession.epoch();
         final AudioFocusRequest focus;
+        final int sampleRate;
         volatile float rate;
         volatile boolean paused;
         volatile Process process;
@@ -124,9 +138,10 @@ public final class PokkaPlayer implements AutoCloseable {
         private float applied = 1;
         private long written, nextMemoryCheck;
 
-        Session(long ticket, float rate) {
+        Session(long ticket, float rate, int sampleRate) {
             this.ticket = ticket;
             this.rate = rate;
+            this.sampleRate = sampleRate;
             focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                     .setAudioAttributes(ATTRIBUTES).setWillPauseWhenDucked(true)
                     .setOnAudioFocusChangeListener(change -> {
@@ -179,10 +194,31 @@ public final class PokkaPlayer implements AutoCloseable {
             nextMemoryCheck = now + 1500;
             ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
             context.getSystemService(ActivityManager.class).getMemoryInfo(info);
-            if (info.lowMemory || info.availMem < info.threshold + (process == null ? 270L : 40L) * 1024 * 1024)
+            long reserve = sampleRate==RECORDING_RATE ? 4 : process==null ? 270 : 40;
+            if (info.lowMemory || info.availMem < info.threshold + reserve * 1024 * 1024)
                 throw new ResourceLimit("Недостаточно памяти для озвучки. Закройте другие приложения.");
             if (context.getSystemService(PowerManager.class).getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_SEVERE)
                 throw new ResourceLimit("Телефон перегрелся. Попробуйте позже.");
+        }
+
+        void playClip(VoiceEnrollment.Recording source) {
+            byte[] clip = null;
+            String error = "";
+            try {
+                checkDevice();
+                clip=source.read16k();
+                if(clip.length<6*sampleRate || clip.length>10*sampleRate || clip.length%2!=0)throw new IOException();
+                total=1;
+                write(0,clip,clip.length);
+                drain();
+            } catch (InterruptedException stopped) {
+                // A new range or a closed sheet cancels the previous clip.
+            } catch (Exception failure) {
+                error=I18n.t("Не удалось воспроизвести запись");
+            } finally {
+                if (clip!=null) java.util.Arrays.fill(clip,(byte)0);
+                release(error);
+            }
         }
 
         void run(String text, boolean summary, String language, String voice, long audition) {
@@ -212,10 +248,7 @@ public final class PokkaPlayer implements AutoCloseable {
                     SpeechFrames.read(audio, total, this::write);
                 }
                 if (!process.waitFor(3, TimeUnit.SECONDS) || process.exitValue() != 0) throw new IOException();
-                while (Integer.toUnsignedLong(track.getPlaybackHeadPosition()) < written) {
-                    syncControls();
-                    Thread.sleep(16);
-                }
+                drain();
             } catch (InterruptedException cancelled) {
                 // Cancellation drops all queued audio and never becomes an error toast.
             } catch (ResourceLimit limited) {
@@ -230,13 +263,23 @@ public final class PokkaPlayer implements AutoCloseable {
                 Process child = process;
                 process = null;
                 if (child != null && child.isAlive()) child.destroyForcibly();
-                if (track != null) {
-                    try { track.pause(); track.flush(); } catch (IllegalStateException ignored) {}
-                    track.release();
-                }
-                String detail = error;
-                main.post(() -> finish(detail.isEmpty() ? "ended" : "failed", detail));
+                release(error);
             }
+        }
+
+        void drain() throws Exception {
+            while (Integer.toUnsignedLong(track.getPlaybackHeadPosition()) < written) {
+                syncControls();
+                Thread.sleep(16);
+            }
+        }
+
+        void release(String detail) {
+            if (track != null) {
+                try { track.pause(); track.flush(); } catch (IllegalStateException ignored) {}
+                track.release();
+            }
+            main.post(() -> finish(detail.isEmpty() ? "ended" : "failed", detail));
         }
 
         void syncControls() throws Exception {
@@ -257,13 +300,13 @@ public final class PokkaPlayer implements AutoCloseable {
         void write(int index, byte[] pcm, int bytes) throws Exception {
             checkDevice();
             if (track == null) {
-                int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                int min = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
                 if (min < 0) throw new IOException();
                 track = new AudioTrack.Builder().setAudioAttributes(ATTRIBUTES)
-                        .setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE)
+                        .setAudioFormat(new AudioFormat.Builder().setSampleRate(sampleRate)
                                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
-                        .setBufferSizeInBytes(Math.max(min * 2, RATE / 3)).setTransferMode(AudioTrack.MODE_STREAM).build();
+                        .setBufferSizeInBytes(Math.max(min * 2, sampleRate / 3)).setTransferMode(AudioTrack.MODE_STREAM).build();
             }
             int pos = 0;
             while (pos < bytes) {

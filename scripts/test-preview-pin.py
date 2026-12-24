@@ -7,7 +7,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = 'dev.pocketllama.preview.voices'
+PACKAGE = 'dev.pocketllama.preview.voices2'
 APK = Path('app/build/outputs/apk/preview/app-preview.apk')
 
 
@@ -65,7 +65,7 @@ def diagnostics():
     for line in shell('dumpsys', 'power').splitlines():
         if 'mWakefulness=' in line:
             print(line.strip(),flush=True)
-    for line in shell('dumpsys','window','windows').splitlines():
+    for line in shell('dumpsys','window').splitlines():
         if 'mCurrentFocus=' in line or 'mFocusedApp=' in line:
             print(line.strip()[:170],flush=True)
     for line in adb('logcat', '-d', '-b', 'crash', '-v', 'brief', 'AndroidRuntime:E','*:S').splitlines():
@@ -85,6 +85,7 @@ def await_activity(name):
 
 def tap_widget(kind):
     controls = set()
+    waited = False
     for _ in range(14):
         xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
         if '<hierarchy' not in xml or '</hierarchy>' not in xml:
@@ -92,7 +93,17 @@ def tap_widget(kind):
             continue
         root = ET.fromstring(xml[xml.index('<hierarchy'):xml.index('</hierarchy>')+12])
         for node in root.iter('node'):
-            controls.add((node.get('package'),node.get('class')))
+            resource = node.get('resource-id','')
+            controls.add((node.get('package',''),node.get('class',''),resource))
+            # System UI sometimes stalls during a cold emulator boot. Only choose
+            # Android's explicit wait action, never dismiss permissions or a crash.
+            if (node.get('package') == 'android' and resource == 'android:id/aerr_wait'
+                    and not waited and node.get('enabled') == 'true'):
+                waited = True
+                x, y, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+                shell('input','tap',(x+right)//2,(y+bottom)//2)
+                print('Waiting for the emulator to finish starting',flush=True)
+                break
             if (node.get('package') == PACKAGE and node.get('class') == 'android.widget.' + kind
                     and node.get('enabled') == 'true'):
                 x, y, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))

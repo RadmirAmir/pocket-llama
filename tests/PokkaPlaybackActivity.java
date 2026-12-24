@@ -89,6 +89,12 @@ public final class PokkaPlaybackActivity extends Activity {
             main.post(()->{send(1,"stop");send(2,"stop");});
         } else if (ticket==2 && state.equals("stopped")) {
             main.postDelayed(()->{
+                try { player.previewClip(5,this::reference); }
+                catch(Exception e) {throw new AssertionError(e);}
+            },400);
+        } else if (ticket==5 && state.equals("ended")) {
+            Log.i(TAG,"PASS preview only the five-second PCM window");
+            main.postDelayed(()->{
                 try {enrollment.start(7,this::reference);}
                 catch (Exception e) {throw new AssertionError(e);}
             },400);

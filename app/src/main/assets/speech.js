@@ -133,7 +133,7 @@ function create({$,el,button,icon,call,fail,navigate,t,openSheet,closeSheet,toas
   if(active)call('speech',{ticket:active.ticket,command:'speed',speed:settings.speed}).catch(fail);
  }
 
- async function preview(audition){
+ async function preview(audition,clip){
   if(active){stop();return;}
   const job={ticket:++nextTicket,preview:true,state:'loading'};
   active=job;
@@ -141,7 +141,8 @@ function create({$,el,button,icon,call,fail,navigate,t,openSheet,closeSheet,toas
   const language=settings.language==='auto'?window.PocketI18n.language():settings.language;
   const text=language==='en'?'It is a lovely day to take a walk by the river.':'Сегодня прекрасный день, чтобы прогуляться вдоль реки.';
   try{
-   await call('speech',{command:'start',ticket:job.ticket,summary:false,voice:'mine',language,speed:1,text,audition});
+   if(clip)await call('speech',{command:'clip',ticket:job.ticket,id:clip.id,position:clip.position});
+   else await call('speech',{command:'start',ticket:job.ticket,summary:false,voice:'mine',language,speed:1,text,audition});
   }catch(error){if(active===job){reset();fail(error);}}
  }
 

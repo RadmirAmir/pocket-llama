@@ -1,6 +1,6 @@
 <p align="center"><b>English</b> · <a href="README-RU.md">Русский</a></p>
 
-> **[Pocket Voice+ 0.16.1 · download APK](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.16.1-preview.1/PocketLlama-0.16.1-preview.1-arm64.apk)** · Create a local voice profile from five seconds of speech and listen to arbitrary text, recorder or video summaries. [Setup, privacy and preview limits](docs/RELEASE-NOTES-0.16.1.md)
+> **[Pocket Voice+ 0.16.1 · download APK](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.16.1-preview.2/PocketLlama-0.16.1-preview.2-arm64.apk)** · Create a local voice profile from five seconds of speech and listen to arbitrary text, recorder or video summaries. [Setup, privacy and preview limits](docs/RELEASE-NOTES-0.16.1.md)
 
 > **[Pocket Voice 0.16.0 · download Android ARM64](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.16.0-preview.1/PocketLlama-0.16.0-preview.1-arm64.apk)** · Read text and listen to video and recording summaries offline with Pokka Mini in Russian and English. The preview has a separate PIN and storage. Keep the original app installed. [Details](docs/RELEASE-NOTES-0.16.0.md)
 

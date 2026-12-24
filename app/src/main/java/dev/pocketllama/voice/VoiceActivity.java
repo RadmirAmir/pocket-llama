@@ -170,13 +170,19 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             case "voiceProfile": voiceProfile(request,a); return;
             case "speech":
                 if(!resumed||destroyed)throw new IOException(I18n.t("Откройте приложение для озвучки"));
-                if("start".equals(a.optString("command"))){
+                boolean playClip="clip".equals(a.optString("command"));
+                if(playClip||"start".equals(a.optString("command"))){
                     if(VoiceState.recording||VoiceState.busy||importing||dev.pocketllama.rag.RagManager.busy()||store.anyBusy()||dev.pocketllama.photo.PhotoStore.busy(this))
                         throw new IOException(I18n.t("Сначала завершите текущую задачу"));
                     if(enrollment.busy())throw new IOException(I18n.t("Сначала завершите текущую задачу"));
                     if(a.optBoolean("summary"))a.put("text",store.get(id).optString("summary",""));
                     if(playerReady&&player!=null){if(player.isPlaying())player.pause();}
                     else if(player!=null)releasePlayer();
+                }
+                if(playClip){
+                    long offset=Math.max(0,Math.min(a.optLong("position"),Integer.MAX_VALUE));
+                    speech.previewClip(a.getLong("ticket"),()->voiceSample(id,offset));
+                    break;
                 }
                 speech.control(a);
                 if(!a.has("audition")&&("start".equals(a.optString("command"))||"speed".equals(a.optString("command")))){
