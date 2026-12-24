@@ -17,6 +17,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Reference media reader and writer from the preserved 0.13.4 source
+        uses: actions/checkout@v4
+        with:
+          ref: 4147f62200698d31207919173a6558f95af4941e
+          persist-credentials: false
+          path: build/compatibility-baseline
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /app/src/main/java/dev/pocketllama/security/ChunkedFile.java
+            /app/src/main/java/dev/pocketllama/voice/PcmFile.java
+      - name: Verify old and new encrypted files in both directions
+        run: python3 scripts/test-media-compat.py build/compatibility-baseline
       - name: Prepare host test dependency
         run: python3 scripts/prepare-test-deps.py
       - name: Verify the portable ARM CPU dispatcher
@@ -110,6 +122,8 @@ jobs:
         run: python3 scripts/build-diarization.py
       - name: Isolated, non-debuggable community preview
         run: ./gradlew --no-daemon -Ppocket.channel=community :app:assemblePreview
+      - name: Vault recovery against the compiled preview classes
+        run: bash scripts/test-vault-core.sh
       - name: Check preview identity, native CPU variants and bundled models
         run: |
           apk=app/build/outputs/apk/preview/app-preview.apk
