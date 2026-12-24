@@ -61,6 +61,7 @@ jobs:
           node scripts/test-native-rpc.cjs
           node scripts/test-catalogue-ui.cjs
           node scripts/test-studio-ui.cjs
+          node scripts/test-tts-ui.cjs
           node scripts/test-scanner-ui.cjs
           node scripts/test-i18n-ui.cjs
           node scripts/test-search-ui.cjs
@@ -176,7 +177,9 @@ jobs:
           ram-size: 3072M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: python3 scripts/test-inference-android.py
+          script: |
+            python3 scripts/test-tts-android.py
+            python3 scripts/test-inference-android.py
   search-runtime:
     name: Android runtime checks
     runs-on: ubuntu-latest

@@ -1,0 +1,84 @@
+/* Narration uses the same typography and colors as the recording library. */
+.library-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 20px}
+.library-actions button{background:var(--accent-wash);color:var(--accent);min-height:50px;padding:9px 6px;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:.8125rem;font-weight:700;line-height:1.35}
+.library-actions span{overflow-wrap:anywhere}
+.library-actions button+button{background:var(--green-wash);color:var(--green)}
+.library-actions .icon{width:19px;height:19px;stroke-width:1.9}
+.reader{max-width:560px;margin:0 auto;padding-bottom:12px}
+.reader-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 24px}
+.reader-heading h1{font-size:2.375rem;line-height:1.2;letter-spacing:-1.7px;font-weight:650;margin:6px 0 0;overflow-wrap:anywhere}
+.speech-wave{width:min(27%,110px);color:var(--green);overflow:visible;padding:4px}
+.speech-wave path{transform-origin:center}
+.speech-wave path:first-child{stroke:var(--accent)}
+.speech-paper{padding:16px 18px 4px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:20px}
+.speech-paper:focus-within{border-color:var(--green);box-shadow:0 0 0 2px var(--green-wash)}
+#speechInput{display:block;width:100%;padding:0;border:0;background:none;outline:none;resize:none;font-size:1rem;line-height:1.65;height:clamp(132px,24vh,280px);caret-color:var(--accent)}
+#speechInput::placeholder{color:var(--muted);opacity:1}
+.speech-foot{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:.75rem;min-height:48px;gap:8px}
+#speechCounter{font-variant-numeric:tabular-nums}
+#speechClear{display:flex;align-items:center;gap:4px;color:var(--accent);font-weight:650;min-height:44px;padding:4px 0 4px 8px}
+#speechClear .icon{width:16px;height:16px}
+.speech-options{display:grid;gap:12px}
+.speech-choice{display:grid;grid-template-columns:minmax(54px,1fr) 74%;align-items:center;gap:6px}
+.speech-label{font-size:.875rem;font-weight:650;overflow-wrap:anywhere}
+.speech-segment{display:flex;border-radius:15px;background:var(--surface-2);padding:3px}
+.speech-segment button{flex:1;min-width:0;min-height:44px;padding:4px 3px;font-weight:650;line-height:1.25;font-size:.8125rem;color:var(--muted);border-radius:12px;overflow-wrap:anywhere}
+.speech-segment button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 2px 6px #172c2410}
+.speech-segment button:disabled{opacity:.8}
+.speech-bar{display:flex;align-items:center;gap:4px;padding:10px;min-height:68px;border-radius:20px}
+.speech-reader .speech-bar{margin-top:23px;background:var(--player);color:var(--player-ink)}
+.speech-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left;padding:0;min-height:48px;border-radius:20px}
+.speech-disc{flex:none;display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;background:var(--player-ink);color:var(--player);position:relative}
+.speech-toggle .icon,.speech-stop .icon{fill:currentColor;stroke-width:1.4;width:20px;height:20px}
+.speech-card[data-state=playing] .speech-disc .icon{stroke-width:3.5}
+.speech-copy{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere;line-height:1.32}
+.speech-copy strong{font-size:1rem;font-weight:700;letter-spacing:-.3px}
+.speech-status{font-size:.75rem;font-variant-numeric:tabular-nums}
+.speech-rate,.speech-stop,.speech-adjust{min-width:44px;min-height:44px;padding:4px;display:grid;place-items:center;border-radius:14px;font-size:.8125rem;font-weight:700}
+.speech-rate{border:1px solid #ffffff40;padding:4px 7px;min-width:48px}
+.speech-stop .icon{width:21px;height:21px;stroke-width:2}
+.reader-note{text-align:center;max-width:360px;margin:16px auto 0;padding:0 8px;color:var(--muted);font-size:.8125rem;line-height:1.55;text-wrap:pretty}
+.speech-summary{background:var(--green-wash);border-radius:20px;margin:18px 0 22px;color:var(--green)}
+.speech-summary .speech-bar{padding:9px 8px 9px 12px}
+.speech-summary .speech-toggle{gap:10px}
+.speech-summary .speech-copy strong{font-size:.875rem}
+.speech-summary .speech-disc{color:var(--green-wash);background:var(--green);width:44px;height:44px}
+.speech-summary .speech-rate{border-color:transparent;background:var(--surface)}
+.speech-summary .speech-options{padding:6px 12px 14px}
+.speech-summary .speech-segment{background:var(--bg)}
+.speech-summary .speech-adjust[aria-expanded=true]{background:var(--surface)}
+.speech-card[data-state=loading] .speech-disc::after{position:absolute;inset:-4px;content:"";border-radius:50%;border:2px solid transparent;border-top-color:var(--accent);border-right-color:var(--accent)}
+@media (prefers-reduced-motion:no-preference){
+ .speech-card[data-state=loading] .speech-disc::after{animation:speech-turn 1s linear infinite}
+ .speaking .speech-wave path{animation:speech-wave .8s ease-in-out infinite alternate}
+ .speaking .speech-wave path+path{animation-delay:-.5s;animation-duration:.7s}
+}
+@keyframes speech-turn{to{transform:rotate(1turn)}}
+@keyframes speech-wave{from{transform:scaleY(.5)}to{transform:scaleY(1)}}
+@media(max-width:370px){
+ .library-actions{gap:6px}
+ .library-actions button{font-size:.75rem;gap:5px;padding:7px 3px}
+ .library-actions .icon{width:17px;height:17px}
+ .speech-summary .speech-bar{gap:2px;padding-left:8px;padding-right:5px}
+ .speech-summary .speech-toggle{gap:7px}
+ .speech-summary .speech-copy strong{font-size:.8125rem}
+ .speech-summary .speech-status{font-size:.6875rem}
+ .speech-summary .speech-choice{grid-template-columns:1fr;gap:4px}
+ .speech-reader .speech-choice{grid-template-columns:minmax(53px,1fr) 74%;gap:5px}
+ .speech-rate{min-width:44px;padding:4px}
+}
+@media(max-height:695px){
+ #speechScreen .detailbar{padding-top:4px;padding-bottom:4px}
+ .reader-heading{margin:6px 0 16px}
+ .reader-heading h1{font-size:2rem}
+ .speech-paper{margin-bottom:14px;padding-top:12px}
+ #speechInput{height:clamp(105px,20vh,140px)}
+ .speech-options{gap:8px}
+ .speech-reader .speech-bar{margin-top:16px}
+}
+@media(max-height:470px) and (min-width:580px){
+ .reader{max-width:none;display:grid;grid-template-columns:1fr 1fr;gap:12px 22px;align-items:start}
+ .reader-heading{display:none}
+ .speech-paper{margin:0}
+ .reader-note{grid-column:1/-1;margin:0 auto}
+}

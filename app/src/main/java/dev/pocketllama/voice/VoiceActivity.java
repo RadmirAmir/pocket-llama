@@ -54,6 +54,13 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         @JavascriptInterface public String language() { return I18n.language(); }
         @JavascriptInterface public String translations() { return I18n.dictionary(); }
         @JavascriptInterface public String appearance() { return UiHost.appearance(VoiceActivity.this); }
+        @JavascriptInterface public String speechPreferences() {
+            if (!dev.pocketllama.security.GateSession.isOpen()) return "{}";
+            SharedPreferences prefs=getSharedPreferences("interface",MODE_PRIVATE);
+            return object("voice",prefs.getString("speechVoice","f"),
+                    "language",prefs.getString("speechLanguage","auto"),
+                    "speed",prefs.getInt("speechSpeed",100)/100.0).toString();
+        }
         @JavascriptInterface public void ready() {if(!dev.pocketllama.security.GateSession.isOpen())return; ready = true; io.execute(() -> { try { store.recover(VoiceActivity.this, SummaryService.speechAlive(VoiceActivity.this)); store.getWritableDatabase();sqlFold=true; } catch (Exception e) { error(e); } emit("boot", object("selection",getIntent().hasExtra("sourceStart")?selection:!VoiceState.id.isEmpty()?VoiceState.id:selection, "screen", getIntent().getStringExtra("screen"),"knowledgeSource",getIntent().hasExtra("sourceStart"),"sourceStart",getIntent().getLongExtra("sourceStart",0),"sourceSummary",getIntent().getBooleanExtra("sourceSummary",false))); main.post(()->consumeSharedLink()); }); }
         @JavascriptInterface public void call(String request, String action, String payload) {
             if(!dev.pocketllama.security.GateSession.isOpen()){reject(request,new java.io.IOException(dev.pocketllama.I18n.t("Введите код входа")));return;}
@@ -156,6 +163,12 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                     else if(player!=null)releasePlayer();
                 }
                 speech.control(a);
+                if("start".equals(a.optString("command"))||"speed".equals(a.optString("command"))){
+                    SharedPreferences.Editor prefs=getSharedPreferences("interface",MODE_PRIVATE).edit();
+                    if("start".equals(a.optString("command")))
+                        prefs.putString("speechVoice",a.getString("voice")).putString("speechLanguage",a.getString("language"));
+                    prefs.putInt("speechSpeed",(int)Math.round(a.optDouble("speed",1)*100)).apply();
+                }
                 break;
             case "record":
                 if(dev.pocketllama.rag.RagManager.busy()||store.anyBusy()||dev.pocketllama.photo.PhotoStore.busy(this)||VoiceState.busy||importing) throw new IOException(dev.pocketllama.I18n.t("Сначала завершите текущую задачу"));
