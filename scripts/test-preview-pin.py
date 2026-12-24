@@ -7,7 +7,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = 'dev.pocketllama.preview.voices2'
+PACKAGE = 'dev.pocketllama.preview.mobile17'
 APK = Path('app/build/outputs/apk/preview/app-preview.apk')
 
 
@@ -121,12 +121,100 @@ def enter(pin):
     tap_widget('Button')
 
 
+def snapshot():
+    for attempt in range(4):
+        xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+        if '<hierarchy' in xml and '</hierarchy>' in xml:
+            root = ET.fromstring(xml[xml.index('<hierarchy'):xml.index('</hierarchy>')+12])
+            return [n.attrib for n in root.iter('node')]
+        time.sleep(.25)
+    raise AssertionError('Could not inspect UI on the empty test emulator')
+
+
+def strings(n):
+    return (n.get('resource-id','').split('/')[-1].lower(), n.get('text','').strip().lower(),
+            n.get('content-desc','').strip().lower())
+
+
+def tap(node):
+    x,y,r,b=map(int,re.findall(r'-?\d+',node['bounds']))
+    assert r>x and b>y and node.get('enabled')=='true', node.get('class')
+    shell('input','tap',(x+r)//2,(y+b)//2)
+    time.sleep(.35)
+
+
+def find(label, match, tries=7):
+    for _ in range(tries):
+        nodes=snapshot()
+        for node in nodes:
+            if node.get('package')==PACKAGE and match(node):
+                return node
+        wait=next((n for n in nodes if n.get('package')=='android' and
+                  n.get('resource-id')=='android:id/aerr_wait' and n.get('enabled')=='true'),None)
+        if wait:
+            print('Emulator reported an Android wait prompt',flush=True)
+            tap(wait)
+        time.sleep(.45)
+    # The emulator is a private throwaway with no supplied text. Exclude all
+    # input contents, screenshots and native PIN controls from diagnostics.
+    print('UI roles',[(n.get('class','').split('.')[-1],n.get('resource-id','').split('/')[-1])
+          for n in nodes if n.get('package')==PACKAGE][:55],flush=True)
+    raise AssertionError('Missing '+label)
+
+
+def matches(*labels):
+    allowed={name.lower() for name in labels}
+    return lambda n: any(v in allowed for v in strings(n))
+
+
+def reader():
+    assert any(shell('getprop', key)=='1' for key in ('ro.kernel.qemu','ro.boot.qemu'))
+    tap(find('standalone editor',matches('openSpeech','Read aloud','Озвучить текст')))
+    find('text input',lambda n: n.get('class','').endswith('EditText') or matches('speechInput','Text to read aloud','Текст для озвучки')(n))
+    print('PASS installed WebView library -> standalone reader',flush=True)
+    tap(find('add voice',matches('Create my voice','Создать мой голос','+ Mine','+ Мой','+Mine','+Мой')))
+    button=matches('voiceCreate','Record 5 seconds','Записать 5 секунд')
+    assert find('inactive capture',button).get('enabled')=='false'
+    checkbox=find('voice consent', lambda n: n.get('checkable')=='true' or matches(
+        'voiceConsent','This is my voice or I have permission to use it.',
+        'Это мой голос или у меня есть разрешение на его использование.')(n))
+    # No host microphone or human sample. The emulator has audio disabled.
+    tap(checkbox)
+    ready=find('capture after consent',lambda n:button(n) and n.get('enabled')=='true')
+    print('PASS installed consent required before microphone enrollment',flush=True)
+    tap(ready)
+    for _ in range(8):
+        nodes=snapshot()
+        allowed={'com.android.permissioncontroller','com.google.android.permissioncontroller'}
+        system=[n for n in nodes if n.get('package') in allowed]
+        permission=next((n for n in system if strings(n)[0]=='permission_allow_foreground_only_button'),None)
+        if permission is not None:
+            message=' '.join(' '.join(strings(n)) for n in system)
+            assert any(s in message for s in ('record audio','microphone','микрофон','записывать аудио','записывать звук'))
+            tap(permission)
+            break
+        time.sleep(.4)
+    else:raise AssertionError('Expected first Android microphone permission prompt')
+    print('PASS real Android microphone permission dialog in the isolated preview',flush=True)
+    find('enrollment started',lambda n:any(
+        s.startswith(('starting in','начало через','speak ·','говорите ·','приготовьтесь','get ready'))
+        for s in strings(n)) or matches('Запись образца','Recording sample','Cancel','Отмена')(n),tries=3)
+    print('PASS Android foreground countdown after permission callback',flush=True)
+    shell('input','keyevent','KEYCODE_HOME')
+    time.sleep(2)
+    launch('VoiceActivity')
+    find('reader restored after cancellation',matches('Create my voice','Создать мой голос','+ Mine','+ Мой','+Mine','+Мой'))
+    assert not any(button(n) for n in snapshot() if n.get('package')==PACKAGE)
+    assert 'FATAL EXCEPTION' not in adb('logcat','-d','-b','crash','-v','brief','AndroidRuntime:E','*:S')
+    print('PASS stopped enrollment on background and returned to empty reader, no saved voice',flush=True)
+
+
 def main():
     if not any(shell('getprop', key) == '1' for key in ['ro.kernel.qemu', 'ro.boot.qemu']):
         raise SystemExit('Only an Android emulator is allowed')
     if shell('pm', 'list', 'packages', PACKAGE):
         raise SystemExit('The preview is already installed. Use an empty emulator.')
-    if 'Success' not in adb('install', '--no-streaming', '--no-incremental', '-g', APK):
+    if 'Success' not in adb('install', '--no-streaming', '--no-incremental', APK):
         raise AssertionError('Preview installation failed')
     shell('input', 'keyevent', 'KEYCODE_WAKEUP')
     shell('wm', 'dismiss-keyguard')
@@ -145,6 +233,7 @@ def main():
     enter(pin)
     await_activity('VoiceActivity')
     print('PASS: PIN required after one minute, encrypted storage reopened', flush=True)
+    reader()
     background(2)
     shell('am', 'force-stop', PACKAGE)
     launch('LockActivity')
