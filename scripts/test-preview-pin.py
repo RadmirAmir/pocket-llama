@@ -25,6 +25,51 @@ def launch(expect):
     await_activity(expect)
 
 
+def elapsed():
+    return float(shell('cat', '/proc/uptime').split()[0])
+
+
+def background(seconds):
+    # A Home input can precede the actual stop callback by several seconds on
+    # a heavily loaded emulator. Measure the grace period on Android's clock.
+    shell('input', 'keyevent', 'KEYCODE_HOME')
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        events = adb('logcat', '-d', '-b', 'events', '-v', 'brief', 'wm_on_stop_called:I',
+                     'wm_on_resume_called:I', 'wm_on_pause_called:I', '*:S')
+        session = [line for line in events.splitlines() if 'dev.pocketllama.voice.VoiceActivity' in line]
+        if session and 'wm_on_stop_called' in session[-1]:
+            break
+        time.sleep(0.25)
+    else:
+        raise AssertionError('VoiceActivity did not receive onStop after Home')
+    start = elapsed()
+    while True:
+        delta = elapsed() - start
+        if delta >= seconds:
+            break
+        time.sleep(min(seconds - delta, 5))
+    print(f'Android background interval {delta:.2f}s after onStop', flush=True)
+
+
+def diagnostics():
+    # Report lifecycle and process status only, never input events, PIN or text.
+    events = adb('logcat', '-d', '-b', 'events', '-v', 'brief', 'wm_on_stop_called:I',
+                 'wm_on_resume_called:I', 'wm_on_pause_called:I', 'wm_on_create_called:I', '*:S')
+    for line in events.splitlines():
+        if 'dev.pocketllama.' in line:
+            print(line[:200], flush=True)
+    for line in shell('dumpsys', 'activity', 'activities').splitlines():
+        if 'resumedactivity' in line.lower():
+            print(line.strip()[:190], flush=True)
+    for line in shell('dumpsys', 'power').splitlines():
+        if 'mWakefulness=' in line:
+            print(line.strip(),flush=True)
+    for line in adb('logcat', '-d', '-b', 'crash', '-v', 'brief', 'AndroidRuntime:E','*:S').splitlines():
+        if 'dev.pocketllama' in line or 'Exception:' in line:
+            print(line[:160],flush=True)
+
+
 def await_activity(name):
     for _ in range(40):
         active = shell('dumpsys', 'activity', 'activities')
@@ -68,28 +113,30 @@ def main():
         raise AssertionError('Preview installation failed')
     shell('input', 'keyevent', 'KEYCODE_WAKEUP')
     shell('wm', 'dismiss-keyguard')
+    shell('settings','put','system','screen_off_timeout','600000')
     launch('LockActivity')
     pin = f'{secrets.randbelow(1000000):06d}'
     enter(pin)
     enter(pin)
     await_activity('VoiceActivity')
     time.sleep(2)
-    shell('input', 'keyevent', 'KEYCODE_HOME')
-    time.sleep(3)
+    background(3)
     launch('VoiceActivity')
     print('PASS: fresh install, initial PIN and quick return', flush=True)
-    shell('input', 'keyevent', 'KEYCODE_HOME')
-    time.sleep(63)
+    background(63)
     launch('LockActivity')
     enter(pin)
     await_activity('VoiceActivity')
     print('PASS: PIN required after one minute, encrypted storage reopened', flush=True)
-    shell('input', 'keyevent', 'KEYCODE_HOME')
-    time.sleep(2)
+    background(2)
     shell('am', 'force-stop', PACKAGE)
     launch('LockActivity')
     print('PASS: process restart requires PIN even during grace', flush=True)
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception:
+        diagnostics()
+        raise

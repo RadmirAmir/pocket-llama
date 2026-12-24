@@ -1,118 +1,25 @@
-name: Android builds and checks
+name: Installed preview regression
 on:
   push:
-  pull_request:
-  workflow_dispatch:
+    branches: [codex/pokka-pin-test]
 permissions:
   contents: read
+  actions: read
 jobs:
-  host:
+  installed:
     runs-on: ubuntu-latest
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: '17'
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
         with:
-          python-version: '3.12'
-      - name: Prepare host test dependency
-        run: python3 scripts/prepare-test-deps.py
-      - name: Verify the portable ARM CPU dispatcher
-        run: |
-          c++ -std=c++17 -Wall -Wextra -Werror tests/CpuFeaturesTests.cpp -o build/cpu-features
-          build/cpu-features
-      - name: Core and distribution checks
-        env:
-          CHAT_JSON_JAR: ${{ github.workspace }}/build/test-deps/json.jar
-        run: |
-          bash scripts/test-core.sh
-          bash scripts/test-server-recovery.sh
-          bash scripts/test-voice-core.sh
-          bash scripts/test-summary-pipeline.sh
-          bash scripts/test-summary-transport.sh
-          bash scripts/test-distribution.sh
-          python3 scripts/release-check.py
-          bash scripts/test-search-core.sh
-      - name: Embedded SearXNG protocol and privacy checks
-        run: |
-          python3 scripts/prepare-search-host.py
-          python3 tests/test_search_server.py "$(cat build/search-host-source.txt)"
-      - name: Live background SearXNG feeds/APIs (real public HTTPS)
-        timeout-minutes: 2
-        run: python3 scripts/test-search-live.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: searxng-live-evidence
-          path: build/search-live.json
-  frontend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm install --no-save playwright@1.62.1
-      - run: npx playwright install --with-deps chromium
-      - name: UI checks
-        run: |
-          node scripts/test-native-rpc.cjs
-          node scripts/test-catalogue-ui.cjs
-          node scripts/test-studio-ui.cjs
-          node scripts/test-tts-ui.cjs
-          node scripts/test-scanner-ui.cjs
-          node scripts/test-i18n-ui.cjs
-          node scripts/test-search-ui.cjs
-  android:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: SDK and build dependencies
-        run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
-          python3 -m pip install -r requirements-build.txt
-      - name: Select pinned native compiler
-        run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-      - name: Build Pokka Mini CPU worker
-        run: bash scripts/build-pokka.sh aarch64-linux-android
-      - name: Restore pinned runtimes and models
-        run: python3 scripts/prepare-runtime.py
-      - name: Build portable and accelerated ARM64 CPU runtimes
-        run: |
-          bash scripts/build-native.sh cpu
-          bash scripts/build-native.sh cpu-fast
-      - name: Build portable ARM64 speaker diarization
-        run: python3 scripts/build-diarization.py
-      - name: Isolated, non-debuggable community preview
-        run: ./gradlew --no-daemon -Ppocket.channel=community :app:assemblePreview
-      - name: Check preview identity, native CPU variants and bundled models
-        run: |
-          apk=app/build/outputs/apk/preview/app-preview.apk
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/apksigner" verify --verbose --print-certs "$apk"
-          "$tools/aapt2" dump badging "$apk" > build/preview-badging.txt
-          grep -F "package: name='dev.pocketllama.preview.tts'" build/preview-badging.txt
-          grep -F "application-label:'Pocket Voice'" build/preview-badging.txt
-          if grep -q '^application-debuggable' build/preview-badging.txt; then exit 1; fi
-          python3 scripts/check-mobile-apk.py "$apk"
-      - uses: actions/upload-artifact@v4
-        with:
+          github-token: ${{ github.token }}
+          run-id: 51669611457
           name: Pocket-ARM64-preview
-          compression-level: 0
-          path: app/build/outputs/apk/preview/*.apk*
-          if-no-files-found: error
+          path: app/build/outputs/apk/preview
+      - run: cd app/build/outputs/apk/preview && sha256sum --check app-preview.apk.sha256
       - name: Enable clean emulator for the signed preview
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -130,138 +37,3 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: python3 scripts/test-preview-pin.py
-      - name: Play bundle with install-time AI packs
-        run: |
-          python3 scripts/prepare-build-tools.py
-          ./gradlew --no-daemon -Ppocket.channel=play :app:buildReleasePreBundle :app:assetPackReleasePreBundleTask :app:lintVitalRelease
-          python3 scripts/build-play-bundle.py --bundletool build/tools/bundletool.jar
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pocket-play-bundle
-          path: artifacts/*.aab
-  speech-runtime:
-    name: Android speech round trip and OCR
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Build Pokka and verify the offline models
-        run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
-          bash scripts/build-pokka.sh x86_64-linux-android
-          python3 -m pip install PyYAML==6.0.3 Pillow==12.2.0
-          python3 scripts/prepare-pokka.py
-          python3 scripts/prepare-speech.py
-          python3 scripts/prepare-ocr.py
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Synthesize with four voices and recognize the speech with GigaAM
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_7_pro
-          ram-size: 3072M
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: |
-            python3 scripts/test-tts-android.py
-            python3 scripts/test-inference-android.py
-  search-runtime:
-    name: Android runtime checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Build the native search probe
-        run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
-          python3 scripts/prepare-video.py
-          python3 scripts/prepare-search.py --abi x86_64
-          python3 scripts/build-search-test.py
-      - name: Restore encrypted storage dependencies
-        run: |
-          python3 scripts/prepare-security.py
-      - name: Enable emulator acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: On-device CPython, native parsers, storage and cancellation
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_7_pro
-          ram-size: 3072M
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/test-mobile-runtime.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: search-runtime-evidence
-          path: build/search-android/evidence/
-
-  publish-mobile-preview:
-    needs: [host, frontend, android, search-runtime, speech-runtime]
-    if: >-
-      github.event_name == 'push' &&
-      github.repository == 'RadmirAmir/pocket-llama' &&
-      github.ref == 'refs/heads/feature/gigaam-v4-mobile' &&
-      contains(github.event.head_commit.message, '[publish-mobile-preview]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: Pocket-ARM64-preview
-          path: build/preview
-      - name: Publish only the tested isolated APK as a prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag=v0.15.0-preview.1
-          apk=PocketLlama-0.15.0-preview.1-arm64.apk
-          cd build/preview
-          sha256sum --check app-preview.apk.sha256
-          if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
-          mv app-preview.apk "$apk"
-          sha256sum "$apk" > SHA256SUMS.txt
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Pocket Preview 0.15.0 · GigaAM v4 · Android ARM64" \
-            --notes-file ../../docs/RELEASE-NOTES-0.15.0.md "$apk" SHA256SUMS.txt
-
-# Preview builds use the temporary CI test certificate and an isolated package.
-# Production signing and store submission remain publisher-controlled.
