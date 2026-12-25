@@ -1,15 +1,13 @@
 package dev.pocketllama.tts;
 
-import android.app.Activity;
-import android.app.ActivityManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
-import android.view.WindowManager;
 
 import dev.pocketllama.audio.Microphone;
+import dev.pocketllama.probe.ForegroundProbe;
 import dev.pocketllama.security.GateSession;
 
 import org.json.JSONObject;
@@ -21,21 +19,19 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 
 /** Runs in a disposable, unprivileged, offline test APK on an empty emulator. */
-public final class PokkaPlaybackActivity extends Activity {
+public final class PokkaPlaybackActivity extends ForegroundProbe {
     private static final String TAG = "PocketAudioTest";
     private final Handler main = new Handler(Looper.getMainLooper());
     private PokkaPlayer player;
     private dev.pocketllama.voice.RecordingPlaybackTest recording;
     private VoiceProfiles profiles;
     private VoiceEnrollment enrollment;
-    private boolean began, paused, resumed, secondPart, top;
+    private boolean paused, resumed, secondPart;
     private long started;
-    private boolean foregroundObserved;
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Log.i(TAG, "Starting playback activity");
         GateSession.unlock();
         try {
@@ -68,43 +64,15 @@ public final class PokkaPlaybackActivity extends Activity {
                                 main.post(() -> send(3, "start"));
                             }
                         });
-        main.post(this::waitForFocus);
     }
 
     @Override
-    public void onTopResumedActivityChanged(boolean isTop) {
-        super.onTopResumedActivityChanged(isTop);
-        Log.i(TAG, "Top activity " + isTop);
-        top = isTop;
-        if (!isTop) foregroundObserved = false;
+    protected String probeTag() {
+        return TAG;
     }
 
     @Override
-    public void onWindowFocusChanged(boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        Log.i(TAG, "Focused window " + hasFocus);
-        if (!hasFocus) foregroundObserved = false;
-    }
-
-    // On API 35 the window can receive focus before ActivityManager reports a foreground UID,
-    // particularly when a cold emulator recreates the activity during boot. Check both sides of
-    // this boundary on successive samples before the first action. Never retry a playback step.
-    private void waitForFocus() {
-        if (began || isDestroyed() || isFinishing()) return;
-        ActivityManager.RunningAppProcessInfo info = new ActivityManager.RunningAppProcessInfo();
-        ActivityManager.getMyMemoryState(info);
-        boolean ready =
-                top
-                        && hasWindowFocus()
-                        && info.importance
-                                == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
-        if (!ready || !foregroundObserved) {
-            foregroundObserved = ready;
-            main.postDelayed(this::waitForFocus, 400);
-            return;
-        }
-        began = true;
-        Log.i(TAG, "Top activity and window ready for playback importance=" + info.importance);
+    protected void beginProbe() {
         recording = new dev.pocketllama.voice.RecordingPlaybackTest(this, () -> send(1, "start"));
         recording.start();
     }
@@ -136,7 +104,7 @@ public final class PokkaPlaybackActivity extends Activity {
                             + " "
                             + failure.getClass().getSimpleName()
                             + " top="
-                            + top
+                            + isTop()
                             + " window="
                             + hasWindowFocus()
                             + " at "

@@ -59,7 +59,7 @@ def observe(package, activity, tag, success, timeout, requires_focus):
             print(*new, sep='\n', flush=True)
             lines += len(new)
         if 'FAIL' in log or 'FATAL EXCEPTION' in log:
-            if requires_focus:
+            if requires_focus and tag == 'PocketAudioTest':
                 focus()
                 # Only report the disposable package's own focus decisions, not system audio logs.
                 events = adb('shell', 'dumpsys', 'audio')
@@ -73,9 +73,9 @@ def observe(package, activity, tag, success, timeout, requires_focus):
             if adb('shell', 'pidof', package) != pid:
                 raise AssertionError('Test process stopped or restarted')
             window = focus()
-            # Only restore focus before the first audio action. Never restart
+            # Only restore focus before the first action. Never restart
             # an in-progress scenario or retry a failed test.
-            if (requires_focus and 'ready for playback' not in log
+            if (requires_focus and 'Foreground probe started' not in log
                     and not any('mCurrentFocus=' in line and package in line for line in window)):
                 foreground(package, activity)
             report += 30

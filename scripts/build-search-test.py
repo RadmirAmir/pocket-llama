@@ -43,10 +43,10 @@ def main():
             shutil.rmtree(folder)
         folder.mkdir()
     manifest = work / 'AndroidManifest.xml'
-    manifest.write_text('''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.pocketllama.searchtest">
+    manifest.write_text('''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.pocketllama.test.search">
 <uses-permission android:name="android.permission.INTERNET"/>
 <application android:label="Pocket Search Test" android:debuggable="true" android:allowBackup="false" android:extractNativeLibs="true" android:usesCleartextTraffic="true">
-<activity android:name=".AndroidSearchProbe" android:exported="true"/></application></manifest>''')
+<activity android:name="dev.pocketllama.searchtest.AndroidSearchProbe" android:exported="true"/></application></manifest>''')
     run(tools / 'aapt2', 'link', '-o', work / 'base.apk', '-I', android, '--manifest', manifest, '--min-sdk-version', '29', '--target-sdk-version', '36')
     java = ROOT / 'app/src/main/java/dev/pocketllama'
     # Compile the unmodified production Java bridge. Only the test app installs the synthetic CA.
@@ -54,7 +54,7 @@ def main():
                java / 'agent/SourceBudget.java', java / 'agent/EvidencePrompt.java',
                java / 'video/VideoRuntime.java', java / 'inference/NativeProcess.java',
                *sorted((java / 'search').glob('*.java')),
-               ROOT / 'tests/android-search/AndroidSearchProbe.java', ROOT / 'tests/android-search/AndroidStreamProbe.java']
+               ROOT / 'tests/ForegroundProbe.java', ROOT / 'tests/android-search/AndroidSearchProbe.java', ROOT / 'tests/android-search/AndroidStreamProbe.java']
     run('javac', '--release', '11', '-encoding', 'UTF-8', '-cp', android, '-d', classes, *sources)
     run('java', '-cp', tools / 'lib/d8.jar', 'com.android.tools.r8.D8', '--min-api', '29', '--lib', android, '--output', dex, *sorted(classes.rglob('*.class')))
     python_zip = io.BytesIO()

@@ -1,9 +1,9 @@
 package dev.pocketllama.searchtest;
 
-import android.app.Activity;
 import android.os.Bundle;
 import android.util.Log;
 
+import dev.pocketllama.probe.ForegroundProbe;
 import dev.pocketllama.search.WebSearch;
 
 import org.json.*;
@@ -16,17 +16,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Runs the packaged Bionic CPython/extensions and real SearXNG on Android. */
-public final class AndroidSearchProbe extends Activity {
-    private static final AtomicBoolean started = new AtomicBoolean();
+public final class AndroidSearchProbe extends ForegroundProbe {
     private final AtomicBoolean checkingSearch = new AtomicBoolean(),
             extraWindow = new AtomicBoolean();
-    private final java.util.Set<android.view.View> searchWindows =
-            java.util.Collections.newSetFromMap(
-                    new java.util.IdentityHashMap<android.view.View, Boolean>());
 
     private void inspectWindows() {
         for (android.view.View root : android.view.inspector.WindowInspector.getGlobalWindowViews())
-            if (!searchWindows.contains(root)) extraWindow.set(true);
+            if (root != getWindow().getDecorView() && extraWindow.compareAndSet(false, true))
+                Log.e(
+                        probeTag(),
+                        "Unexpected root "
+                                + root.getClass().getSimpleName()
+                                + " old activity destroyed="
+                                + isDestroyed());
     }
 
     private static Object field(Object value, String name) throws Exception {
@@ -46,28 +48,22 @@ public final class AndroidSearchProbe extends Activity {
         // background search does not steal focus. No search starts before focus.
         setTurnScreenOn(true);
         setShowWhenLocked(true);
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         android.widget.TextView status = new android.widget.TextView(this);
         status.setText("Pocket search runtime test");
         setContentView(status);
-        // Boot-time configuration changes can replace the first Activity before
-        // it draws. Only the instance that actually draws can claim the probe.
-        status.getViewTreeObserver()
-                .addOnPreDrawListener(
-                        new android.view.ViewTreeObserver.OnPreDrawListener() {
-                            public boolean onPreDraw() {
-                                status.getViewTreeObserver().removeOnPreDrawListener(this);
-                                if (!isFinishing()
-                                        && !isDestroyed()
-                                        && started.compareAndSet(false, true)) {
-                                    searchWindows.addAll(
-                                            android.view.inspector.WindowInspector
-                                                    .getGlobalWindowViews());
-                                    startProbe();
-                                }
-                                return true;
-                            }
-                        });
+    }
+
+    @Override
+    protected String probeTag() {
+        return "PocketSearchTest";
+    }
+
+    @Override
+    protected void beginProbe() {
+        // A pre-draw can belong to a cold launch which is still being replaced by the OS.
+        // Only the current Activity's decor is allowed for the entire search.
+        inspectWindows();
+        startProbe();
     }
 
     private void installTestCertificates() throws Exception {
@@ -106,7 +102,7 @@ public final class AndroidSearchProbe extends Activity {
                                 Log.i(
                                         "PocketSearchTest",
                                         "Loopback image stream, UTF-8 and interrupted response"
-                                            + " passed");
+                                                + " passed");
                                 WebSearch task = new WebSearch(this, () -> {});
                                 JSONObject result =
                                         task.search("Pocket native parser fixture", "en");
@@ -180,7 +176,7 @@ public final class AndroidSearchProbe extends Activity {
                                                         outcome.set(
                                                                 new AssertionError(
                                                                         "cancelled lookup"
-                                                                            + " returned"));
+                                                                                + " returned"));
                                                     } catch (Exception e) {
                                                         outcome.set(e);
                                                     }
@@ -247,9 +243,9 @@ public final class AndroidSearchProbe extends Activity {
                                 Log.i(
                                         "PocketSearchTest",
                                         "PASS: native CPython, public DNS/verified HTTPS,"
-                                            + " background RSS/API search without windows,"
-                                            + " certificate rejection, real SearXNG and lock"
-                                            + " cancellation");
+                                                + " background RSS/API search without windows,"
+                                                + " certificate rejection, real SearXNG and lock"
+                                                + " cancellation");
                             } catch (Throwable e) {
                                 Log.e("PocketSearchTest", "FAIL", e);
                             } finally {
