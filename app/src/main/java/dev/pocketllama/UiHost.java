@@ -34,6 +34,7 @@ public final class UiHost {
                             "speech.css",
                             "speech.js",
                             "recording-player.js",
+                            "recording-status.js",
                             "voice-profile.js",
                             "photos.html",
                             "photos.css",

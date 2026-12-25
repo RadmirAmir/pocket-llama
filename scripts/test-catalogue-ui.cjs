@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const { checkAccessibility } = require('./ui-accessibility.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   http = require('node:http'),
@@ -43,7 +44,7 @@ const models = JSON.parse(
     checks++;
   };
   await page.addInitScript(
-    ({ models }) => {
+    ({ models, translations }) => {
       const config = {
         modelName: '',
         projectorName: '',
@@ -101,6 +102,8 @@ const models = JSON.parse(
         catalogue
       });
       window.Studio = {
+        language: () => (location.search === '?en' ? 'en' : 'ru'),
+        translations: () => translations,
         appearance() {
           return 'light';
         },
@@ -152,7 +155,7 @@ const models = JSON.parse(
         }
       };
     },
-    { models }
+    { models, translations: fs.readFileSync(path.join(root, 'i18n-en.json'), 'utf8') }
   );
   try {
     await page.goto('http://127.0.0.1:' + server.address().port + '/studio.html');
@@ -280,6 +283,7 @@ const models = JSON.parse(
       (await page.locator('#importBytes').innerText()).includes('64 МБ из 256 МБ'),
       'visible byte counts'
     );
+    await checkAccessibility(page, 'gguf-import');
     await page.screenshot({ path: out + '/import-light.png' });
     await cancel.click();
     await page.waitForFunction(() => qa.transfer.stopping);
@@ -321,6 +325,28 @@ const models = JSON.parse(
     );
     await page.setViewportSize({ width: 393, height: 852 });
     await page.screenshot({ path: out + '/catalogue-dark.png', fullPage: true });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('http://127.0.0.1:' + server.address().port + '/studio.html?en');
+    await page.locator('.catalogue-card').first().waitFor();
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '150%';
+      PocketTheme.set('dark');
+      qa.transfer = { id: 'english', done: 67108864, total: 268435456 };
+      StudioEvents({ type: 'configChanged', data: {} });
+    });
+    const en = page.getByRole('button', { name: 'Cancel import', exact: true });
+    await en.waitFor();
+    await en.scrollIntoViewIfNeeded();
+    check(
+      (await page.locator('#importBytes').innerText()).includes('64 MB of 256 MB'),
+      'English byte counts'
+    );
+    check(
+      await page.locator('#modelImport').evaluate((node) => node.scrollWidth <= node.clientWidth),
+      'large English text fits'
+    );
+    await checkAccessibility(page, 'gguf-import-narrow');
+    await page.screenshot({ path: out + '/import-dark-en.png' });
     check(errors.length === 0, 'no script errors: ' + errors.join('; '));
     console.log('PASS:', checks, 'catalogue UI assertions');
   } finally {

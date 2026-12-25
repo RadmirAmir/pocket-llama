@@ -98,7 +98,99 @@ const minute = async (page) => {
   );
 };
 
+async function checkStatus(open) {
+  const page = await open('studio', init, { clock: true, legacyWebView: true });
+  await page.evaluate(() => {
+    probe.busy = true;
+    Object.assign(probe.item, {
+      video: true,
+      video_platform: 'Source',
+      asr_done: 0,
+      state: 'processing',
+      asr_language: 'ru',
+      asr_engine: 'gigaam-v4-ctc',
+      progress: 0.1,
+      detail: '10%'
+    });
+  });
+  await click(page, '.meeting-row');
+  await page.clock.runFor(100);
+  await page.evaluate(() => {
+    const cancel = document.querySelector('#jobStatus .icon-button');
+    cancel.focus();
+    probe.buttons = [cancel, document.querySelector('#videoSource button')];
+    probe.replacements = 0;
+    probe.stable = 0;
+    probe.calls = [];
+    new MutationObserver((list) => {
+      for (const change of list) {
+        probe.replacements += [...change.removedNodes].filter((n) => n.nodeType === 1).length;
+      }
+    }).observe(document.querySelector('#jobStatus'), { childList: true, subtree: true });
+    const stable = new MutationObserver((list) => {
+      probe.stable += list.length;
+    });
+    for (const id of ['meetingTitle', 'meetingMeta', 'meetingDate', 'videoSource', 'summaryContent'])
+      stable.observe(document.getElementById(id), { attributes: true, childList: true, subtree: true });
+  });
+  for (let i = 1; i <= 10; i++) {
+    await page.evaluate((i) => {
+      probe.item.progress = (10 + i * 5) / 100;
+      probe.item.detail = 10 + i * 5 + '%';
+      probe.item.vad_done = i > 2;
+      probe.item.speakers_done = i > 5;
+    }, i);
+    await page.clock.runFor(2000);
+  }
+  const stats = await page.evaluate(() => ({
+    updates: probe.calls.filter((action) => action === 'snapshot').length,
+    other: probe.calls.filter((action) => action !== 'snapshot'),
+    focus: document.activeElement === probe.buttons[0],
+    sameVideo: document.querySelector('#videoSource button') === probe.buttons[1],
+    replaced: probe.replacements,
+    changedStatic: probe.stable
+  }));
+  console.log('Recording status', JSON.stringify(stats));
+  assert.deepEqual(stats, {
+    updates: 10,
+    other: [],
+    focus: true,
+    sameVideo: true,
+    replaced: 0,
+    changedStatic: 0
+  });
+  const bar = page.locator('#jobStatus [role=progressbar]');
+  assert.equal(await bar.getAttribute('aria-valuenow'), '60');
+  assert.ok((await bar.getAttribute('aria-label')) || (await bar.getAttribute('aria-labelledby')));
+  assert.equal(await page.locator('.job-steps .done').count(), 2);
+  assert.equal(await page.locator('.job-detail').innerText(), '60%');
+  await page.evaluate(() => {
+    probe.buttons[1].focus();
+    Object.assign(probe.item, { state: 'summarizing', asr_done: 1, detail: '' });
+  });
+  await page.clock.runFor(2400);
+  assert.equal(await page.evaluate(() => document.activeElement === probe.buttons[1]), true);
+  assert.equal(await bar.getAttribute('aria-valuenow'), null);
+  assert.equal(await page.locator('.job-steps').isVisible(), false);
+  assert.equal(await page.locator('.job-detail').isVisible(), false);
+  await page.evaluate(() => {
+    probe.busy = false;
+    Object.assign(probe.item, { state: 'done', summary: 'Updated summary', summaryTag: '2' });
+  });
+  await page.clock.runFor(4400);
+  assert.equal(await page.locator('#jobStatus').isVisible(), false);
+  assert.equal(await page.locator('#summaryContent .summary-prose').innerText(), 'Updated summary');
+  // Neither a previous source nor its controls may be shown under the next title while it loads.
+  await page.evaluate(() => {
+    probe.hold = 'detail';
+    probe.emit('open', { id: 'second' });
+  });
+  assert.equal(await page.locator('#videoSource').isVisible(), false);
+  await page.close();
+}
+
 run(async (open) => {
+  await checkStatus(open);
   const legacy = await open('studio', init, { legacyWebView: true });
   await click(legacy, '#openSpeech');
   assert.equal(await legacy.locator('#speechInput').isVisible(), true, 'older WebView opens the reader');

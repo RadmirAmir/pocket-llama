@@ -258,12 +258,10 @@
     turns = [];
     transcriptQuery = '';
     $('transcriptSearch').value = '';
-    $('meetingTitle').textContent = _t('Открываем запись…');
-    $('meetingDate').textContent = '';
-    $('meetingMeta').textContent = '';
+    recordingStatus.reset();
+    $('turnCount').textContent = '';
     $('summaryContent').textContent = '';
     $('transcriptContent').textContent = '';
-    $('jobStatus').hidden = true;
     $('detailScreen').scrollTop = 0;
     dismissToast();
     player.select(id);
@@ -323,44 +321,7 @@
     if (m.id !== selected) return;
     if (!meeting) meeting = m;
     else meeting = Object.assign({}, meeting, m);
-    $('meetingTitle').textContent = meeting.title;
-    $('renameTitle').setAttribute('aria-label', _t('Изменить название: ') + meeting.title);
-    $('meetingDate').textContent =
-      new Date(meeting.created).toLocaleDateString(window.PocketI18n.locale(), {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric'
-      }) +
-      ' · ' +
-      new Date(meeting.created).toLocaleTimeString(window.PocketI18n.locale(), {
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-    var meta = $('meetingMeta');
-    meta.textContent = '';
-    var a = el('span');
-    a.append(icon('clock'), el('span', '', durationText(meeting.samples)));
-    var b = el('span');
-    b.append(icon('lock'), el('span', '', _t('На телефоне')));
-    meta.append(a, b);
-    if (meeting.asr_language) {
-      var lang = el('span');
-      lang.append(
-        icon('audio'),
-        el(
-          'span',
-          '',
-          meeting.asr_engine === 'gigaam-v4-ctc'
-            ? 'GigaAM v4 · RU + EN'
-            : meeting.asr_language === 'en'
-              ? 'EN · Moonshine'
-              : 'RU · GigaAM v3'
-        )
-      );
-      meta.append(lang);
-    }
-    player.metadata((meeting.samples || 0) / 16);
-    renderJob();
+    recordingStatus.render(meeting);
     var k = [
       meeting.asr_done,
       meeting.turnCount,
@@ -394,30 +355,6 @@
       turnKey = tk;
       loadTurns(false);
     }
-    if (meeting.state === 'recording' || meeting.state === 'paused') {
-      $('player').hidden = true;
-    } else $('player').hidden = !(meeting.samples > 0);
-  }
-  function renderVideoSource() {
-    var host = $('videoSource'),
-      m = meeting;
-    host.hidden = !(m && m.video);
-    host.textContent = '';
-    if (host.hidden) return;
-    var line = el('div', 'source-platform');
-    line.append(icon('link'), el('span', '', m.video_platform || _t('Видео по ссылке')));
-    host.append(
-      line,
-      el('p', '', _t('Конспект по аудиодорожке. Кадры и слайды не анализируются.')),
-      button(
-        _t('Открыть видео'),
-        'text-button',
-        function () {
-          call('openVideo', { id: selected, position: 0 }).catch(fail);
-        },
-        'play'
-      )
-    );
   }
   function setTab(next) {
     if (next !== 'summary') speech.stop();
@@ -446,94 +383,6 @@
     } finally {
       transcriptCopying = false;
       updateTranscriptTools();
-    }
-  }
-  function renderJob() {
-    renderVideoSource();
-    var host = $('jobStatus'),
-      m = meeting;
-    if (!m) return;
-    var running = busyState(m.state) && m.state !== 'recording' && m.state !== 'paused',
-      warning = m.state === 'ready' && /^Запись завершена:|^Проверьте свободное место:/.test(m.detail || ''),
-      problem = m.state === 'interrupted' || m.state === 'error' || warning;
-    host.hidden = !(running || problem);
-    if (host.hidden) return;
-    host.classList.toggle('error', problem);
-    host.textContent = '';
-    var heading = el('div', 'job-heading');
-    heading.append(
-      el(
-        'strong',
-        '',
-        warning
-          ? m.samples > 0
-            ? _t('Запись завершена раньше')
-            : _t('Не удалось записать')
-          : problem
-            ? _t('Можно продолжить')
-            : m.state === 'summarizing'
-              ? _t('Собираем главное')
-              : m.state === 'downloading'
-                ? _t('Сохраняем звук из видео')
-                : _t('Превращаем речь в текст')
-      )
-    );
-    if (running) {
-      heading.append(
-        el(
-          'span',
-          'job-percentage',
-          m.state === 'summarizing' ? _t('В работе') : Math.round((m.progress || 0) * 100) + '%'
-        )
-      );
-      var cancel = button('', 'icon-button', confirmCancel, 'close');
-      cancel.setAttribute('aria-label', _t('Остановить обработку'));
-      heading.append(cancel);
-    }
-    host.append(heading);
-    if (running) {
-      var track = el('div', 'job-track'),
-        fill = el('div');
-      fill.style.width = Math.max(2, Math.min(100, (m.progress || 0) * 100)) + '%';
-      track.setAttribute('role', 'progressbar');
-      track.setAttribute('aria-valuemin', '0');
-      track.setAttribute('aria-valuemax', '100');
-      if (m.state !== 'summarizing')
-        track.setAttribute('aria-valuenow', String(Math.round((m.progress || 0) * 100)));
-      else {
-        track.setAttribute('aria-valuetext', _t('Создаём конспект'));
-        fill.style.width = '35%';
-      }
-      track.append(fill);
-      host.append(track);
-      var steps = el('div', 'job-steps');
-      [_t('Речь'), _t('Спикеры'), _t('Текст')].forEach(function (s, i) {
-        steps.appendChild(
-          el(
-            'span',
-            m[['vad_done', 'speakers_done', 'asr_done'][i]] ? 'done' : '',
-            (m[['vad_done', 'speakers_done', 'asr_done'][i]] ? '✓ ' : '') + s
-          )
-        );
-      });
-      if (m.state !== 'summarizing' && m.state !== 'downloading') host.append(steps);
-    }
-    if (m.detail) host.appendChild(el('p', 'job-detail', window.PocketI18n.status(m.detail)));
-    if (problem && !warning) {
-      host.appendChild(
-        button(
-          m.asr_done
-            ? _t('Продолжить конспект')
-            : m.video && !m.samples
-              ? _t('Повторить импорт')
-              : _t('Продолжить распознавание'),
-          'text-button',
-          function () {
-            m.asr_done ? startSummary() : m.video && !m.samples ? startProcess() : processSheet();
-          },
-          'reload'
-        )
-      );
     }
   }
   function panelEmpty(host, ic, title, text, cta, fn, secondary, secondaryFn, disabled) {
@@ -1598,6 +1447,17 @@
     }
   });
   const player = window.PocketPlayer.create({ $, call, fail, text, time, t: _t, setIcon, highlight });
+  const recordingStatus = window.PocketRecordingStatus.create({ $, text, durationText, busyState, player });
+  $('openSourceVideo').onclick = () => {
+    if (meeting && meeting.video) call('openVideo', { id: selected, position: 0 }).catch(fail);
+  };
+  $('jobCancel').onclick = confirmCancel;
+  $('jobRetry').onclick = () => {
+    if (!meeting) return;
+    if (meeting.asr_done) startSummary();
+    else if (meeting.video && !meeting.samples) startProcess();
+    else processSheet();
+  };
   var settings = window.PocketSettings.create({
     $,
     el,

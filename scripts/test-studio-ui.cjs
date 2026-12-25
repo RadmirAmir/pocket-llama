@@ -398,6 +398,7 @@ function fixture() {
       (await page.locator('#jobStatus').innerText()).includes('SUMMARY_LIMIT'),
       'summary recovery status visible'
     );
+    await a11y('summary-recovery');
     await page.getByRole('button', { name: 'Продолжить конспект', exact: true }).click();
     await page.waitForFunction(() => qa.calls.some((c) => c.action === 'summarize'));
     check(
@@ -629,6 +630,7 @@ function fixture() {
       (await page.locator('#jobStatus').innerText()).includes('Сохраняем звук'),
       'video downloading state'
     );
+    await a11y('video-download');
     await page.getByRole('button', { name: 'Остановить обработку', exact: true }).click();
     await page.getByRole('button', { name: 'Остановить', exact: true }).click();
     await page.waitForFunction(() => qa.calls.some((c) => c.action === 'cancel'));
