@@ -32,7 +32,9 @@ public final class VaultProbeActivity extends Activity {
     private static final String TAG = "PocketVaultTest";
     private static final String ID = "64646464-1234-4321-8765-111111111111";
     private static final String TEXT = "Тест · example № 17";
-    private static final byte[] CHAT = "{\"messages\":[\"demo\"]}".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] CHAT =
+            "{\"messages\":[{\"role\":\"assistant\",\"id\":\"abc\",\"content\":\"demo\"}]}"
+                    .getBytes(StandardCharsets.UTF_8);
     private static final int SAMPLES = 70_001;
 
     private static void check(boolean condition, String label) {
@@ -53,6 +55,7 @@ public final class VaultProbeActivity extends Activity {
                                 else check(!GateSession.isOpen(), "new process must require PIN");
                                 verify();
                                 verifyLanguage(restart);
+                                dev.pocketllama.ChatProbe.checkAll(this, CHAT);
                                 Log.i(
                                         TAG,
                                         restart

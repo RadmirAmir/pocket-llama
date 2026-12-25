@@ -758,6 +758,21 @@
   }
   window.PocketEvents = function (event) {
     var data = event.data || {};
+    if (event.type === 'flush') {
+      if (saveTimer) persist();
+      return;
+    }
+    if (event.type === 'lock') {
+      webConnected = false;
+      $('webEnabled').checked = false;
+      clearInterval(clock);
+      clock = 0;
+      clearTimeout(drawTimer);
+      drawTimer = 0;
+      if ($('toolsPanel').open) $('toolsPanel').close();
+      controls();
+      return;
+    }
     if (event.type === 'boot') {
       loaded = true;
       busy = false;
@@ -785,6 +800,7 @@
       resize();
       draw();
     } else if (event.type === 'sessionRestored') {
+      if (!busy && saveTimer) persist();
       webConnected = false;
       $('webEnabled').checked = false;
       attachmentBusy = false;
@@ -806,8 +822,12 @@
         : data.active
           ? window.PocketI18n.status(data.status) || _t('Загружаем модель…')
           : _t('Модель на паузе');
-      $('activateModel').hidden = !!data.ready || !!data.active;
-      $('activateModel').textContent = data.model ? _t('Запустить модель') : _t('Добавить модель');
+      $('activateModel').hidden = !!data.ready || (!!data.active && !data.retry);
+      $('activateModel').textContent = data.retry
+        ? _t('Повторить')
+        : data.model
+          ? _t('Запустить модель')
+          : _t('Добавить модель');
       $('capability').textContent = data.ready
         ? '· ' + (data.vision ? _t('Текст + фото') : _t('Текст')) + ' · ' + data.context + _t(' ток.')
         : '';
@@ -1021,6 +1041,10 @@
     bridge('back');
   };
   $('activateModel').onclick = function () {
+    if (state.retry) {
+      bridge('refresh');
+      return;
+    }
     if (state.model) {
       bridge('startModel');
       this.disabled = true;

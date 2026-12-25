@@ -240,6 +240,16 @@ public final class CoreTests {
         rejects(()->TextAttachment.decode(new byte[TextAttachment.MAX_BYTES+1]),"Bound text attachment size");
         rejects(()->TextAttachment.readLimited(new ByteArrayInputStream(new byte[32]),31),"Bound streaming file read");
         check(TextAttachment.readLimited(new ByteArrayInputStream(new byte[32]),32).length==32,"Exact file read boundary");
+        byte[] payload=new byte[17029];new java.util.Random(9).nextBytes(payload);
+        for(long hint:new long[]{-1,0,1,8191,16384,payload.length,payload.length+1,Long.MAX_VALUE}){
+            check(java.util.Arrays.equals(payload,TextAttachment.readLimited(new ByteArrayInputStream(payload),payload.length+1,hint)),"Size hint is not trusted");
+            rejects(()->TextAttachment.readLimited(new ByteArrayInputStream(payload),payload.length-1,hint),"Incorrect hint cannot bypass byte limit");
+        }
+        check(TextAttachment.readLimited(new ByteArrayInputStream(new byte[0]),0).length==0,"Zero byte boundary");
+        rejects(()->TextAttachment.readLimited(new ByteArrayInputStream(new byte[1]),0),"Zero limit");
+        Thread.currentThread().interrupt();
+        try{rejects(()->TextAttachment.readLimited(new ByteArrayInputStream(payload),payload.length),"Interrupted import");}
+        finally{Thread.interrupted();}
         boundedStream();
         SseReader sse=new SseReader(new StringReader(": ping\r\nevent: chunk\r\ndata: first\r\ndata: second\r\n\r\ndata: [DONE]\r\n\r\n"));
         check(sse.next().equals("first\nsecond"),"SSE joins multiline data and skips comments");

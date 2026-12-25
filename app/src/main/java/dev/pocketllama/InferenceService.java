@@ -54,7 +54,7 @@ public final class InferenceService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || STOP.equals(intent.getAction())) {
             stopping = true;
-            RuntimeState.status = "Остановка сервера…";
+            RuntimeState.status = "Остановка сервера…"; RuntimeState.changed();
             Process p = child;
             if (p != null) p.destroy();
             if (task == null || task.isDone()) finish("Сервер остановлен");
@@ -71,7 +71,7 @@ public final class InferenceService extends Service {
         }
         stopping = false; childPid = 0;
         RuntimeState.clearLogs(); RuntimeState.memory = ""; RuntimeState.endpoint = ""; RuntimeState.cpuProfile = ""; RuntimeState.effectiveBackend = "";
-        RuntimeState.status = "Подготовка…"; RuntimeState.active = true; RuntimeState.ready = false;
+        RuntimeState.status = "Подготовка…"; RuntimeState.active = true; RuntimeState.ready = false; RuntimeState.changed();
         Notification notification = notification("Подготовка модели…");
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, notification);
@@ -312,13 +312,13 @@ public final class InferenceService extends Service {
                 .setContentText(dev.pocketllama.I18n.status(text)).setContentIntent(open).setVisibility(Notification.VISIBILITY_SECRET).setOngoing(true).setOnlyAlertOnce(true)
                 .addAction(new Notification.Action.Builder(null,dev.pocketllama.I18n.t("Остановить"), stop).build()).build();
     }
-    private void updateNotification() { getSystemService(NotificationManager.class).notify(1, notification(RuntimeState.status)); }
+    private void updateNotification() { RuntimeState.changed(); getSystemService(NotificationManager.class).notify(1, notification(RuntimeState.status)); }
     private void releaseWakeLock() {
         PowerManager.WakeLock w = wakeLock; wakeLock = null;
         if (w != null && w.isHeld()) w.release();
     }
     private void finish(String status) {
-        RuntimeState.active = false; RuntimeState.ready = false; RuntimeState.status = status;
+        RuntimeState.active = false; RuntimeState.ready = false; RuntimeState.status = status; RuntimeState.changed();
         if (foreground) { stopForeground(STOP_FOREGROUND_REMOVE); foreground = false; }
         stopSelf();
     }
@@ -326,7 +326,7 @@ public final class InferenceService extends Service {
         stopping = true;
         Process p = child; if (p != null) p.destroyForcibly();
         releaseWakeLock(); worker.shutdownNow(); logWorker.shutdownNow();
-        RuntimeState.active = false; RuntimeState.ready = false;
+        RuntimeState.active = false; RuntimeState.ready = false; RuntimeState.changed();
         exists = false;
         super.onDestroy();
     }

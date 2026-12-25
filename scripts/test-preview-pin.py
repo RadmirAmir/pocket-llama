@@ -286,6 +286,31 @@ def notes():
     print('PASS installed WebView note typing, Home, resume, Back, saved preview and reopen',flush=True)
 
 
+def chat():
+    open_chat = matches('navChat', 'Chat', 'Чат')
+    editable = lambda n: (n.get('class', '').endswith('EditText') and
+                           n.get('enabled') == 'true' and n.get('package') == PACKAGE)
+    tap(find('chat tab', open_chat))
+    await_activity('ChatActivity')
+    tap(find('chat draft', editable))
+    shell('input', 'text', 'chat42')
+    shell('input', 'keyevent', 'KEYCODE_HOME')
+    time.sleep(2)
+    launch('ChatActivity')
+    draft = lambda n: editable(n) and any('chat42' in s for s in strings(n))
+    find('resumed chat draft', draft)
+    # The keyboard may own the first Back. Use the app button first, then
+    # check the system handler without a keyboard after a fresh reopen.
+    tap(find('chat back', matches('back', 'Back to recordings', 'Назад к записям')))
+    await_activity('VoiceActivity')
+    tap(find('chat tab after Back', open_chat))
+    await_activity('ChatActivity')
+    find('saved chat draft', draft)
+    shell('input', 'keyevent', 'KEYCODE_BACK')
+    await_activity('VoiceActivity')
+    print('PASS installed chat, encrypted draft, Home, toolbar and system Back', flush=True)
+
+
 def main():
     if not any(shell('getprop', key) == '1' for key in ['ro.kernel.qemu', 'ro.boot.qemu']):
         raise SystemExit('Only an Android emulator is allowed')
@@ -313,6 +338,7 @@ def main():
     reader()
     scanner()
     notes()
+    chat()
     background(2)
     shell('am', 'force-stop', PACKAGE)
     launch('LockActivity')

@@ -33,7 +33,9 @@ const assert = require('node:assert/strict');
       save(text) {
         window.saved = text;
       },
-      refresh() {},
+      refresh() {
+        window.refreshCount = (window.refreshCount || 0) + 1;
+      },
       pick(image) {
         window.picked = image;
       },
@@ -254,6 +256,24 @@ const assert = require('node:assert/strict');
       type: 'state',
       data: { ready: false, active: false, model: 'Qwen.gguf', context: 2048, backend: 'cpu' }
     })
+  );
+  await page.locator('#input').fill('Новый черновик перед блокировкой');
+  await page.evaluate(() => {
+    PocketEvents({ type: 'flush' });
+    PocketEvents({ type: 'webState', data: { enabled: true } });
+    PocketEvents({ type: 'lock' });
+  });
+  assert.equal(JSON.parse(await page.evaluate(() => window.saved)).draft, 'Новый черновик перед блокировкой');
+  assert(await page.locator('#webBadge').isHidden());
+  await page.evaluate(() => PocketEvents({ type: 'sessionRestored', data: {} }));
+  assert(!(await page.locator('#input').isDisabled()));
+  await page.evaluate(() =>
+    PocketEvents({ type: 'state', data: { ready: false, active: true, retry: true, model: 'Qwen.gguf' } })
+  );
+  await page.locator('#activateModel').click();
+  assert(await page.evaluate(() => window.refreshCount === 1 && !window.startModelPressed));
+  await page.evaluate(() =>
+    PocketEvents({ type: 'state', data: { ready: false, active: false, model: 'Qwen.gguf' } })
   );
   await page.locator('#activateModel').click();
   assert(await page.evaluate(() => window.startModelPressed), 'Model activation');

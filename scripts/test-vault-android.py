@@ -11,7 +11,9 @@ ACTIVITY = 'dev.pocketllama.security.VaultProbeActivity'
 
 def sources():
     return [SRC / 'I18n.java', SRC / 'core/Digests.java', SRC / 'photo/EncryptedFiles.java',
-            ROOT / 'tests/VaultProbeActivity.java',
+            ROOT / 'tests/VaultProbeActivity.java', ROOT / 'tests/ChatProbe.java',
+            *(SRC / (cls + '.java') for cls in ('HistoryQueue', 'UiMessage', 'ChatStore',
+                                                 'ChatAttachment', 'core/TextAttachment')),
             *(SRC / 'security' / (cls + '.java') for cls in (
                 'PinCrypto', 'PinStore', 'GateSession', 'AccessSession', 'Vault', 'VaultMigration',
                 'LegacyWav', 'ChunkedFile'))]
@@ -22,6 +24,7 @@ def build(tmp):
     manifest.write_text(f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{PACKAGE}">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
     <application android:extractNativeLibs="true" android:allowBackup="false">
+        <provider android:name="dev.pocketllama.ChatProbe" android:authorities="{PACKAGE}.fixture" android:exported="false"/>
         <activity android:name="{ACTIVITY}" android:exported="true"/>
     </application>
     </manifest>''')
