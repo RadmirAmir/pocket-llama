@@ -165,8 +165,13 @@ final class MeetingNotes {
             return String.join("\n", lines);
         }
         sections.put(Section.BRIEF, brief);
+        return renderSections(sections, english);
+    }
+
+    static String renderSections(EnumMap<Section, List<Excerpt>> sections, boolean english) {
         StringBuilder out = new StringBuilder();
         for (Section section : Section.values()) {
+            if (!sections.containsKey(section)) continue;
             out.append("## ").append(section.title(english)).append('\n');
             if (sections.get(section).isEmpty())
                 out.append(english ? "Not recorded.\n" : "Не зафиксировано.\n");
@@ -174,9 +179,9 @@ final class MeetingNotes {
                 out.append("- ").append(e.text);
                 if (section == Section.TASKS)
                     out.append(english ? " · Owner: " : " · Ответственный: ")
-                            .append(field(e.owner))
+                            .append(field(e.owner, english))
                             .append(english ? " · Due: " : " · Срок: ")
-                            .append(field(e.due));
+                            .append(field(e.due, english));
                 out.append(" [#").append(e.id).append("]\n");
             }
             out.append('\n');
@@ -184,7 +189,7 @@ final class MeetingNotes {
         return out.toString().trim();
     }
 
-    private String field(String value) {
+    private static String field(String value, boolean english) {
         if (value == null || value.length() > 80 || value.contains("[#") || value.contains(" · "))
             return english ? "not specified" : "не указан";
         return value;

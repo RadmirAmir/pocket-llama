@@ -204,23 +204,33 @@ final class MeetingEvidence {
 
     final List<Excerpt> excerpts = new ArrayList<>();
 
+    /** Streaming readers supply one complete, already escaped row at a time. */
+    static Matcher turn(String row) {
+        return TURN.matcher(prompt(row).trim());
+    }
+
+    MeetingEvidence(Matcher turn, int limit) {
+        add(turn, limit);
+    }
+
     MeetingEvidence(String source, Set<Integer> known, int limit) {
         for (String line : prompt(source).split("\n")) {
             Matcher turn = TURN.matcher(line);
-            if (!turn.matches()) continue;
-            int id = Integer.parseInt(turn.group(1));
-            if (!known.contains(id)) continue;
-            String text = SPACE.matcher(turn.group(3)).replaceAll(" ").trim();
-            if (text.isEmpty() || MeetingNotes.REFERENCE.matcher(text).find()) continue;
-            String speaker = turn.group(2);
-            if (speaker != null) {
-                speaker = speaker.trim();
-                if (speaker.isEmpty()
-                        || speaker.contains("[#")
-                        || UNKNOWN.matcher(speaker).matches()) speaker = null;
-            }
-            parse(id, speaker, text, limit);
+            if (turn.matches() && known.contains(Integer.parseInt(turn.group(1)))) add(turn, limit);
         }
+    }
+
+    private void add(Matcher turn, int limit) {
+        int id = Integer.parseInt(turn.group(1));
+        String text = SPACE.matcher(turn.group(3)).replaceAll(" ").trim();
+        if (text.isEmpty() || MeetingNotes.REFERENCE.matcher(text).find()) return;
+        String speaker = turn.group(2);
+        if (speaker != null) {
+            speaker = speaker.trim();
+            if (speaker.isEmpty() || speaker.contains("[#") || UNKNOWN.matcher(speaker).matches())
+                speaker = null;
+        }
+        parse(id, speaker, text, limit);
     }
 
     private void parse(int id, String speaker, String text, int limit) {
