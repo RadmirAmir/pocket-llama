@@ -61,6 +61,11 @@ public final class AndroidVideoRegression {
             }
 
             @Override
+            public File getFilesDir() {
+                return new File(data, "files");
+            }
+
+            @Override
             public File getDatabasePath(String name) {
                 File file = new File(name);
                 return file.isAbsolute() ? file : new File(data, name);
