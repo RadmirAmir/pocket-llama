@@ -167,6 +167,24 @@ class SearchServerTests(unittest.TestCase):
         self.assertEqual(result['attemptedEngines'], ['bing rss', 'wikipedia'])
         self.assertEqual(result['failedEngines'], ['bing rss'])
 
+    def test_paused_feed_skips_network_and_retains_sanitized_reason(self):
+        from searx.search.processors import PROCESSORS
+        provider = PROCESSORS['bing rss']
+        with patch.object(provider, '_send_http_request') as send:
+            for classification, safe in [
+                    ('searx.exceptions.SearxEngineTooManyRequestsException', 'rate_limited'),
+                    ('searx.exceptions.SearxEngineAccessDeniedException', 'access_denied'),
+                    ('searx.exceptions.SearxEngineCaptchaException', 'captcha'),
+                    ('PRIVATE_QUERY_URL', 'suspended')]:
+                with self.subTest(reason=safe):
+                    provider.suspended_status.suspend(60, classification)
+                    code, result = self.request()
+                    self.assertEqual(code, 200)
+                    self.assertEqual(result['diagnostics'], [{'engine': 'bing rss', 'reason': safe}])
+                    self.assertEqual(result['sources'][0]['url'], 'https://en.wikipedia.org/?curid=123')
+                    self.assertNotIn('PRIVATE', json.dumps(result))
+            send.assert_not_called()
+
     def test_failure_categories_never_include_private_details(self):
         import httpx
         from searx.search.processors import PROCESSORS

@@ -78,7 +78,7 @@ jobs:
           python3 scripts/prepare-search-host.py
           python3 tests/test_search_server.py "$(cat build/search-host-source.txt)"
       - name: Live background SearXNG feeds/APIs (real public HTTPS)
-        timeout-minutes: 2
+        timeout-minutes: 5
         run: python3 scripts/test-search-live.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

@@ -90,6 +90,19 @@ public final class WebCoreTests {
             }
             check(bad, "invalid query rejected");
         }
+        JSONObject paused =
+                new JSONObject()
+                        .put(
+                                "diagnostics",
+                                new JSONArray()
+                                        .put(
+                                                new JSONObject()
+                                                        .put("engine", "bing rss")
+                                                        .put("reason", "suspended")));
+        check(SearchErrors.describe(paused).contains("приостановлен"), "pause in Russian");
+        check(
+                SearchErrors.describe(paused, "en").contains("temporarily paused"),
+                "pause in English");
         String diagnostics =
                 SearchErrors.describe(
                         new JSONObject()

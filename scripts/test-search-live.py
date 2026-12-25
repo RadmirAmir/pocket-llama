@@ -13,6 +13,7 @@ import resource
 import sys
 import tempfile
 import time
+from timeit import default_timer
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +47,7 @@ with tempfile.TemporaryDirectory() as directory:
     cases.append(("science news", "en", "news"))
     # CI runners can share an egress address. Space the two synthetic requests
     # to the same feed. Do not retry a rejected lookup or change the phone path.
+    from searx.search.processors import PROCESSORS
     next_news = 0.0
     for query, language, mode in cases:
         if mode == "news":
@@ -65,7 +67,13 @@ with tempfile.TemporaryDirectory() as directory:
         row["seconds"] = round(time.monotonic() - start, 3)
         # A timeout can consume most of an interval measured from request start.
         if mode == "news":
-            next_news = time.monotonic() + 12.0
+            # Respect SearXNG's normal 180-second pause after a rate limit.
+            # If an engine has a much longer pause, leave it suspended. Its
+            # normal fallback still has to return real evidence.
+            pauses = [PROCESSORS[name].suspended_status.suspend_end_time - default_timer()
+                      for name in ("google news rss", "bing news rss")]
+            wait = max([24.0] + [pause + 1 for pause in pauses if 0 < pause <= 185])
+            next_news = time.monotonic() + wait
         report["queries"].append(row)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")

@@ -284,6 +284,16 @@ def initialize():
     return app
 
 
+def suspended_reason(error_type):
+    # A paused engine skipped the network entirely. It cannot populate the
+    # per-request exception hook. Never forward the provider's raw error.
+    return {
+        "searx.exceptions.SearxEngineTooManyRequestsException": "rate_limited",
+        "searx.exceptions.SearxEngineAccessDeniedException": "access_denied",
+        "searx.exceptions.SearxEngineCaptchaException": "captcha",
+    }.get(error_type, "suspended")
+
+
 def search(app, query, language, mode="auto"):
     from searx.search import Search
     from searx.search.models import SearchQuery, EngineRef
@@ -324,9 +334,10 @@ def search(app, query, language, mode="auto"):
                 if len(sources) == 6:
                     break
             failures = getattr(result, "pocket_failures", {})
-            for engine, *_ in result.unresponsive_engines:
+            for engine, error_type, suspended in result.unresponsive_engines:
                 failed.add(str(engine))
-                diagnostics[str(engine)] = failures.get(str(engine), "timeout")
+                diagnostics[str(engine)] = (suspended_reason(error_type) if suspended else
+                                            failures.get(str(engine), "timeout"))
             if sources:
                 break
         details = [{"engine": name, "reason": diagnostics[name]} for name in sorted(diagnostics)]
