@@ -1,5 +1,8 @@
 package dev.pocketllama.core;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -14,6 +17,31 @@ public final class Digests {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
+    }
+
+    public interface Check<E extends Exception> {
+        void run() throws E;
+    }
+
+    /** Bounded scan of a stable file. The caller owns cancellation and resource policy. */
+    public static <E extends Exception> String file(File file, Check<E> check)
+            throws IOException, E {
+        check.run();
+        MessageDigest digest = sha256();
+        long size = file.length(), modified = file.lastModified(), read = 0;
+        try (FileInputStream input = new FileInputStream(file)) {
+            byte[] buffer = new byte[1024 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                check.run();
+                digest.update(buffer, 0, count);
+                read += count;
+            }
+        }
+        check.run();
+        if (read != size || file.length() != size || file.lastModified() != modified)
+            throw new IOException("Файл GGUF изменился во время проверки");
+        return hex(digest.digest());
     }
 
     public static String text(String value) {

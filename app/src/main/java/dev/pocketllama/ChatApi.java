@@ -1,6 +1,7 @@
 package dev.pocketllama;
 
 import dev.pocketllama.core.GenerationProfile;
+import dev.pocketllama.core.HttpConnections;
 import dev.pocketllama.core.LoopbackHttp;
 import dev.pocketllama.core.SseReader;
 import dev.pocketllama.core.TextAttachment;
@@ -369,7 +370,7 @@ public final class ChatApi {
     }
 
     public void cancel() {
-        if (cancelled.compareAndSet(false, true)) LoopbackHttp.cancel(active);
+        if (cancelled.compareAndSet(false, true)) HttpConnections.disconnectAsync(active);
     }
 
     public boolean isCancelled() {

@@ -5,7 +5,7 @@ test_dir="$project_dir/build/summary-transport-tests"
 test -r "$CHAT_JSON_JAR"
 mkdir -p "$test_dir"
 javac --release 11 --add-modules jdk.httpserver -cp "$CHAT_JSON_JAR" -d "$test_dir" \
- "$project_dir"/app/src/main/java/dev/pocketllama/core/{Digests,SseReader,TextAttachment,LoopbackHttp,GgufMetadata,GenerationProfile}.java \
+ "$project_dir"/app/src/main/java/dev/pocketllama/core/{Digests,SseReader,TextAttachment,HttpConnections,LoopbackHttp,GgufMetadata,GenerationProfile}.java \
  "$project_dir/app/src/main/java/dev/pocketllama/ChatApi.java" \
  "$project_dir"/app/src/main/java/dev/pocketllama/voice/{SummarySource,MeetingEvidence,MeetingNotes,VideoSummaryEvidence,LocalSummary}.java \
  "$project_dir/tests/SummaryTransportTests.java"

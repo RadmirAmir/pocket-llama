@@ -7,6 +7,7 @@ mkdir -p "$test_dir/classes"
 javac --add-modules jdk.httpserver -cp "$CHAT_JSON_JAR" -d "$test_dir/classes" \
   "$project_dir/app/src/main/java/dev/pocketllama/core/TextAttachment.java" \
   "$project_dir/app/src/main/java/dev/pocketllama/core/SseReader.java" \
+  "$project_dir/app/src/main/java/dev/pocketllama/core/HttpConnections.java" \
   "$project_dir/app/src/main/java/dev/pocketllama/core/LoopbackHttp.java" \
   "$project_dir/app/src/main/java/dev/pocketllama/core/GgufMetadata.java" \
   "$project_dir/app/src/main/java/dev/pocketllama/core/GenerationProfile.java" \

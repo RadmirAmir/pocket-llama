@@ -19,7 +19,7 @@ if args.english and args.video_regression:p.error('--english selects the meeting
 context=args.context or (4096 if args.video_regression else 2048)
 test_class='VideoSummaryIntegration' if args.video_regression else 'LocalSummaryIntegration'
 build=ROOT/'build/summary-live';build.mkdir(exist_ok=True,parents=True)
-sources=[ROOT/'app/src/main/java/dev/pocketllama'/s for s in ['core/Digests.java','core/SseReader.java','core/TextAttachment.java','core/LoopbackHttp.java','core/GgufMetadata.java','core/GenerationProfile.java','ChatApi.java','voice/SummarySource.java','voice/MeetingEvidence.java','voice/MeetingNotes.java','voice/VideoSummaryEvidence.java','voice/LocalSummary.java']]+[ROOT/'tests'/'MeetingScenario.java',ROOT/'tests'/(test_class+'.java')]
+sources=[ROOT/'app/src/main/java/dev/pocketllama'/s for s in ['core/Digests.java','core/SseReader.java','core/TextAttachment.java','core/HttpConnections.java','core/LoopbackHttp.java','core/GgufMetadata.java','core/GenerationProfile.java','ChatApi.java','voice/SummarySource.java','voice/MeetingEvidence.java','voice/MeetingNotes.java','voice/VideoSummaryEvidence.java','voice/LocalSummary.java']]+[ROOT/'tests'/'MeetingScenario.java',ROOT/'tests'/(test_class+'.java')]
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-cp',args.json_jar,'-d',str(build),*map(str,sources)],check=True)
 with open(build/'server.log','w') as log:
     server=subprocess.Popen([args.server,'--model',args.model,'--ctx-size',str(context),'--threads','4','--batch-size','128','--ubatch-size','32','--host','127.0.0.1','--port','18080','--parallel','1','--api-key','test-voice','--device','none','--offline','--no-webui','--jinja','--reasoning-budget','0','--no-warmup'],stdout=log,stderr=subprocess.STDOUT)

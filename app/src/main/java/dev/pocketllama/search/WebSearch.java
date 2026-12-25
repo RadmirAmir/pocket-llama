@@ -3,6 +3,7 @@ package dev.pocketllama.search;
 import android.content.Context;
 
 import dev.pocketllama.core.Digests;
+import dev.pocketllama.core.HttpConnections;
 import dev.pocketllama.core.LoopbackHttp;
 import dev.pocketllama.core.RuntimeFiles;
 import dev.pocketllama.inference.NativeProcess;
@@ -274,7 +275,7 @@ public final class WebSearch implements AutoCloseable {
         if (!cancelled.compareAndSet(false, true)) return;
         guardian.shutdownNow();
         NativeProcess.requestStop(process);
-        LoopbackHttp.cancel(connection);
+        HttpConnections.disconnectAsync(connection);
     }
 
     /** Worker cleanup also covers cancellation racing with ProcessBuilder.start(). */

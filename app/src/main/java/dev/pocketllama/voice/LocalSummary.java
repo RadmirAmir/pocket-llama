@@ -2,6 +2,7 @@ package dev.pocketllama.voice;
 
 import dev.pocketllama.ChatApi;
 import dev.pocketllama.core.Digests;
+import dev.pocketllama.core.HttpConnections;
 import dev.pocketllama.core.LoopbackHttp;
 
 import org.json.*;
@@ -99,7 +100,7 @@ public final class LocalSummary {
         if (!cancelled.compareAndSet(false, true)) return;
         ChatApi current = active;
         if (current != null) current.cancel();
-        LoopbackHttp.cancel(pending);
+        HttpConnections.disconnectAsync(pending);
     }
 
     private void check() throws InterruptedException {

@@ -11,7 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser();p.add_argument('--server',required=True);p.add_argument('--model',required=True);p.add_argument('--sha256',required=True);p.add_argument('--json-jar',required=True);p.add_argument('--qemu');p.add_argument('--android-root');p.add_argument('--no-thinking-only',action='store_true');p.add_argument('--reasoning-regression',action='store_true')
 p.add_argument('--bilingual', action='store_true', help='Check RU, cancellation and EN with a multilingual GGUF')
 args=p.parse_args();build=ROOT/'build/chat-live';build.mkdir(parents=True,exist_ok=True)
-names=['core/SseReader.java','core/TextAttachment.java','core/LoopbackHttp.java','core/GgufMetadata.java','core/GgufReader.java','core/GenerationProfile.java','core/ModelFingerprint.java','ChatApi.java']
+names=['core/SseReader.java','core/TextAttachment.java','core/HttpConnections.java','core/LoopbackHttp.java','core/GgufMetadata.java','core/GgufReader.java','core/GenerationProfile.java','core/ModelFingerprint.java','core/Digests.java','ChatApi.java']
 test_class='BilingualChatIntegration' if args.bilingual else ('ChatReasoningIntegration' if args.reasoning_regression else 'LocalChatIntegration')
 sources=[ROOT/'app/src/main/java/dev/pocketllama'/n for n in names]+[ROOT/('tests/'+test_class+'.java')]
 subprocess.run(['javac','--release','11','-encoding','UTF-8','-cp',args.json_jar,'-d',str(build),*map(str,sources)],check=True)

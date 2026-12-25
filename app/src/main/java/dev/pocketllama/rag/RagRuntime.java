@@ -2,6 +2,7 @@ package dev.pocketllama.rag;
 
 import android.content.Context;
 
+import dev.pocketllama.core.HttpConnections;
 import dev.pocketllama.core.LoopbackHttp;
 import dev.pocketllama.inference.PrivateModelServer;
 
@@ -167,7 +168,7 @@ public final class RagRuntime implements AutoCloseable {
     public void cancel() {
         if (cancelled.compareAndSet(false, true)) {
             server.cancel();
-            LoopbackHttp.cancel(active);
+            HttpConnections.disconnectAsync(active);
         }
     }
 
