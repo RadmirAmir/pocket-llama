@@ -244,6 +244,69 @@ public final class MeetingEvidenceTests {
         check(
                 tasks("Ben: I will make nothing.").contains("Not recorded."),
                 "no affirmative task for an empty commitment");
+        check(
+                tasks("Нина: Я завтра утром отправлю смету.")
+                        .contains(
+                                "Я завтра утром отправлю смету. · Owner: Нина · Due: завтра утром"),
+                "keep a leading time inside the original quote");
+        check(
+                tasks("Саша: К среде я запрошу документы.").contains("Owner: Саша · Due: К среде"),
+                "leading Russian date before the subject");
+        check(
+                tasks("Лена: В среду в 14:20 я перепроверю адрес.")
+                        .contains("Owner: Лена · Due: В среду в 14:20"),
+                "leading weekday with clock");
+        check(
+                tasks("Joe: By Friday, I will send a copy.")
+                        .contains("Owner: Joe · Due: By Friday"),
+                "leading English deadline");
+        check(
+                tasks("Liz: Tomorrow at 11:40 I'll organise the delivery.")
+                        .contains("Owner: Liz · Due: Tomorrow at 11:40"),
+                "leading English day, time and contraction");
+        check(
+                tasks("Ben: On Friday I will ship the prototype.")
+                        .contains("Owner: Ben · Due: On Friday"),
+                "commitment with a date first");
+        check(
+                tasks("Нина: Я завтра отправлю ответ в пятницу.")
+                        .contains("Owner: Нина · Due: not specified"),
+                "two dates in one sentence cannot become one field");
+        check(
+                tasks("Нина: Татьяна отвечает за проверку документа.").contains("Owner: Татьяна"),
+                "named responsibility differs from speaker");
+        check(
+                tasks("Нина: Алексей берёт на себя дизайн.").contains("Owner: Алексей"),
+                "third person commitment");
+        check(
+                tasks("Nora: I have to submit my slides by Thursday.").contains("Due: by Thursday"),
+                "obligation with an explicit action");
+        for (String verb : new String[] {"We will", "We'll", "We're going to"}) {
+            String line = "[#1] Ben: " + verb + " present the design";
+            MeetingNotes notes = new MeetingNotes(ids(1), false, true, true);
+            JSONObject unselected = selection(1, 0, 0, 0);
+            check(
+                    part(notes.render(unselected, line + ".\n"), 3).contains("Not recorded."),
+                    "a collective prediction alone is not a firm task");
+            check(
+                    part(notes.render(selection(1, 0, 1, 0), line + ".\n"), 3)
+                            .contains("Owner: not specified"),
+                    "voted collective task does not bind the speaker");
+            check(
+                    part(notes.render(unselected, line + " by Friday.\n"), 3)
+                            .contains("Due: by Friday"),
+                    "preserve a concrete collective deadline");
+        }
+        for (String uncertain :
+                new String[] {
+                    "К среде я не подготовлю отчёт.",
+                            "Завтра утром я, возможно, запрошу документы.",
+                    "Я завтра напишу, если согласуют.", "В среду я передам записку?",
+                    "Татьяна не отвечает за сбор.", "Тогда я лично не передам отчёт.",
+                    "Tomorrow I will not send the draft.", "By Friday I might send it.",
+                    "Tomorrow I will ship unless we change our plan.", "I have to think about it."
+                })
+            check(!tasks("Dana: " + uncertain).contains("[#1]"), "no commitment for " + uncertain);
         String joined =
                 "[#1] 01:00:00 Olivia: I will review the report. Unless "
                         + "conditions change ".repeat(15)

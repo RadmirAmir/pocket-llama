@@ -63,12 +63,13 @@ final class MeetingEvidence {
                             + " if)\\b");
     private static final Pattern DECISION =
             words(
-                    "^(?:(?:(?:мы|все)"
-                        + " )?(?:решили|договорились|утвердили|согласовали|выбрали)|принято"
-                        + " решение|решено|мы (?:приняли решение|остановились на)|итоговое"
-                        + " решение|we(?: have|['’]ve)? (?:decided|agreed|approved|chose|settled"
-                        + " on|signed off on|reached an agreement)|the (?:final )?decision is|it"
-                        + " was decided)\\b");
+                    "^(?:(?:(?:мы|все|мы все)"
+                            + " )?(?:решили|договорились|утвердили|согласовали|выбрали)|принято"
+                            + " решение|решено|мы (?:приняли решение|остановились на)|итоговое"
+                            + " решение|we(?: have|['’]ve)?(?: all)?"
+                            + " (?:decided|agreed|approved|chose|chosen|settled on|signed off"
+                            + " on|reached (?:a decision|an agreement))|the (?:final )?decision"
+                            + " (?:is|was)|it was decided)\\b");
     private static final Pattern DECISION_HINT =
             words(
                     "^(?:(?:итак, |итого, |тогда"
@@ -92,7 +93,8 @@ final class MeetingEvidence {
             "(?:подготовлю|напишу|сделаю|проверю|соберу|пришлю|отправлю|вышлю|позвоню|обновлю|уточню|возьму"
                 + " на себя|займусь|сдам|назначу|организую|передам|напечатаю|добавлю|составлю|"
                 + "зафиксирую|принесу|согласую|свяжусь|обсужу|выложу|запланирую|оформлю|проведу|посмотрю|разошлю|закажу|запишу|исправлю|создам|внесу|разберусь|переделаю|доработаю|перешлю|подпишу|встречусь|напомню|размещу|перенесу|загружу|выгружу|сверю|покажу|договорюсь|подтвержу|сформирую|посчитаю|включу|отвечу|отдам|спрошу|подберу|завершу|закрою|проконтролирую|забронирую|привезу|прослежу|запущу|беру"
-                + " на себя|заполню|проработаю|предоставлю|отработаю|представлю)";
+                + " на себя|заполню|проработаю|предоставлю|отработаю|представлю|запрошу|заберу|распечатаю|установлю|перепроверю|выясню|поправлю|оплачу|укажу|выделю|созвонюсь|скину|распишу|сверстаю|попрошу|беру"
+                + " в работу)";
     private static final String EN_ACTION =
             "(?:prepare|write|do|check|collect|send|call|update|verify|take care"
                 + " of|submit|schedule|organize|deliver|review|print|create|set"
@@ -101,10 +103,12 @@ final class MeetingEvidence {
                 + " into|work"
                 + " on|ping|meet|summarize|copy|forward|circulate|compile|gather|file|report|reach"
                 + " out|assign|draw|explore|design|refresh|investigate|outline|follow"
-                + " through|remind|talk to|plan|start|track)";
+                + " through|remind|talk to|plan|start|track|ship|push|set a date|put together|put"
+                + " up|pass on|distribute|reserve|close|lead|build|resolve|request|pick up|pay"
+                + " for|remove|put in|produce|buy|look at|finalise|organise|summarise)";
     private static final Pattern COMMITMENT =
             words(
-                    "^(?:(?:я (?:тогда )?)?"
+                    "^(?:(?:я (?:тогда |сейчас |сразу |лично )?)?"
                             + RU_ACTION
                             + "|(?:and )?i(?: will|['’]ll| am going to|['’]m going to) "
                             + EN_ACTION
@@ -116,17 +120,23 @@ final class MeetingEvidence {
             Pattern.compile(
                     "^(?!(?:Нет|Он|Она|Они|Это|Мы|Все|Завтра|Сегодня|Каждый|Кто)"
                         + " )([А-ЯЁ][а-яё-]{1,39})"
-                        + " (?:подготовит|пришл[её]т|отправит|собер[её]т|составит|согласует|заполнит|позвонит|уточнит|проверит|закажет|подпишет|вышлет|обновит|добавит|сделает|передаст|организует|купит|напишет|предоставит)\\b");
+                        + " (?:подготовит|пришл[её]т|отправит|собер[её]т|составит|согласует|заполнит|позвонит|уточнит|проверит|закажет|подпишет|вышлет|обновит|добавит|сделает|передаст|организует|купит|напишет|предоставит|возьм[её]т"
+                        + " на себя|отвечает за|бер[её]т на"
+                        + " себя|зафиксирует|оформит|свяжется|назначит|укажет|запросит|разошл[её]т)\\b");
     private static final Pattern REQUEST =
             words(
                     "^(?:(?:пожалуйста,? |коллеги, )?"
                             + REQUEST_RU
-                            + "|прошу (?:вас )?[а-яё-]+ть|(?:нам |вам )?(?:нужно|необходимо|надо)"
-                            + " (?:будет )?[а-яё-]+ть|(?:мне |нам )?поручено|задача на"
-                            + " (?:сегодня|завтра)|поручаю|(?:please |(?:you|we)(?: will|['’]ll|"
-                            + " must| need to| have to|['’]re going to) )"
+                            + "|прошу (?:вас )?[а-яё-]+ть|(?:нам |вам |мне |тебе"
+                            + " )?(?:нужно|необходимо|надо) (?:будет )?[а-яё-]+ть|(?:мне |нам"
+                            + " )?поручено|задача на (?:сегодня|завтра)|поручаю|(?:please |i"
+                            + " (?:must|need to|have to) |(?:you|we)(?: will|['’]ll| must| need to|"
+                            + " have to|['’]re going to) )"
                             + EN_ACTION
                             + "|action item)\\b");
+    // "We'll present..." can describe a plan still under discussion. Require
+    // a task vote for a collective future without a concrete deadline.
+    private static final Pattern COLLECTIVE = words("^we(?: will|['’]ll|['’]re going to) ");
     // Weaker formulations still need a task vote from the model.
     private static final Pattern TASK_HINT =
             words(
@@ -138,7 +148,7 @@ final class MeetingEvidence {
     private static final Pattern NEGATED_REQUEST =
             words(
                     "(?<![\\p{L}])(?:do not|don['’]t|cannot|can['’]t|not to|won['’]t|no longer|не"
-                        + " надо|не нужно|не смогу|отбой|не получится)(?![\\p{L}])");
+                            + " надо|не нужно|не смогу|отбой|не получится)(?![\\p{L}])");
     private static final Pattern NAMED =
             Pattern.compile(
                     "^(?:(?:[Pp]lease )?[Aa]sk ([\\p{Lu}][\\p{Ll}-]{1,39}) to"
@@ -167,6 +177,25 @@ final class MeetingEvidence {
             "(?:(?:следующ(?:ей|его|ему)"
                 + " )?(?:понедельник[ау]|вторник[ау]|сред[ые]|четверг[ау]|пятниц[ые]|суббот[ые]|воскресень[яю])|[0-9]{1,2}"
                 + " (?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря))";
+    // Move a leading scheduling phrase out of the cue matcher only. Keep
+    // the exact text, including its position, for the quote and narration.
+    private static final Pattern WHEN_FIRST =
+            words(
+                    "^(я |i(?: will|['’]ll) )?((?:завтра|сегодня|послезавтра|в"
+                        + " (?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье))(?:"
+                        + " утром| вечером| дн[её]м)?(?: в "
+                            + CLOCK
+                            + ")?|(?:до|к) (?:"
+                            + DAY_RU
+                            + "|обеда|утра|вечера|"
+                            + CLOCK
+                            + ")|(?:by |on )?"
+                            + DAY_EN
+                            + "(?: at "
+                            + TIME_EN
+                            + ")?)"
+                            + ",? +(.+)$");
+
     private static final Pattern DUE =
             words(
                     "(?:^| )((?:(?:до|к) (?:завтра|утра|вечера|полудня|конца (?:дня|недели|месяца)|"
@@ -289,6 +318,17 @@ final class MeetingEvidence {
                     && !QUALIFIER.matcher(line).find()
                     && !UNCERTAIN.matcher(line).find()) {
                 String content = LEAD.matcher(line).replaceFirst("");
+                Matcher whenFirst = WHEN_FIRST.matcher(content);
+                String planned = null;
+                if (whenFirst.matches()) {
+                    String cue =
+                            (whenFirst.group(1) == null ? "" : whenFirst.group(1))
+                                    + whenFirst.group(3);
+                    if (COMMITMENT.matcher(cue).find()) {
+                        content = cue;
+                        planned = whenFirst.group(2);
+                    }
+                }
                 Matcher named = NAMED.matcher(content);
                 boolean namedTask = named.find();
                 if (!namedTask) {
@@ -309,17 +349,23 @@ final class MeetingEvidence {
                 } else if ((task || namedTask || request || TASK_HINT.matcher(content).find())
                         && !NEGATED_REQUEST.matcher(content).find()) {
                     section = Section.TASKS;
-                    explicit = task || request || namedTask;
                     if (task) owner = speaker;
                     else if (namedTask) {
                         for (int g = 1; g <= named.groupCount(); g++)
                             if (named.group(g) != null) owner = named.group(g);
                     }
                     Matcher date = DUE.matcher(line);
+                    due = planned;
                     if (date.find()) {
                         due = date.group(1);
-                        if (date.find()) due = null;
+                        if (planned != null || date.find()) due = null;
                     }
+                    explicit =
+                            task
+                                    || namedTask
+                                    || (request
+                                            && (due != null
+                                                    || !COLLECTIVE.matcher(content).find()));
                 }
             }
             excerpts.add(new Excerpt(id, speaker, line, section, explicit, owner, due));
