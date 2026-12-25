@@ -381,13 +381,48 @@ public final class VoiceStore extends SQLiteOpenHelper {
         update(id, v);
     }
 
-    public void rename(String id, String title) {
+    private static ContentValues titleValues(String title) {
+        int end = Math.min(120, title.length());
+        if (end > 0 && Character.isHighSurrogate(title.charAt(end - 1))) end--;
+        String trimmed = title.substring(0, end);
         ContentValues v = new ContentValues();
-        v.put("title", title.substring(0, Math.min(120, title.length())));
-        v.put(
-                "title_fold",
-                title.substring(0, Math.min(120, title.length())).toLowerCase(Locale.ROOT));
-        update(id, v);
+        v.put("title", trimmed);
+        v.put("title_fold", trimmed.toLowerCase(Locale.ROOT));
+        return v;
+    }
+
+    public void rename(String id, String title) {
+        update(id, titleValues(title));
+    }
+
+    public JSONObject videoJob(String id) throws JSONException {
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT video_url,video_stage,video_duration FROM meetings WHERE"
+                                    + " id=?",
+                                new String[] {id})) {
+            if (!c.moveToFirst()) throw new IllegalArgumentException("Запись не найдена");
+            return row(c);
+        }
+    }
+
+    public void videoMetadata(String id, String title, String platform, long durationMs) {
+        ContentValues values = titleValues(title);
+        values.put("video_platform", platform);
+        values.put("video_duration", durationMs);
+        update(id, values);
+    }
+
+    public void videoReady(String id, long samples) {
+        ContentValues values = new ContentValues();
+        values.put("samples", samples);
+        values.put("video_stage", "ready");
+        values.put("state", "ready");
+        values.put("detail", "Аудио сохранено. Переходим к распознаванию речи.");
+        values.put("progress", 0);
+        values.put("heartbeat", System.currentTimeMillis());
+        update(id, values);
     }
 
     private void correct(String id, String table, ContentValues row) {
