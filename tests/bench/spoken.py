@@ -94,6 +94,20 @@ def words(s):
     return re.findall(r"\d+(?:[.:,/]\d+)*|[^\W\d_]+|%", text)
 
 
+DIGITS = {word: str(n)
+          for line in ("ноль один два три четыре пять шесть семь восемь девять",
+                       "zero one two three four five six seven eight nine")
+          for n, word in enumerate(line.split())}
+DIGITS.update({"oh": "0", "нуль": "0"})
+
+
+def digit_sequence(text):
+    # Only from synthetic, labelled identifiers. Ignore punctuation and word
+    # grouping, keep every zero. Never restore digits based on the reference.
+    return "".join(token if token.isdigit() else DIGITS.get(token, "")
+                   for token in re.findall(r"\d+|[а-яёa-z]+", text.lower()))
+
+
 def distance(reference, hypothesis):
     row = list(range(len(hypothesis) + 1))
     for i, token in enumerate(reference, 1):
@@ -133,13 +147,20 @@ def analyze(args, items, files):
             row["cosine"] = pair[row["voice"]]
             row["otherCosine"] = pair["m" if row["voice"] == "f" else "f"]
     totals = {}
+    unit = "digits" if args.codes else "words"
     for i, row in enumerate(files):
         lang, _, _, reference = items[row["sample"]]
         got = transcriptions[i]
-        errors = distance(words(reference), words(got))
+        if args.codes:
+            target = reference
+            observed = digit_sequence(got)
+            row["digits"] = observed
+        else:
+            target, observed = words(reference), words(got)
+        errors = distance(target, observed)
         row.update(file=row["file"].name, recognized=got, errors=errors, reference=reference)
-        stats = totals.setdefault(row["side"] + "-" + lang, {"words": 0, "errors": 0, "exact": 0, "clips": 0})
-        stats["words"] += len(words(reference))
+        stats = totals.setdefault(row["side"] + "-" + lang, {unit: 0, "errors": 0, "exact": 0, "clips": 0})
+        stats[unit] += len(target)
         stats["errors"] += errors
         stats["clips"] += 1
         stats["exact"] += int(errors == 0)
@@ -158,8 +179,17 @@ def main():
     p.add_argument("--java21", default="java")
     p.add_argument("--profiles", action="store_true", help="Use two synthetic five-second RU profiles")
     p.add_argument("--replay", action="store_true")
-    p.add_argument("--holdout", action="store_true", help="Use the separately specified second set")
+    split = p.add_mutually_exclusive_group()
+    split.add_argument("--holdout", action="store_true", help="Use the separately specified second set")
+    split.add_argument("--repeated", action="store_true", help="Use the extra repeated-digit challenge")
+    p.add_argument("--codes", action="store_true", help="Score complete digit sequences on synthetic codes")
     args = p.parse_args()
+    if args.repeated and not args.codes:
+        p.error("--repeated requires --codes")
+    if args.codes:
+        args.out = args.out / "codes"
+    if args.repeated:
+        args.out = args.out / "repeated"
     if args.holdout:
         args.out = args.out / "holdout"
     if args.profiles:
@@ -167,8 +197,15 @@ def main():
     for base, spec in [(args.pokka, ROOT / "pokka.lock.json"), (args.speech, ASSETS / "speech/manifest.json")]:
         for item in read(spec)["files"]:
             verified(base / item["name"], item["sha256"])
-    items = read(HERE / ("spoken-holdout.json" if args.holdout else "spoken-values.json"))
-    assert len(items) == 20 and all(len(row) == 4 and row[0] in ("ru", "en") for row in items)
+    if args.codes:
+        split_name = "repeated" if args.repeated else "holdout" if args.holdout else "development"
+        rows = read(HERE / "spoken-codes.json")[split_name]
+        items = [(lang, text, "", code) for lang, text, code in rows]
+        assert all(re.sub(r"\D", "", text) == code and code for lang, text, code in rows)
+    else:
+        items = read(HERE / ("spoken-holdout.json" if args.holdout else "spoken-values.json"))
+    assert len(items) == (16 if args.codes else 20)
+    assert all(len(row) == 4 and row[0] in ("ru", "en") for row in items)
     files = []
     if args.profiles and not args.replay:
         enroll(args)

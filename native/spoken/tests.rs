@@ -338,6 +338,80 @@ fn do_not_guess() {
 }
 
 #[test]
+fn digit_sequences_need_an_explicit_cue() {
+    cases(
+        "en",
+        &[
+            ("PIN: 4217.", "PIN: four two one seven."),
+            ("Code 5824", "Code five eight two four"),
+            ("Code 4448", "Code four four four eight"),
+            ("The code is 7012.", "The code is seven zero one two."),
+            (
+                "Your code is 42-17-03.",
+                "Your code is four two, one seven, zero three.",
+            ),
+            (
+                "ISSN 1234-5678",
+                "ISSN one two three four, five six seven eight",
+            ),
+            ("ZIP code 90210", "ZIP code nine zero two one zero"),
+        ],
+    );
+    cases(
+        "ru",
+        &[
+            (
+                "Позвоните 8-800-000-12-34.",
+                "Позвоните восемь, восемь ноль ноль, ноль, ноль, ноль, один два, три четыре.",
+            ),
+            (
+                "Телефон 555-01-27.",
+                "Телефон пять, пять, пять, ноль один, два семь.",
+            ),
+            (
+                "Код 7111188",
+                "Код семь, один один, один один, восемь восемь",
+            ),
+            (
+                "Код для входа 12333",
+                "Код для входа один, два три, три три",
+            ),
+            (
+                "Код подтверждения: 5361.",
+                "Код подтверждения: пять три шесть один.",
+            ),
+            (
+                "Код доступа 46-51-03.",
+                "Код доступа четыре шесть, пять один, ноль три.",
+            ),
+            (
+                "ISBN 978-0-306-40615-7",
+                "ISBN девять семь восемь, ноль, три ноль шесть, четыре ноль шесть один пять, семь",
+            ),
+            (
+                "Срок доступа 1234 дня",
+                "Срок доступа тысяча двести тридцать четыре дня",
+            ),
+        ],
+    );
+    for text in [
+        "2026-2027",
+        "192.168.1.1",
+        "555-01-27",
+        "Code 1234B",
+        "code 0.17.1",
+        "code 23-25",
+        "Code 24/12",
+        "https://a.test/123-45-67",
+        "PO-123-45-67",
+        "V1.2.3",
+    ] {
+        assert_eq!(prepare(text, "en"), text, "{text}");
+    }
+    assert_eq!(prepare("The total is 5824.", "en"), "The total is 5824.");
+}
+
+#[test]
 fn numeric_boundaries() {
     // Cover exceptional cardinal and ordinal endings and UTF-8 neighbors.
     for n in 1..=2099 {

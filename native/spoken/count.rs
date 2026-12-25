@@ -129,10 +129,31 @@ pub(super) fn form(n: u64, case: Case) -> usize {
 }
 
 pub(super) fn digits(s: &str) -> String {
-    s.bytes()
-        .map(|c| ONES[(c - b'0') as usize])
+    digit_names(s.as_bytes())
+}
+
+fn digit_names(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|&c| ONES[(c - b'0') as usize])
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+// Pokka can skip identical syllables. For a Russian phone or code group
+// with a run of three or more, read pairs from the right (12333 → 1, 23, 33).
+// Within a single repeated triple, mark each digit. Keep other groups intact.
+pub(super) fn code_digits(s: &str) -> String {
+    let bytes = s.as_bytes();
+    if !bytes.windows(3).any(|w| w[0] == w[1] && w[1] == w[2]) {
+        return digit_names(bytes);
+    }
+    bytes
+        .rchunks(if bytes.len() == 3 { 1 } else { 2 })
+        .rev()
+        .map(digit_names)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn group(mut n: usize, gender: Gender, case: Case, out: &mut String) {

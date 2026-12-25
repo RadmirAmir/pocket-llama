@@ -96,6 +96,8 @@ def external(name, rows, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker", type=Path)
+    parser.add_argument("--reference-worker", type=Path,
+                        help="Compare two Pocket builds instead of the built-in Pokka frontend")
     parser.add_argument("--bundle", type=Path)
     parser.add_argument("--external", action="store_true",
                         help="Compare input and standalone RUNorm (ru) or WeText (en)")
@@ -106,13 +108,20 @@ def main():
     args = parser.parse_args()
     rows = list(numeric_tokens(args.shard, args.lang, args.part))
     if args.external:
+        if args.reference_worker:
+            parser.error("--reference-worker requires a local Pocket build")
         if args.lang == "ru" and args.runorm_root is None:
             parser.error("Select the downloaded weights using --runorm-root")
         results = external(args.lang, rows, args.runorm_root)
     else:
         if not args.worker or not args.bundle:
             parser.error("Select the local Pokka --worker and --bundle or use --external")
-        results = compare(args.worker, args.bundle, args.lang, rows)
+        current = compare(args.worker, args.bundle, args.lang, rows)
+        if args.reference_worker:
+            previous = compare(args.reference_worker, args.bundle, args.lang, rows)
+            results = ((*b[:3], a[-1], b[-1]) for a, b in zip(previous, current, strict=True))
+        else:
+            results = current
     print(json.dumps(summary(results), indent=2, sort_keys=True))
 
 

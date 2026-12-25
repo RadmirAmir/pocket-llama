@@ -7,7 +7,7 @@ mod english;
 mod tests;
 mod units;
 
-use self::count::{decimal, digits, say, Case, Gender};
+use self::count::{code_digits, decimal, digits, say, Case, Gender};
 use regex::{Captures, Regex};
 use std::borrow::Cow;
 use std::sync::OnceLock;
@@ -18,7 +18,7 @@ fn spans() -> &'static Regex {
         const PATTERN: &str = concat!(
             r"(?i)(?P<opaque>(?:https?://|www\.)\S+|\S+@\S+)",
             r"|(?P<address>\b(?:ул|г|д|кв)[.])",
-            r"|(?P<phone>(?:[+]7|8) *(?:[(][0-9]{3}[)]|[0-9]{3})[ -]?[0-9]{3}[ -]?[0-9]{2}[ -]?[0-9]{2})",
+            r"|(?P<phone>(?:[+]7|8)(?:[ \u{a0}\u{202f}]*|[-‑–])(?:[(][0-9]{3}[)]|[0-9]{3})[ \u{a0}\u{202f}‑–-]?[0-9]{3}[ \u{a0}\u{202f}‑–-]?[0-9]{2}[ \u{a0}\u{202f}‑–-]?[0-9]{2})",
             r"|(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[.][0-9]{1,2}[.][0-9]{4}|[0-9]{1,2}/[0-9]{1,2}/[0-9]{4})",
             r"|(?P<time>[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)",
             r"|(?P<code>[0-9]+(?:-[0-9]+){2,}|[0-9]+(?:[.][0-9]+){2,}|[0-9]+(?:/[0-9]+)+)",
@@ -128,6 +128,65 @@ fn address(key: &str, left: &str, right: &str) -> Option<String> {
     Some(word.to_owned())
 }
 
+// A sign, a decimal separator or a measurement is not part of a code.
+// Only use digit-by-digit reading after an explicit label. The same hyphens
+// elsewhere often mean a range, date, part number or version.
+fn follows_code_label(left: &str, english: bool, length: usize) -> bool {
+    let earlier_word = |n| {
+        left.rsplit(|c: char| !c.is_alphabetic())
+            .filter(|s| !s.is_empty())
+            .nth(n)
+            .unwrap_or("")
+            .to_lowercase()
+    };
+    match previous(left).as_str() {
+        "issn" => length == 8,
+        "isbn" => matches!(length, 10 | 13),
+        "code" | "pin" | "otp" | "passcode" | "postcode" | "zip" => english,
+        "is" if english => matches!(
+            earlier_word(1).as_str(),
+            "code" | "pin" | "otp" | "passcode" | "postcode"
+        ),
+        "пин" | "код" | "пароль" | "телефон" | "индекс" => !english,
+        "подтверждения" | "доступа" | "проверки" | "входа" if !english => {
+            match earlier_word(1).as_str() {
+                "код" => true,
+                "для" => earlier_word(2) == "код",
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+fn labeled_digits(value: &str, left: &str, right: &str, english: bool) -> Option<String> {
+    if !(3..=18).contains(&value.len())
+        || right.starts_with(char::is_alphanumeric)
+        || right.starts_with(['-', '–', '—'])
+        || right.trim_start().starts_with(['%', '₽', '$', '€'])
+        || !value.bytes().all(|c| c.is_ascii_digit() || c == b'-')
+    {
+        return None;
+    }
+    let parts = value.split('-');
+    let length = value.bytes().filter(u8::is_ascii_digit).count();
+    if !(3..=13).contains(&length)
+        || (value.contains('-') && length < 5)
+        || parts.clone().any(|s| s.is_empty())
+        || !follows_code_label(left, english, length)
+    {
+        return None;
+    }
+    let speak = |s: &str| {
+        if english {
+            pokka_core::normalizer::en_digits_to_words(s)
+        } else {
+            code_digits(s)
+        }
+    };
+    Some(parts.map(speak).collect::<Vec<_>>().join(", "))
+}
+
 fn telephone(value: &str) -> Option<String> {
     let number = value
         .chars()
@@ -154,7 +213,7 @@ fn telephone(value: &str) -> Option<String> {
         "{plus}{}",
         groups
             .into_iter()
-            .map(digits)
+            .map(code_digits)
             .collect::<Vec<_>>()
             .join(", ")
     ))
@@ -502,6 +561,11 @@ fn expand(c: &Captures<'_>, left: &str, right: &str, english: bool) -> Option<(S
             .is_some_and(|s| s.ends_with(|c: char| c.is_alphanumeric()))
     {
         return None;
+    }
+    if c.name("code").is_some() || c.name("range").is_some() || c.name("int").is_some() {
+        if let Some(words) = labeled_digits(c.get(0)?.as_str(), left, right, english) {
+            return Some((words, 0));
+        }
     }
     if let Some(code) = c.name("code") {
         if english {
