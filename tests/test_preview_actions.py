@@ -28,6 +28,10 @@ class PreviewActions(unittest.TestCase):
             'calls': '7', 'replies': '4', 'ready': 'true', 'focus': 'true',
             'ime': 'false', 'finishing': 'false'})
         self.assertEqual(probe.back_state('PocketBack unknown data'), {})
+        self.assertEqual(probe.back_owners('   Top Callback: dev.pocketllama.secret@ABC\n'
+                                          ' Callback: ImeCallback=ImeOnBackInvokedCallback@2222 Priority=0\n'
+                                          ' Callback: org.chromium.webview.foo\n'
+                                          ' Callback: redact this'), ['top=app', 'keyboard', 'web', 'other'])
 
     def test_single_app_back(self):
         for shown in (True, False):

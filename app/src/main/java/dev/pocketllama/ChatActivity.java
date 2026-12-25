@@ -56,6 +56,7 @@ public final class ChatActivity extends SecureActivity {
     private volatile long webConsentEpoch = -1;
     private boolean interruptedByLock;
     private int systemBack, pageReplies;
+    private boolean backRegistered;
     private long loadingEpoch = -1;
     private WebView web;
     private FrameLayout root;
@@ -72,7 +73,21 @@ public final class ChatActivity extends SecureActivity {
         UiHost.attach(this, root, web);
         web.addJavascriptInterface(new Bridge(), "Pocket");
         web.loadUrl(PAGE);
+        if (hasWindowFocus()) registerChatBack();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && web != null) registerChatBack();
+    }
+
+    // Let the fresh WebView and window attach before registering. Equal-priority
+    // callbacks are dispatched newest first. Never outrank a later IME or dialog.
+    private void registerChatBack() {
+        if (backRegistered || destroyed || isFinishing()) return;
         secureBack(this::leave);
+        backRegistered = true;
     }
 
     private boolean accepts(long epoch) {

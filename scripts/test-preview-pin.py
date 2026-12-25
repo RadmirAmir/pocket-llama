@@ -325,11 +325,27 @@ def back_state(dump):
     return dict(zip(('calls', 'replies', 'ready', 'focus', 'ime', 'finishing'), summary.groups())) if summary else {}
 
 
+def back_owners(dump):
+    # Restrict output to a fixed vocabulary. Platform class names may carry extra context.
+    owners = []
+    for line in dump.splitlines():
+        match = re.fullmatch(r'\s*(Top )?Callback: (.+)', line)
+        if not match:
+            continue
+        kind = next((value for part, value in (
+            ('dev.pocketllama', 'app'), ('Ime', 'keyboard'), ('chromium', 'web'),
+            ('WebView', 'web'), ('DecorView', 'decor'), ('ViewRootImpl', 'compat'),
+            ('android.app.', 'activity'), ('android.view.', 'view'), ('android.widget.', 'widget')
+        ) if part in match[2]), 'other')
+        owners.append(('top=' if match[1] else '') + kind)
+    return owners[:10]
+
+
 def trace_back():
     dump = shell('dumpsys', 'activity', PACKAGE + '/dev.pocketllama.ChatActivity')
-    print('Chat navigation', back_state(dump), 'IME registrations',
-          dump.count('ImeOnBackInvokedCallback'), 'dispatcher', 'OnBackInvokedDispatcher' in dump,
-          flush=True)
+    print('Chat navigation', back_state(dump), 'dispatcher', 'WindowOnBackDispatcher:' in dump,
+          'owners', back_owners(dump), 'view root', 'ViewRootImpl' in dump,
+          'back gesture', 'mBackGestureInProgress=true' in dump, flush=True)
 
 
 def chat_back():
