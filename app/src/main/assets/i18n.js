@@ -16,7 +16,7 @@
   }
   var phrases = Object.keys(english)
     .filter(function (k) {
-      return k.length >= 5 && k !== english[k];
+      return (k.length >= 5 || k === ' МБ') && k !== english[k];
     })
     .sort(function (a, b) {
       return b.length - a.length;

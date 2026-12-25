@@ -87,7 +87,8 @@ public final class I18n {
             }
             values = Collections.unmodifiableMap(map);
             ArrayList<String> ordered = new ArrayList<>(map.keySet());
-            ordered.removeIf(k -> k.length() < 5 || k.equals(map.get(k)));
+            // Short labels can be parts of words. Keep just the space-prefixed download unit.
+            ordered.removeIf(k -> (k.length() < 5 && !k.equals(" МБ")) || k.equals(map.get(k)));
             ordered.sort((a, b) -> Integer.compare(b.length(), a.length()));
             phrases = Collections.unmodifiableList(ordered);
         }

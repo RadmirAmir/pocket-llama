@@ -28,7 +28,7 @@ const en = page('en');
 assert.equal(loads, 1);
 
 const keys = Object.keys(dictionary);
-const phrases = keys.filter((k) => k.length >= 5).sort((a, b) => b.length - a.length);
+const phrases = keys.filter((k) => k.length >= 5 || k === ' МБ').sort((a, b) => b.length - a.length);
 function reference(s) {
   if (Object.hasOwn(dictionary, s)) return dictionary[s];
   for (const k of phrases) s = s.split(k).join(dictionary[k]);
@@ -40,6 +40,29 @@ for (const key of keys) {
   const sample = '• ' + key + ' 19 / 40';
   assert.equal(ru.status(sample), sample);
   assert.equal(en.status(sample), reference(sample));
+}
+for (const [source, expected] of [
+  ['Загрузка аудио · 22.2 МБ из 88.1 МБ', 'Audio download · 22.2 MB of 88.1 MB'],
+  ['Восстанавливаем соединение · попытка 2 из 3', 'Reconnecting · attempt 2 of 3'],
+  [
+    'Конспект · проход 2, часть 3 · пишем заметки, 400 знаков',
+    'Summary · pass 2, part 3 · writing notes, 400 characters'
+  ],
+  [
+    'Модель не укладывается в короткий ответ. Завершённые части сохранены [SUMMARY_LIMIT]',
+    'The model exceeded the response limit. Completed parts are saved [SUMMARY_LIMIT]'
+  ],
+  [
+    'Локальная LLM не отвечает после обрыва. Завершённые части сохранены; можно продолжить [SUMMARY_SERVER_LOST/502]',
+    'The local model did not respond after a disconnect. Completed parts are saved. Resume when ready [SUMMARY_SERVER_LOST/502]'
+  ],
+  [
+    'GGUF 800 MiB; оценка процесса 1250 MiB\nВеса и запас backend 900 MiB; рабочий резерв 200 MiB\nKV / состояние 150 MiB (attention, оценка по GGUF)\nRAM всего 4096 MiB; доступно сейчас 2048 MiB\nДоступно после резерва 1536 MiB; лимит RSS 1536 MiB',
+    'GGUF 800 MiB · estimated process memory 1250 MiB\nWeights and backend reserve 900 MiB · work buffer 200 MiB\nKV and state 150 MiB (attention estimated from GGUF metadata)\nTotal RAM 4096 MiB · currently available 2048 MiB\nAvailable after reserve 1536 MiB · RSS limit 1536 MiB'
+  ]
+]) {
+  assert.equal(ru.status(source), source);
+  assert.equal(en.status(source), expected);
 }
 console.log('PASS:', keys.length, 'RU/EN labels and embedded status phrases');
 if (process.argv.includes('--bench')) {

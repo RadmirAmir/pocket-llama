@@ -95,6 +95,23 @@ public final class VaultProbeActivity extends Activity {
         check(I18n.status("Готово · 3").equals("Done · 3"), "translated status");
         check(I18n.status("CPU · 4").equals("CPU · 4"), "Latin text unchanged");
         check(
+                I18n.status("Загрузка аудио · 22.2 МБ из 88.1 МБ")
+                        .equals("Audio download · 22.2 MB of 88.1 MB"),
+                "localized progress preserves values and codes");
+        check(
+                I18n.status("Конспект · проход 2, часть 3 · пишем заметки, 400 знаков")
+                        .equals("Summary · pass 2, part 3 · writing notes, 400 characters"),
+                "localized progress preserves values and codes");
+        check(
+                I18n.status(
+                                "Локальная LLM не отвечает после обрыва. Завершённые части"
+                                    + " сохранены; можно продолжить [SUMMARY_SERVER_LOST/502]")
+                        .equals(
+                                "The local model did not respond after a disconnect. Completed"
+                                    + " parts are saved. Resume when ready"
+                                    + " [SUMMARY_SERVER_LOST/502]"),
+                "localized progress preserves values and codes");
+        check(
                 new JSONObject(I18n.dictionary()).getString("Заметки").equals("Notes"),
                 "WebView dictionary");
         Log.i(TAG, "PASS native language, status and local dictionary");
