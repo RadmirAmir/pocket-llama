@@ -11,6 +11,17 @@ if url.endswith('/html'):
     for byte in b'\xef\xbb\xbf  <!DOCTYPE html><html><body>Site Unavailable</body></html>':sys.stdout.buffer.write(bytes([byte]));sys.stdout.flush()
     sys.exit()
 if '--skip-download' in sys.argv:
+    assert '--print' in sys.argv and '--dump-single-json' not in sys.argv
+    projection = sys.argv[sys.argv.index('--print') + 1]
+    assert 'title' in projection and 'formats' not in projection and 'playlist_index' in projection
+    if url.endswith('/oversize'):
+        print(json.dumps({'title': 'a' * (272 * 1024)}))
+        sys.exit()
+    if url.endswith('/multiple'):
+        print('{}')
+    if url.endswith('/broken'):
+        print('private-metadata-url')
+        sys.exit()
     sys.stderr.write('diagnostic\n'*20000);sys.stderr.flush()
     print(json.dumps({'title':'Видео · тест','duration':30,'_type':'video'}));sys.exit()
 if url.endswith('/fail'):
