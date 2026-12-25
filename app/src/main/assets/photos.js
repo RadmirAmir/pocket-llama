@@ -850,12 +850,17 @@
     };
   });
   document.querySelector('.tabs').onkeydown = function (e) {
-    var i = tabs.indexOf(tab);
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      setTab(tabs[(i + (e.key === 'ArrowRight' ? 1 : 3)) % 4]);
-      $(tab + 'Tab').focus();
-      e.preventDefault();
-    }
+    const i = tabs.indexOf(tab);
+    const count = tabs.length;
+    let next;
+    if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = count - 1;
+    else if (e.key === 'ArrowRight') next = (i + 1) % count;
+    else if (e.key === 'ArrowLeft') next = (i - 1 + count) % count;
+    else return;
+    e.preventDefault();
+    setTab(tabs[next]);
+    $(tab + 'Tab').focus();
   };
   $('engine').onchange = function () {
     mutate('engine', { engine: this.value });

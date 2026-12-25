@@ -241,6 +241,21 @@ module.exports = async function notesUI() {
         await page.setViewportSize({ width: 393, height: 334 });
         check(await tapTarget('#doneEditing'), 'Done stays above the keyboard');
         await page.setViewportSize({ width: 393, height: 852 });
+        for (const [width, height] of [
+          [320, 300],
+          [393, 334],
+          [640, 250]
+        ]) {
+          await page.setViewportSize({ width, height });
+          for (const scale of [100, 130, 160]) {
+            await page.evaluate((s) => (document.documentElement.style.fontSize = s + '%'), scale);
+            await page.locator('#noteTitle').fill('Новая заметка '.repeat(13));
+            for (const id of ['noteTitle', 'noteBody', 'checklist', 'doneEditing'])
+              check(await tapTarget('#' + id), [id, width, height, scale].join(' '));
+          }
+        }
+        await page.evaluate(() => (document.documentElement.style.fontSize = '100%'));
+        await page.setViewportSize({ width: 393, height: 852 });
         await page.locator('#noteTitle').fill('Ваши заметки');
         const payload = await page.locator('#noteBody').evaluate((n) => {
           n.value = 'длинный текст — abc\n'.repeat(9000);
