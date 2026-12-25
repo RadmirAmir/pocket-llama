@@ -1,7 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 project(pocket_llama C CXX)
+option(POCKET_ARM_BENCH "Run the portable CPU entry point on a Linux ARM64 test host" OFF)
 if(NOT ANDROID)
-    message(FATAL_ERROR "Use the Android NDK toolchain")
+    if(NOT POCKET_ARM_BENCH OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux"
+       OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
+        message(FATAL_ERROR "Use the Android NDK toolchain")
+    endif()
 endif()
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
