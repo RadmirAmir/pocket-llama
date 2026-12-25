@@ -88,6 +88,13 @@ public final class AndroidLlmActivity extends Activity {
                     store.apiKey(),
                     RuntimeState.chatProfile,
                     line -> Log.i(TAG, line));
+            long meetingStart = SystemClock.elapsedRealtime();
+            MeetingScenario.verify(
+                    config.port, store.apiKey(), config.contextPerSlot, false, p -> {});
+            Log.i(
+                    TAG,
+                    "PASS Android meeting evidence and checkpoint elapsed_ms="
+                            + (SystemClock.elapsedRealtime() - meetingStart));
         } finally {
             long stop = SystemClock.elapsedRealtime();
             server.cancel();

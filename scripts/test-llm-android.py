@@ -25,12 +25,13 @@ def sources(tmp):
         'package dev.pocketllama; final class LlmFixture { static final String SHA256 = "'
         + MODEL['sha256'] + '"; }', encoding='utf-8')
     return [
-        fixture, ROOT / 'tests/AndroidLlmActivity.java', ROOT / 'tests/BilingualChatIntegration.java',
+        fixture, ROOT / 'tests/AndroidLlmActivity.java', ROOT / 'tests/MeetingScenario.java', ROOT / 'tests/BilingualChatIntegration.java',
         *sorted((SRC / 'core').glob('*.java')),
         *(SRC / (name + '.java') for name in (
             'I18n', 'LlamaServer', 'ServerMonitor', 'MemorySnapshot', 'RuntimeState', 'ChatApi',
             'ConfigStore', 'DistributionConfig', 'models/ModelCatalog', 'inference/NativeProcess',
-            'voice/ModelLease', 'photo/EncryptedFiles', 'security/Vault', 'security/EncryptedPreferences',
+            'voice/LocalSummary', 'voice/SummarySource', 'voice/MeetingEvidence', 'voice/MeetingNotes',
+            'voice/VideoSummaryEvidence', 'voice/ModelLease', 'photo/EncryptedFiles', 'security/Vault', 'security/EncryptedPreferences',
             'security/VaultMigration', 'security/LegacyWav', 'security/ChunkedFile'))
     ]
 
@@ -79,4 +80,4 @@ if __name__ == '__main__':
         fetch(MODEL['url'], WEIGHTS, MODEL['sha256'], MODEL['bytes'], timeout=300)
     else:
         exercise(PACKAGE, ACTIVITY, build, 'PocketLlmTest', 'PASS Android local inference',
-                 timeout=350, provision=provision)
+                 timeout=950, provision=provision)
