@@ -52,7 +52,6 @@ with tempfile.TemporaryDirectory() as directory:
             remaining = next_news - time.monotonic()
             if remaining > 0:
                 time.sleep(remaining)
-            next_news = time.monotonic() + 12.0
         start = time.monotonic()
         try:
             result = search.search(app, query, language, mode)
@@ -64,6 +63,9 @@ with tempfile.TemporaryDirectory() as directory:
             row = {"query": query, "mode": mode, "sources": 0, "error": failure.code,
                    "diagnostics": failure.diagnostics}
         row["seconds"] = round(time.monotonic() - start, 3)
+        # A timeout can consume most of an interval measured from request start.
+        if mode == "news":
+            next_news = time.monotonic() + 12.0
         report["queries"].append(row)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")

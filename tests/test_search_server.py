@@ -19,6 +19,7 @@ import unittest
 from unittest.mock import patch
 import urllib.error
 import urllib.request
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 source = Path(sys.argv.pop(1)) if len(sys.argv) > 1 and not sys.argv[1].startswith('-') else None
@@ -35,6 +36,18 @@ spec.loader.exec_module(search)
 
 
 class ProviderUrlTests(unittest.TestCase):
+    def test_news_locale_does_not_change_the_feed_or_query(self):
+        for lang, header in [('ru', 'ru-RU,ru;q=0.9'), ('en', 'en-US,en;q=0.9')]:
+            query = 'Нефтекамск & science + news? #2026'
+            params = search.rss_request('bing news rss')(query, {'language': lang, 'headers': {}})
+            url = urlsplit(params['url'])
+            self.assertEqual((url.scheme, url.netloc, url.path), ('https', 'www.bing.com', '/news/search'))
+            self.assertEqual(parse_qs(url.query), {'q': [query], 'format': ['rss']})
+            self.assertEqual(params['headers']['Accept-Language'], header)
+            self.assertEqual(params['headers']['User-Agent'], search.APP_AGENT)
+            general = search.rss_request('bing rss')(query, {'language': lang, 'headers': {}})
+            self.assertEqual(parse_qs(urlsplit(general['url']).query)['mkt'], [header.split(',')[0]])
+
     def test_browser_address_syntax(self):
         for url in ("https://example.org:0/",
                     "https://example.org:/",
@@ -212,6 +225,11 @@ class SearchServerTests(unittest.TestCase):
     def test_rss_does_not_resolve_entities_or_accept_html(self):
         import httpx
         from searx.extended_types import SXNG_Response
+        script = SXNG_Response(200, content=b' <SCRIPT type="text/javascript">if (1 < 2)</SCRIPT>',
+                               headers={'content-type': 'application/xml'},
+                               request=httpx.Request('GET', 'https://example.org/rss'))
+        with self.assertRaisesRegex(ValueError, 'not an RSS response'):
+            search.rss_response(script)
         for raw in [b'<html><body>CAPTCHA</body></html>', b'<rss><channel><item><title>Title</title><link>file:///etc/passwd</link></item></channel></rss>']:
             response = SXNG_Response(200, content=raw, request=httpx.Request('GET', 'https://example.org/rss'))
             try:

@@ -45,11 +45,15 @@ def rss_request(name):
             fields = {"q": query, "hl": "ru" if russian else "en-US",
                       "gl": "RU" if russian else "US", "ceid": "RU:ru" if russian else "US:en"}
             params["url"] = "https://news.google.com/rss/search?" + urlencode(fields)
+        elif name == "bing news rss":
+            # Market parameters can return an interactive page labelled XML.
+            # Keep the feed URL canonical and express the locale in the header.
+            params["url"] = "https://www.bing.com/news/search?" + urlencode({"q": query, "format": "rss"})
+            params["headers"]["Accept-Language"] = "ru-RU,ru;q=0.9" if russian else "en-US,en;q=0.9"
         else:
-            path = "/news/search" if name == "bing news rss" else "/search"
-            params["url"] = "https://www.bing.com" + path + "?" + urlencode({
-                "q": query, "format": "rss", "setlang": "ru-RU" if russian else "en-US",
-                "mkt": "ru-RU" if russian else "en-US"})
+            locale = "ru-RU" if russian else "en-US"
+            params["url"] = "https://www.bing.com/search?" + urlencode({
+                "q": query, "format": "rss", "setlang": locale, "mkt": locale})
         params["method"] = "GET"
         params["headers"]["User-Agent"] = APP_AGENT
         params["headers"]["Accept"] = "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8"
@@ -64,6 +68,8 @@ def rss_response(response):
     raw = response.content
     if len(raw) > MAX_RESPONSE:
         raise ValueError("oversized RSS")
+    if re.match(br"\s*<(?:script|html|!doctype\s+html)\b", raw, re.I):
+        raise ValueError("not an RSS response")
     # Never load DTDs, resolve entities, fetch linked pages or decode Google
     # article redirects. Provider content stays quoted, bounded evidence.
     parser = etree.XMLParser(resolve_entities=False, load_dtd=False, no_network=True)
