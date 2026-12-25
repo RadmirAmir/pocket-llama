@@ -102,12 +102,29 @@ public final class ConfigStore {
             throws IOException {
         String key = "modelHash:" + file.getName(),
                 stamp = file.length() + ":" + file.lastModified() + ":";
-        String cached = prefs.getString(key, "");
+        // A download or an import can commit this receipt through another store.
+        String cached = prefs.reload().getString(key, "");
         if (cached.startsWith(stamp) && cached.substring(stamp.length()).matches("[a-f0-9]{64}"))
             return cached.substring(stamp.length());
         String hash = dev.pocketllama.core.ModelFingerprint.sha256(file, cancelled);
         prefs.edit().putString(key, stamp + hash).apply();
         return hash;
+    }
+
+    /**
+     * Reuse the digest of a completed catalog verification or a completed import. This caches
+     * diagnostic identity only. It cannot grant a catalog installation receipt.
+     */
+    public void rememberModelFingerprint(File model, String digest) {
+        if (!model.isFile()
+                || !model.getParentFile().equals(modelsDir())
+                || !digest.matches("[a-f0-9]{64}")) throw new IllegalArgumentException();
+        String stamp = model.length() + ":" + model.lastModified() + ":";
+        try {
+            prefs.edit().putString("modelHash:" + model.getName(), stamp + digest).apply();
+        } catch (IllegalStateException unavailable) {
+            // Optional cache. The server can always compute it on the next start.
+        }
     }
 
     /** Native server reads its API credential from stdin once; no plaintext key file or argv. */

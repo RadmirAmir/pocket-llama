@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.StatFs;
 import android.provider.OpenableColumns;
 
+import dev.pocketllama.core.Digests;
 import dev.pocketllama.core.GgufReader;
 
 import java.io.File;
@@ -67,6 +68,7 @@ public final class ModelImporter {
         if (base.length() > 80) base = base.substring(0, 80);
         String unique = base + "-" + UUID.randomUUID().toString().substring(0, 8);
         File pending = new File(dir, unique + ".part"), dest = new File(dir, unique + ".gguf");
+        java.security.MessageDigest digest = projector ? null : Digests.sha256();
         boolean completed = false;
         try {
             try (InputStream in = context.getContentResolver().openInputStream(uri);
@@ -82,6 +84,7 @@ public final class ModelImporter {
                     if (copied > free - 128L * 1024 * 1024)
                         throw new IOException("Недостаточно места");
                     out.write(buf, 0, n);
+                    if (digest != null) digest.update(buf, 0, n);
                     long now = android.os.SystemClock.elapsedRealtime();
                     if (now - lastUpdate > 500) {
                         progress.update(copied, expected);
@@ -109,9 +112,12 @@ public final class ModelImporter {
             if (!projector && isProjector)
                 throw new IOException(
                         "Это mmproj. Импортируйте его кнопкой mmproj, а основную модель —"
-                            + " отдельно.");
-            if (!pending.renameTo(dest)) throw new IOException("Нельзя завершить импорт");
+                                + " отдельно.");
+            if (Thread.currentThread().isInterrupted()) throw new IOException("Импорт отменён");
+            if (dest.exists() || !pending.renameTo(dest))
+                throw new IOException("Нельзя завершить импорт");
             completed = true;
+            if (digest != null) store.rememberModelFingerprint(dest, Digests.hex(digest.digest()));
             return dest;
         } finally {
             if (!completed) pending.delete();

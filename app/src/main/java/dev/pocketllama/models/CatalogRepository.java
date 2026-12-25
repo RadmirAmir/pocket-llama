@@ -15,6 +15,8 @@ import java.nio.file.*;
 
 public final class CatalogRepository {
     private final Context context;
+    // The packaged bytes cannot change during this repository's lifetime.
+    private ModelCatalog bundled;
 
     public CatalogRepository(Context c) {
         context = c.getApplicationContext();
@@ -37,7 +39,7 @@ public final class CatalogRepository {
     }
 
     public ModelCatalog load() throws Exception {
-        ModelCatalog bundled = verify(asset("model-catalog/catalog.signed.json"));
+        if (bundled == null) bundled = verify(asset("model-catalog/catalog.signed.json"));
         File cache = new File(root(), "catalog.signed.json");
         if (cache.isFile())
             try (InputStream in = new FileInputStream(cache)) {
@@ -88,7 +90,8 @@ public final class CatalogRepository {
 
     public boolean installed(ModelCatalog.Entry e) {
         File f = target(e), stamp = new File(root(), e.sha256 + ".verified");
-        if (!f.isFile() || f.length() != e.bytes || !stamp.isFile()) return false;
+        if (!f.isFile() || f.length() != e.bytes || !stamp.isFile() || stamp.length() > 96)
+            return false;
         try {
             return new String(Files.readAllBytes(stamp.toPath()), StandardCharsets.US_ASCII)
                     .equals(e.sha256 + ":" + f.lastModified());
@@ -103,6 +106,7 @@ public final class CatalogRepository {
         write(
                 new File(root(), e.sha256 + ".verified"),
                 (e.sha256 + ":" + f.lastModified()).getBytes(StandardCharsets.US_ASCII));
+        new ConfigStore(context).rememberModelFingerprint(f, e.sha256);
     }
 
     public JSONObject snapshot() throws Exception {
@@ -191,11 +195,21 @@ public final class CatalogRepository {
     }
 
     static void write(File target, byte[] bytes) throws Exception {
-        File part = new File(target.getPath() + ".tmp");
-        try (FileOutputStream out = new FileOutputStream(part)) {
-            out.write(bytes);
-            out.getFD().sync();
+        // All readers use the stable path. Publish from the same directory so a
+        // concurrent snapshot never sees a partially written progress or catalog file.
+        File temporary = new File(target.getPath() + ".tmp");
+        try {
+            try (FileOutputStream output = new FileOutputStream(temporary)) {
+                output.write(bytes);
+                output.getFD().sync();
+            }
+            Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            if (temporary.exists()) temporary.delete();
         }
-        Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
 }

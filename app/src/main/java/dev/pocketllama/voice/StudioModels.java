@@ -152,7 +152,7 @@ final class StudioModels {
     }
 
     String downloadId(JSONObject a) throws Exception {
-        dev.pocketllama.models.ModelCatalog.Entry entry = catalog.load().find(a.getString("id"));
+        String requested = a.getString("id");
         JSONObject snapshot = catalog.snapshot();
         if (snapshot.getJSONObject("download").optBoolean("active"))
             throw new IOException(I18n.t("Сначала приостановите текущую загрузку"));
@@ -160,7 +160,7 @@ final class StudioModels {
         JSONArray models = snapshot.getJSONArray("models");
         for (int i = 0; i < models.length(); i++) {
             JSONObject m = models.getJSONObject(i);
-            if (m.getString("id").equals(entry.id)) {
+            if (m.getString("id").equals(requested)) {
                 if (!m.getBoolean("compatible")) throw new IOException(m.optString("warning"));
                 if (!m.getBoolean("hasSpace"))
                     throw new IOException(I18n.t("Недостаточно места для модели"));
@@ -168,7 +168,7 @@ final class StudioModels {
             }
         }
         if (!allowed) throw new IOException(I18n.t("Модель недоступна"));
-        return entry.id;
+        return requested;
     }
 
     String source(String id) throws Exception {

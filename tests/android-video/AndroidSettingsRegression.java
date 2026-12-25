@@ -53,6 +53,31 @@ public final class AndroidSettingsRegression {
         } finally {
             pool.shutdownNow();
         }
+        File probe = new File(left.modelsDir(), "synthetic.gguf");
+        Files.write(probe.toPath(), new byte[] {97, 98, 99});
+        String verified = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        left.rememberModelFingerprint(probe, verified);
+        check(
+                right.modelFingerprint(
+                                probe,
+                                () -> {
+                                    throw new AssertionError("rehashing verified model");
+                                })
+                        .equals(verified),
+                "reuse verified bytes across settings instances");
+        long changed = probe.lastModified() + 10000;
+        Files.write(probe.toPath(), new byte[] {1, 2, 3});
+        check(probe.setLastModified(changed), "advance model timestamp");
+        String replaced = right.modelFingerprint(probe, () -> false);
+        check(!verified.equals(replaced), "same-size replacement invalidates fingerprint");
+        Files.write(probe.toPath(), new byte[] {1, 2, 3, 4});
+        check(
+                probe.setLastModified(changed)
+                        && !replaced.equals(left.modelFingerprint(probe, () -> false)),
+                "size invalidation");
+        Files.delete(probe.toPath());
+        System.out.println(
+                "PASS: verified model hash reuse and recheck after timestamp or length change");
         EncryptedPreferences.Editor items = p.edit();
         String stamp = new String(new char[120]).replace('\0', 'x');
         for (int i = 0; i < 650; i++) items.putString("modelHash:" + i, stamp);
@@ -76,6 +101,6 @@ public final class AndroidSettingsRegression {
                 "oversize saves leave prior state intact");
         System.out.println(
                 "PASS: encrypted settings, concurrent creation, coherent reads, bounded cache and"
-                    + " persistence");
+                        + " persistence");
     }
 }
