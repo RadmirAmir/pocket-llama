@@ -11,6 +11,13 @@ spec.loader.exec_module(probe)
 
 
 class PreviewActions(unittest.TestCase):
+    def test_camera_positions(self):
+        self.assertTrue(probe.camera_separated('[32,66][700,520]', '[20,660][760,770]', False))
+        self.assertTrue(probe.camera_separated('[10,80][500,410]', '[510,260][740,390]', True))
+        self.assertFalse(probe.camera_separated('[10,80][565,410]', '[510,260][740,390]', True))
+        self.assertFalse(probe.camera_separated('[10,80][500,410]', '[30,215][540,310]', False))
+        self.assertFalse(probe.camera_separated('[10,80][10,80]', '[510,260][740,390]', True))
+
     def test_input_visibility(self):
         for display, method, expected in (
             ("type=ime frame=[1,2] visible=false", "mInputShown=true", False),

@@ -239,6 +239,32 @@ def reader():
     print('PASS stopped enrollment on background and returned to empty reader, no saved voice',flush=True)
 
 
+def camera_separated(frame, button, sideways):
+    x, y, right, bottom = map(int, re.findall(r'-?\d+', frame))
+    l, t, r, b = map(int, re.findall(r'-?\d+', button))
+    if min(right-x, bottom-y, r-l, b-t) < 48:
+        return False
+    return right <= l if sideways else bottom <= t
+
+
+def camera_layout(sideways, pages):
+    preview = matches('Camera preview', 'Предпросмотр камеры')
+    capture = matches('Capture page', 'Снять страницу')
+    done = matches('Done · ' + str(pages), 'Готово · ' + str(pages))
+    bounds = {}
+    for attempt in range(10):
+        nodes = [n for n in snapshot() if n.get('package') == PACKAGE]
+        frame = next((n for n in nodes if preview(n)), None)
+        button = next((n for n in nodes if capture(n) and n.get('enabled') == 'true'), None)
+        if frame and button and any(done(n) for n in nodes):
+            bounds = {'frame': frame['bounds'], 'shutter': button['bounds']}
+            if camera_separated(bounds['frame'], bounds['shutter'], sideways):
+                print('Camera layout', 'side' if sideways else 'bottom', pages, bounds, flush=True)
+                return button
+        time.sleep(.3)
+    raise AssertionError(f'Camera layout mismatch, side={sideways}, pages={pages}, bounds={bounds}')
+
+
 def scanner():
     # The runner explicitly uses the software camera, without a host webcam.
     assert any(shell('getprop', key)=='1' for key in ('ro.kernel.qemu','ro.boot.qemu'))
@@ -260,16 +286,32 @@ def scanner():
     await_activity('PhotoCameraActivity')
     shutter=matches('Capture page','Снять страницу')
     can_capture=lambda n: shutter(n) and n.get('enabled')=='true'
-    tap(find('first live camera preview',can_capture,12))
+    find('first live camera preview',can_capture,12)
+    tap(camera_layout(False, 0))
     find('first encrypted page',matches('Done · 1','Готово · 1'),10)
     print('PASS installed Camera2 permission and first encrypted page',flush=True)
     shell('input','keyevent','KEYCODE_HOME')
     time.sleep(3)
     launch('PhotoCameraActivity')
     find('reopened camera preview',can_capture,12)
-    tap(find('document edges',matches('Document edges','Границы документа')))
-    tap(find('second live camera preview',can_capture))
-    find('second encrypted page',matches('Done · 2','Готово · 2'),10)
+    edges = matches('Document edges', 'Границы документа')
+    tap(find('document edges', edges))
+    previous = shell('wm', 'user-rotation')
+    assert re.fullmatch(r'free|lock [0-3]', previous), 'Unexpected emulator rotation'
+    try:
+        shell('wm', 'user-rotation', 'lock', '1')
+        camera_layout(True, 1)
+        find('document edges remain enabled', lambda n: edges(n) and n.get('checked') == 'true')
+        tap(camera_layout(True, 1))
+        find('second encrypted page', matches('Done · 2', 'Готово · 2'), 10)
+        # A half-turn changes display orientation without resizing the surface.
+        shell('wm', 'user-rotation', 'lock', '3')
+        camera_layout(True, 2)
+        shell('wm', 'user-rotation', 'lock', '0')
+        camera_layout(False, 2)
+        print('PASS rotated Camera2, unobstructed preview, shutter, edge setting and page count', flush=True)
+    finally:
+        shell('wm', 'user-rotation', *previous.split())
     shell('input','keyevent','KEYCODE_BACK')
     await_activity('PhotoActivity')
     find('document after Back',matches('addCamera','＋ Снять страницу','＋ Capture page','＋ Capture a page'))

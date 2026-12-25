@@ -75,6 +75,11 @@ final class ScanCamera implements AutoCloseable {
                     });
     }
 
+    void refreshOrientation() {
+        Stream stream = requested;
+        if (stream != null) worker.post(stream::refreshOrientation);
+    }
+
     void capture(int rotation) {
         Stream stream = requested;
         if (stream != null) worker.post(() -> stream.capture(rotation));
@@ -198,12 +203,7 @@ final class ScanCamera implements AutoCloseable {
                                     return;
                                 }
                                 session = s;
-                                if (repeat())
-                                    main.post(
-                                            () -> {
-                                                if (requested == Stream.this)
-                                                    listener.ready(preview, sensor, flash);
-                                            });
+                                if (repeat()) reportReady();
                             }
 
                             @Override
@@ -269,8 +269,35 @@ final class ScanCamera implements AutoCloseable {
             }
         }
 
+        private void reportReady() {
+            int angle = sensor;
+            main.post(
+                    () -> {
+                        if (requested == this) listener.ready(preview, angle, flash);
+                    });
+        }
+
+        // SENSOR_ORIENTATION can change on a foldable even while its camera remains open.
+        // Query the service on the camera worker, never from a per-frame callback.
+        private void refreshOrientation() {
+            if (Build.VERSION.SDK_INT < 32 || !live() || device == null) return;
+            try {
+                Integer current =
+                        manager.getCameraCharacteristics(device.getId())
+                                .get(CameraCharacteristics.SENSOR_ORIENTATION);
+                if (current != null && current != sensor) {
+                    sensor = current;
+                    if (session != null) reportReady();
+                }
+            } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
+                fail(I18n.t("Камера недоступна"));
+            }
+        }
+
         private void capture(int rotation) {
             if (!live() || shot != null) return;
+            refreshOrientation();
+            if (!live()) return;
             try {
                 CaptureRequest.Builder r =
                         request(CameraDevice.TEMPLATE_STILL_CAPTURE, reader.getSurface());

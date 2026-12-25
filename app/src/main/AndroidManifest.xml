@@ -31,8 +31,8 @@
             <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /></intent-filter>
         </activity>
         <activity android:name="dev.pocketllama.notes.NotesActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|fontScale|screenLayout|smallestScreenSize" android:windowSoftInputMode="adjustResize" />
-        <activity android:name="dev.pocketllama.photo.PhotoActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name="dev.pocketllama.photo.PhotoCameraActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="dev.pocketllama.photo.PhotoActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+        <activity android:name="dev.pocketllama.photo.PhotoCameraActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
         <service android:name="dev.pocketllama.photo.OcrService" android:process=":ocr" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started offline multipage OCR, layout and table recognition. Encrypted app-private files, bounded processing, checkpoints and cancellation." />
         </service>

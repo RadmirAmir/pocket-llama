@@ -52,29 +52,24 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
     }
 
     private void content() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(20, 23, 22));
-        root.setPadding(dp(14), 0, dp(14), dp(12));
         LinearLayout top = new LinearLayout(this);
         Button close = button(I18n.t("‹ Документ"));
         close.setOnClickListener(v -> finishScan());
-        top.addView(close, new LinearLayout.LayoutParams(0, dp(52), 1));
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setMinimumHeight(dp(52));
+        top.addView(close, new LinearLayout.LayoutParams(0, -2, 1));
         done = button(I18n.t("Готово"));
         done.setOnClickListener(v -> finishScan());
-        top.addView(done, new LinearLayout.LayoutParams(-2, dp(52)));
-        root.addView(top);
+        top.addView(done, new LinearLayout.LayoutParams(-2, -2));
         stage = new FrameLayout(this);
         preview = new FrameLayout(this);
         texture = new TextureView(this);
+        texture.setContentDescription(I18n.t("Предпросмотр камеры"));
         overlay = new PageBoundary(this);
         preview.addView(texture, new FrameLayout.LayoutParams(-1, -1));
         preview.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
         stage.addView(preview, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         stage.addOnLayoutChangeListener((v, a, b, c, d, e, f, g, h) -> fit());
-        LinearLayout options = new LinearLayout(this);
-        options.setGravity(Gravity.CENTER_VERTICAL);
         auto = new Switch(this);
         auto.setText(I18n.t("Границы документа"));
         auto.setTextColor(Color.WHITE);
@@ -99,7 +94,6 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
                                             "Снимок целиком · обрезку можно настроить в"
                                                     + " документе"));
                 });
-        options.addView(auto, new LinearLayout.LayoutParams(0, dp(56), 1));
         flash = button(I18n.t("Вспышка"));
         flash.setContentDescription(I18n.t("Включить фонарик камеры"));
         flash.setEnabled(false);
@@ -108,9 +102,11 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
                     torch = !torch;
                     camera.torch(torch);
                     flash.setText(torch ? I18n.t("Свет: вкл.") : I18n.t("Свет: выкл."));
+                    flash.setContentDescription(
+                            torch
+                                    ? I18n.t("Выключить фонарик камеры")
+                                    : I18n.t("Включить фонарик камеры"));
                 });
-        options.addView(flash);
-        root.addView(options);
         hint = new TextView(this);
         hint.setText(I18n.t("Снимайте страницы по очереди · до 50 в документе"));
         hint.setTextColor(Color.rgb(204, 211, 203));
@@ -118,7 +114,7 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
         hint.setMinLines(2);
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(dp(8), dp(8), dp(8), dp(10));
-        root.addView(hint);
+        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         shutter = button(I18n.t("Снять страницу"));
         shutter.setTextColor(Color.rgb(20, 23, 22));
         shutter.setTextSize(18);
@@ -126,7 +122,10 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
                 android.content.res.ColorStateList.valueOf(Color.rgb(242, 242, 226)));
         shutter.setEnabled(false);
         shutter.setOnClickListener(v -> capture());
-        root.addView(shutter, new LinearLayout.LayoutParams(-1, dp(64)));
+        shutter.setMinHeight(dp(64));
+        ScanViewport root = new ScanViewport(this, top, stage, auto, flash, hint, shutter);
+        root.setBackgroundColor(Color.rgb(20, 23, 22));
+        root.setPadding(dp(14), 0, dp(14), dp(12));
         setContentView(root);
         getWindow()
                 .getDecorView()
@@ -215,6 +214,9 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
     private Button button(String label) {
         Button b = new Button(this);
         b.setText(label);
+        b.setAllCaps(false);
+        b.setMinWidth(dp(48));
+        b.setMaxLines(2);
         b.setTextColor(Color.WHITE);
         b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));
         b.setMinHeight(dp(48));
@@ -241,24 +243,29 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
     }
 
     private int rotation() {
-        return getWindowManager().getDefaultDisplay().getRotation() * 90;
+        Display display = texture.getDisplay();
+        return display == null ? displayRotation : display.getRotation() * 90;
     }
 
     private void fit() {
         if (previewSize == null || stage.getWidth() < 1 || stage.getHeight() < 1) return;
         displayRotation = rotation();
         int relative = (sensorOrientation - displayRotation + 360) % 360;
-        double ratio = (double) previewSize.getWidth() / previewSize.getHeight();
-        if (relative % 180 != 0) ratio = 1 / ratio;
-        int w = stage.getWidth(), h = (int) Math.round(w / ratio);
-        if (h > stage.getHeight()) {
-            h = stage.getHeight();
-            w = (int) Math.round(h * ratio);
-        }
+        Size bounds = ScanViewport.fit(previewSize, relative, stage.getWidth(), stage.getHeight());
+        int w = bounds.getWidth(), h = bounds.getHeight();
         if (preview.getWidth() != w || preview.getHeight() != h)
             preview.setLayoutParams(new FrameLayout.LayoutParams(w, h, Gravity.CENTER));
         transform(w, h);
         overlay.reset();
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration updated) {
+        super.onConfigurationChanged(updated);
+        if (camera == null) return;
+        stage.requestApplyInsets();
+        camera.refreshOrientation();
+        fit();
     }
 
     private void transform(int w, int h) {
