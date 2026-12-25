@@ -440,7 +440,14 @@ def chat_back():
     raise AssertionError('Chat did not take focus with a closed keyboard')
 
 
-def chat_editor(expected=None):
+def chat_editor(expected=None, observer=None):
+    if observer:
+        step = {None: 'new', 'chat42': 'saved', 'chat42x': 'edited'}[expected]
+        try:
+            return observer.locate(shell, step)
+        except AssertionError:
+            trace_back()
+            raise
     # A WebView can present its landmarks before it exposes the virtual form
     # controls. Inspect both accessibility trees and distinguish a missing editor
     # from an editor with the wrong draft. Never type over a failed assertion.
@@ -469,30 +476,39 @@ def chat_editor(expected=None):
 
 
 def chat():
+    # One connection per control, held until its virtual descendants are ready.
+    # The minimum-API test also exercises the stock uiautomator path.
+    observer = None
+    if int(shell('getprop', 'ro.build.version.sdk')) >= 34:
+        import chat_window_probe as observer
+        observer.install()
     open_chat = matches('navChat', 'Chat', 'Чат')
     tap(find('chat tab', open_chat))
     await_activity('ChatActivity')
-    tap(chat_editor())
+    tap(chat_editor(observer=observer))
     shell('input', 'text', 'chat42')
     shell('input', 'keyevent', 'KEYCODE_HOME')
     time.sleep(2)
     launch('ChatActivity')
     draft = 'chat42'
-    chat_editor(draft)
+    chat_editor(draft, observer)
     # The keyboard may own the first Back. Use the app button first, then
     # check the system handler without a keyboard after a fresh reopen.
-    tap(find('chat back', matches('back', 'Back to recordings', 'Назад к записям')))
+    if observer:
+        tap(observer.locate(shell, 'back'))
+    else:
+        tap(find('chat back', matches('back', 'Back to recordings', 'Назад к записям')))
     await_activity('VoiceActivity')
     for iteration in range(3):
         tap(find('chat tab after Back', open_chat))
         await_activity('ChatActivity')
-        saved = chat_editor(draft)
+        saved = chat_editor(draft, observer)
         if iteration == 1:
             tap(saved)
             shell('input', 'keyevent', 'KEYCODE_MOVE_END')
             shell('input', 'text', 'x')
             draft = 'chat42x'
-            chat_editor(draft)
+            chat_editor(draft, observer)
         chat_back()
         print('PASS chat system Back on reopen', iteration + 1, flush=True)
     print('PASS installed chat, encrypted draft, Home, toolbar and system Back', flush=True)

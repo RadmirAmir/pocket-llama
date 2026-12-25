@@ -10,7 +10,26 @@ probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)
 
 
+window_spec = importlib.util.spec_from_file_location('window_probe', script.with_name('chat_window_probe.py'))
+observer = importlib.util.module_from_spec(window_spec)
+window_spec.loader.exec_module(observer)
+
+
 class PreviewActions(unittest.TestCase):
+    def test_observer_uses_only_control_bounds_and_expected_state(self):
+        report = ('INSTRUMENTATION_RESULT: pocketBounds=[84,2300][1220,2540]\n'
+                  'INSTRUMENTATION_RESULT: pocketTrace=nodes=9 missing=0 web=true\n'
+                  'INSTRUMENTATION_CODE: -1')
+        with patch.object(probe, 'shell', return_value=report) as shell:
+            self.assertEqual(probe.chat_editor('chat42x', observer),
+                             {'bounds': '[84,2300][1220,2540]', 'enabled': 'true'})
+            self.assertEqual(shell.call_args.args[-3:], ('state', 'edited', observer.COMPONENT))
+        for bad in ('', report.replace('CODE: -1', 'CODE: 0'), report.replace('Bounds', 'Missing')):
+            with self.assertRaises(AssertionError):
+                observer.locate(lambda *args: bad, 'saved')
+        with self.assertRaises(ValueError):
+            observer.locate(None, 'unexpected')
+
     def test_editor_must_show_the_saved_draft(self):
         view = {'package': probe.PACKAGE, 'class': 'android.view.View', 'resource-id': 'composer'}
         editor = dict(view, **{'class': 'android.widget.EditText', 'resource-id': 'input',
