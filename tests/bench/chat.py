@@ -76,9 +76,27 @@ def summarize(tasks, row):
     row.update(counts)
 
 
+def resident_kib(pid):
+    # The kernel's high water mark includes mapped GGUF pages. Record the
+    # anonymous and file-backed parts separately once the server is warm.
+    if platform.system() != "Linux":
+        return {}
+    sample = {}
+    fields = {"RssAnon:": "anonKiB", "RssFile:": "fileKiB", "VmSwap:": "swapKiB"}
+    for line in Path(f"/proc/{pid}/status").read_text(encoding="ascii", errors="replace").splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[0] in fields and parts[2] == "kB":
+            sample[fields[parts[0]]] = int(parts[1])
+    return sample
+
+
 def evaluate(args, cp, name, path, pin, trial):
     verify_model(path, pin)
     flags = generation_flags(path, 2048, args.threads, args.batch, args.ubatch)
+    if args.weights == "no-repack":
+        flags.append("--no-repack")
+    elif args.weights == "read":
+        flags[flags.index("--load-mode") + 1] = "none"
     start = time.perf_counter()
     seed = 42 + trial - 1
     with serve(args.server, flags, args.out / f"{name}-{trial}.log") as (client, proc):
@@ -89,6 +107,7 @@ def evaluate(args, cp, name, path, pin, trial):
         ], input=client.key + "\n", timeout=1200, check=True, text=True, encoding="utf8",
             stdout=subprocess.PIPE)
         peak = peak_kib(proc)
+        memory = resident_kib(proc.pid)
     results = [json.loads(line) for line in out.stdout.splitlines()]
 
     def median(key):
@@ -101,7 +120,7 @@ def evaluate(args, cp, name, path, pin, trial):
         "loadSeconds": round(ready, 3), "peakChildRssKiB": peak,
         "firstTextMs": median("first_text_ms"), "requestMs": median("request_ms"),
         "promptTokensPerSec": median("prompt_per_second"), "generatedTokensPerSec": median("predicted_per_second"),
-        "answers": results,
+        "weights": args.weights, **memory, "answers": results,
     }
 
 
@@ -113,6 +132,8 @@ def main():
     p.add_argument("--out", type=Path, default=ROOT / "build/bench/chat")
     p.add_argument("--jar", type=Path, default=ROOT / "build/test-deps/json.jar")
     p.add_argument("--names", nargs="+", choices=list(pins), default=list(pins))
+    p.add_argument("--weights", choices=("mmap", "no-repack", "read"), default="mmap",
+                   help="Default mmap, mmap without repacking, or read weights into memory")
     p.add_argument("--trials", type=int, default=3)
     p.add_argument("--replay", action="store_true", help="Re-score local responses, preserve original files")
     p.add_argument("--threads", type=int, default=4)
@@ -128,8 +149,10 @@ def main():
     settings = {"host": platform.system() + " " + platform.machine(), "threads": args.threads,
                 "batch": args.batch, "microbatch": args.ubatch, "tasksSha256": digest,
                 "runtimeLock": (ROOT / "llama.lock").read_text(encoding="utf-8").strip()}
+    settings["weights"] = args.weights
     if args.replay:
         report = read(args.out / "report.json")
+        report.setdefault("weights", "mmap")
         if any(report.get(k) != v for k, v in settings.items()):
             raise ValueError("Original run settings differ")
     cases = []
@@ -141,6 +164,8 @@ def main():
             file = args.out / f"{name}-{trial}.json"
             if args.replay:
                 row = read(file)
+                if row.get("weights", "mmap") != args.weights:
+                    raise ValueError("Unmatched weight setting")
                 if row["candidate"] != name or row["sha256"] != pin["sha256"] or row["seed"] != 41 + trial:
                     raise ValueError("Unmatched local reply cache")
             else:

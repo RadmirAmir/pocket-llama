@@ -17,8 +17,9 @@ build_worker() {
 }
 compare_chat() {
     local folder="$out/$1" label="$2"
+    echo "Chat flags: $1, weights: ${3:-mmap}"
     python3 tests/bench/chat.py --trials 2 --server "$out/pocket-cpu" --models "$out" \
-      --out "$folder" --names fast balanced
+      --out "$folder" --weights "${3:-mmap}" --names fast balanced
     for log in "$folder"/*.log; do
         grep -F "$label" "$log"
     done
@@ -103,14 +104,18 @@ PY
     build_worker dot armv8.2-a+fp16+dotprod
     "$out/pocket-cpu" --version > "$out/dot-version.log" 2>&1
     if grep -F 'Pocket Llama CPU: fast (FP16 + DOTPROD)' "$out/dot-version.log"; then
-        compare_chat answers-dot 'Pocket Llama CPU: fast (FP16 + DOTPROD)'
+        for weights in mmap no-repack read; do
+            compare_chat "answers-dot-$weights" 'Pocket Llama CPU: fast (FP16 + DOTPROD)' "$weights"
+        done
     else
         echo 'DOTPROD unavailable on this ARM runner'
     fi
     build_worker fast armv8.2-a+fp16+dotprod+i8mm
     "$out/pocket-cpu" --version > "$out/fast-version.log" 2>&1
     if grep -F 'Pocket Llama CPU: fast (FP16 + DOTPROD + I8MM)' "$out/fast-version.log"; then
-        compare_chat answers-fast 'Pocket Llama CPU: fast (FP16 + DOTPROD + I8MM)'
+        for weights in mmap no-repack read; do
+            compare_chat "answers-fast-$weights" 'Pocket Llama CPU: fast (FP16 + DOTPROD + I8MM)' "$weights"
+        done
     else
         echo 'I8MM unavailable on this ARM runner'
     fi
