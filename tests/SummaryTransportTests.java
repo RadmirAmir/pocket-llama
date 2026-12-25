@@ -67,8 +67,7 @@ public final class SummaryTransportTests {
                 if(!target.equals("/v1/chat/completions"))throw new AssertionError(target);
                 if(fault&&mode.equals("frame")){send(s,200,"text/event-stream","data: {\"choices\":[{\"delta\":{\"content\":\"prefix",true);return;}
                 if(fault&&mode.equals("body")){send(s,200,"text/event-stream",event("{\"brief\":[",null),true);return;}
-                JSONObject fact=new JSONObject().put("text","Пилот состоится в пятницу.").put("sources",new JSONArray().put(1));
-                String result=new JSONObject().put("brief",new JSONArray().put(fact)).put("decisions",new JSONArray()).put("tasks",new JSONArray()).put("questions",new JSONArray()).toString();
+                String result=new JSONObject().put("brief",new JSONArray().put(1)).put("decisions",new JSONArray()).put("tasks",new JSONArray()).put("questions",new JSONArray()).toString();
                 String complete=event(result,null)+event("","stop");
                 if(mode.equals("terminal"))send(s,200,"text/event-stream",complete,true);
                 else send(s,200,"text/event-stream",complete+"data: [DONE]\n\n",false);

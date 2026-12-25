@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def inject_length(client):
     """Apply one shorter limit to the real authenticated streaming request."""
     calls = []
+    # Turn-ID replies often fit in 32 tokens. Force truncation before any complete schema.
+    cutoff = 8
 
     class Proxy(http.server.BaseHTTPRequestHandler):
         timeout = 15
@@ -50,7 +52,7 @@ def inject_length(client):
                 if self.path == "/v1/chat/completions":
                     calls.append(body["max_tokens"])
                     if len(calls) == 1:
-                        body["max_tokens"] = 32
+                        body["max_tokens"] = cutoff
             with client.stream(self.path, body, timeout=180) as response:
                 self.send_response(response.status)
                 self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
@@ -70,9 +72,9 @@ def inject_length(client):
         finally:
             proxy.shutdown()
             worker.join()
-    if len(calls) < 2 or calls[0] <= 32:
+    if len(calls) < 2 or calls[0] <= cutoff:
         raise AssertionError("Injected native length limit did not exercise recovery")
-    print("PASS injected 32-token cutoff recovered, real inference calls=" + str(len(calls)))
+    print(f"PASS injected {cutoff}-token cutoff recovered, real inference calls={len(calls)}")
 
 
 def main():
@@ -80,7 +82,7 @@ def main():
     p.add_argument("--server", required=True)
     p.add_argument("--model", required=True)
     p.add_argument("--json-jar", required=True)
-    p.add_argument("--inject-length", action="store_true", help="Exercise recovery after a 32-token limit")
+    p.add_argument("--inject-length", action="store_true", help="Exercise recovery after an 8-token limit")
     p.add_argument("--video-regression", action="store_true", help="Check video content and citation support")
     p.add_argument("--context", type=int)
     p.add_argument("--threads", type=int, default=4)

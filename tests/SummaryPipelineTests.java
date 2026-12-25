@@ -59,10 +59,14 @@ public final class SummaryPipelineTests {
                 || requests != first
                 || source.note(0, 0).contains("STALE_TAG"))
             throw new AssertionError("Incorrectly reused stale positional notes");
-        source.data.set(0, source.data.get(0).replace("reported", "selected"));
+        source.data.set(1, source.data.get(1).replace("reported", "selected"));
         new LocalSummary(source, port, "test", 2048).summarize(s -> {});
         if (requests != first + 1)
-            throw new AssertionError("Only the changed group needs inference");
+            throw new AssertionError("Unchanged excerpts reuse the downstream reduction");
+        source.data.set(0, source.data.get(0).replace("reported", "selected"));
+        String updated = new LocalSummary(source, port, "test", 2048).summarize(s -> {});
+        if (requests != first + 3 || !updated.contains("mark_1 selected"))
+            throw new AssertionError("Recompute the changed quote and its dependent final group");
     }
 
     static final class Source implements SummarySource {
@@ -158,7 +162,7 @@ public final class SummaryPipelineTests {
                                 body.getJSONArray("messages").getJSONObject(1).getString("content");
                         if (input.contains("STALE_TAG"))
                             throw new AssertionError("Stale checkpoint in prompt");
-                        if (input.contains("mark_")) {
+                        if (input.contains("mark_") && !input.contains("- [#")) {
                             java.util.regex.Matcher ids =
                                     java.util.regex.Pattern.compile("mark_(\\d+)").matcher(input);
                             int first = measuredTurns.size();
@@ -178,24 +182,15 @@ public final class SummaryPipelineTests {
                                         : properties
                                                 .getJSONObject("brief")
                                                 .getJSONObject("items")
-                                                .getJSONObject("properties")
-                                                .getJSONObject("sources")
-                                                .getJSONObject("items")
                                                 .getJSONArray("enum");
-                        JSONObject fact =
-                                new JSONObject()
-                                        .put("text", "Автор привёл два аргумента.")
-                                        .put(
-                                                "sources",
-                                                new JSONArray()
-                                                        .put(badCitation ? 99999 : ids.getInt(0)));
+                        int turn = badCitation ? 99999 : ids.getInt(0);
                         String json =
                                 (video
                                                 ? new JSONObject()
                                                         .put("points", new JSONArray().put(1))
                                                 : new JSONObject()
-                                                        .put("brief", new JSONArray().put(fact))
-                                                        .put("decisions", new JSONArray().put(fact))
+                                                        .put("brief", new JSONArray().put(turn))
+                                                        .put("decisions", new JSONArray().put(turn))
                                                         .put("tasks", new JSONArray())
                                                         .put("questions", new JSONArray()))
                                         .toString();
@@ -244,7 +239,8 @@ public final class SummaryPipelineTests {
             if (measureOnly) return;
             requests = 0;
             Source longSource = new Source();
-            for (int i = 1; i <= 60; i++)
+            // Compact source selections fit more chunks in the final prompt than full Markdown.
+            for (int i = 1; i <= 192; i++)
                 longSource.data.add("[#" + i + "] Спикер: " + "данные встречи ".repeat(25) + "\n");
             String summary = new LocalSummary(longSource, port, "test", 2048).summarize(s -> {});
             if (!summary.contains("[#")
@@ -305,7 +301,7 @@ public final class SummaryPipelineTests {
             System.out.println("PASS: Russian and English meeting/video summary formats");
             System.out.println(
                     "PASS: long summary budgets, hierarchical reduction, checkpoint reuse, citation"
-                        + " rejection, cancellation; inference calls="
+                            + " rejection, cancellation; inference calls="
                             + requests);
         } finally {
             server.stop(0);

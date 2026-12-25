@@ -1,179 +1,307 @@
 package dev.pocketllama.voice;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Evidence for one token-bounded prompt. Timecodes and speaker labels are metadata. Only a direct
- * first-person commitment lets us infer an owner from a speaker label. Ambiguous sentences remain
- * with the model. A short unambiguous statement can be quoted as-is without letting the model
- * change its polarity or invent a date.
+ * Short verbatim excerpts from one token-bounded group of turns. The model ranks turn numbers. It
+ * cannot write a quote, a name, a date or a link. Strong cues survive a missed selection; weaker
+ * ones need a vote in the matching section.
  */
 final class MeetingEvidence {
     enum Section {
-        BRIEF,
-        DECISIONS,
-        TASKS,
-        QUESTIONS
+        BRIEF("Кратко", "Overview"),
+        DECISIONS("Решения", "Decisions"),
+        TASKS("Задачи", "Tasks"),
+        QUESTIONS("Открытые вопросы", "Open questions");
+        private final String ru, en;
+
+        Section(String ru, String en) {
+            this.ru = ru;
+            this.en = en;
+        }
+
+        String title(boolean english) {
+            return english ? en : ru;
+        }
     }
 
     private static final Pattern TIMECODE =
             Pattern.compile("(?m)^(\\[#\\d{1,9}]) +\\d{2,}:\\d\\d:\\d\\d +");
+    // A dash denotes a verbatim selection forwarded by a previous pass.
     private static final Pattern TURN =
-            Pattern.compile("^\\[#(\\d{1,9})] +(?:([^:\\n]{1,80}): +)?(.+)$");
-    private static final Pattern DECISION =
-            Pattern.compile(
-                    "^(?:(?:(?:мы|все) )?(?:решили|договорились|утвердили|согласовали)|принято"
-                        + " решение|we (?:have )?(?:decided|agreed|approved))(?![\\p{L}\\p{N}])");
-    private static final Pattern UNRESOLVED =
-            Pattern.compile(
-                    "(?<![\\p{L}\\p{N}])(?:не"
-                        + " (?:согласован[оаы]?|принят[оаы]?|утвержд[её]н[оаы]?|реш[её]н[оаы]?|согласовали|утвердили|приняли)|not"
-                        + " (?:yet )?(?:approved|agreed|decided|resolved|adopted)|no decision"
-                        + " (?:was|has been) (?:made|taken)|still undecided)(?![\\p{L}\\p{N}])");
-    private static final Pattern COMMITMENT =
-            Pattern.compile(
-                    "^(?:я"
-                        + " (?:подготовлю|напишу|сделаю|проверю|соберу|пришлю|отправлю|вышлю|позвоню|обновлю|уточню|возьму"
-                        + " на себя|займусь|сдам|назначу|организую|передам)|i(?: will|['’]ll)"
-                        + " (?:prepare|write|do|check|collect|send|call|update|verify|take care"
-                        + " of|submit|schedule|organize|deliver|review))(?![\\p{L}\\p{N}])");
+            Pattern.compile("^(?:- )?\\[#(\\d{1,9})] +(?:([^:\\n]{0,80}): +)?(.+)$");
+    private static final Pattern BOUNDARY = Pattern.compile("(?<=[.!?…])\\s+(?=[\\p{Lu}«“\"\\d])");
+    private static final Pattern SPACE = Pattern.compile("[\\p{Cntrl}\\s]+");
+    private static final Pattern FILLER =
+            words(
+                    "^(?:хорошо|да|окей|отлично|понятно|ладно|супер|тогда|спасибо|доброе"
+                            + " утро|добрый"
+                            + " день|okay|ok|great|fine|yes|sure|good|so|well|right|thanks|thank"
+                            + " you|good morning)(?:, +|[.!…]*$)");
     private static final Pattern UNCERTAIN =
+            words(
+                    "[?;«»“”\"]|(?<![\\p{L}\\p{N}])(?:если|вроде|может|возможно|наверное|передумали|отменили|но|или|кроме|при"
+                        + " условии|пришла"
+                        + " идея|if|unless|might|maybe|but|or|except|provided|pending|cancelled|canceled|nothing|"
+                        + "hypothetically|would|could|perhaps|assuming|probably|never)(?![\\p{L}\\p{N}])");
+    private static final Pattern QUALIFIER =
+            words(
+                    "^(?:если|но|только при|при"
+                            + " условии|хотя|вообще-то|if|unless|but|except|provided|actually|only"
+                            + " if)\\b");
+    private static final Pattern DECISION =
+            words(
+                    "^(?:(?:(?:мы|все)"
+                            + " )?(?:решили|договорились|утвердили|согласовали|выбрали)|принято"
+                            + " решение|мы остановились на|we(?: have|['’]ve)?"
+                            + " (?:decided|agreed|approved|settled on)|the decision is|it was"
+                            + " decided)\\b");
+    private static final Pattern DECISION_HINT =
+            words(
+                    "^(?:(?:итак, |итого, |тогда"
+                        + " )?(?:фиксируем|оставляем|бер[её]м|принимаем|переносим|(?:мы"
+                        + " )?выбираем|решено|утверждаем|закрепляем|запускаем|останавливаемся"
+                        + " на)|agreed|final decision|we (?:keep|go"
+                        + " with|choose|move|settle|adopt|use|pick|switch|change|drop|accept|reject|raise|roll"
+                        + " out|set|launch|start|stick with)|we['’]re going with|we['’]ll go"
+                        + " with|it['’]s settled)\\b");
+
+    private static final Pattern UNRESOLVED =
+            words(
+                    "(?<![\\p{L}\\p{N}])(?:не"
+                        + " (?:согласован[оаы]?|принят[оаы]?|утвержд[её]н[оаы]?|реш[её]н[оаы]?|согласовали|утвердили|решили|приняли|определ[её]н[оаы]?|одобрен[оаы]?|договорились)|оста[её]тся"
+                        + " открытым|открытый вопрос|решения"
+                        + " нет|(?:not|hasn['’]t|haven['’]t|isn['’]t|wasn['’]t|weren['’]t) (?:yet"
+                        + " )?(?:been )?(?:approved|agreed|decided|resolved|adopted)|no decision"
+                        + " (?:was|has been) (?:made|taken)|still"
+                        + " (?:undecided|open|unresolved)|remains open|open question)\\b");
+    private static final String RU_ACTION =
+            "(?:подготовлю|напишу|сделаю|проверю|соберу|пришлю|отправлю|вышлю|позвоню|обновлю|уточню|возьму"
+                + " на себя|займусь|сдам|назначу|организую|передам|напечатаю|добавлю|составлю|"
+                + "зафиксирую|принесу|согласую|свяжусь|обсужу|выложу|запланирую|оформлю|проведу|посмотрю|разошлю)";
+    private static final String EN_ACTION =
+            "(?:prepare|write|do|check|collect|send|call|update|verify|take care"
+                + " of|submit|schedule|organize|deliver|review|print|create|set"
+                + " up|post|contact|share|bring|make|draft|publish|take|run|finish|confirm|message|book|order|ask|follow"
+                + " up|revise|sign|add|provide|arrange|test|fix|record|present)";
+    private static final Pattern COMMITMENT =
+            words(
+                    "^(?:я (?:тогда )?"
+                            + RU_ACTION
+                            + "|(?:and )?i(?: will|['’]ll| am going to|['’]m going to) "
+                            + EN_ACTION
+                            + ")\\b");
+    // Requests and less direct future forms require a matching task vote.
+    private static final String REQUEST_RU =
+            "(?:проверь|сделай|подготовь|пришли|отправь|согласуй|собери|уточни|обнови|напиши|передай|добавь|зафиксируй)(?:те)?";
+    private static final Pattern TASK_HINT =
+            words(
+                    "^(?:(?:and )?i(?: will|['’]ll| can) (?!not\\b|be\\b|have\\b)|please (?!do not"
+                        + " |don['’]t )|action item\\b|(?:(?:and )?(?:you|we)(?: will|['’]ll| need"
+                        + " to| have to|['’]re going to) )?"
+                            + EN_ACTION
+                            + "\\b|(?:[\\p{L}-]+, )?(?:пожалуйста,|прошу)"
+                            + " |(?:надо|необходимо|нужно) [а-яё]+ть\\b|(?:мне |нам )?поручено |я"
+                            + " (?:беру|планирую|могу) |"
+                            + REQUEST_RU
+                            + "\\b)");
+    private static final Pattern NAMED =
             Pattern.compile(
-                    "[?;]|[.!]\\s|(?<![\\p{L}\\p{N}])(?:если|может|возможно|наверное|отменили|но|или|кроме|при"
-                        + " условии|if|unless|might|maybe|but|or|except|provided|pending)(?![\\p{L}\\p{N}])");
-    // Match a whole phrase. Never shorten "by Wednesday morning" to a different deadline.
+                    "^(?:(?:[Pp]lease )?[Aa]sk ([\\p{Lu}][\\p{Ll}-]{1,39}) to"
+                        + " |([\\p{Lu}][\\p{Ll}-]{1,39}), (?:[Pp]lease (?!do not |don['’]t"
+                        + " )|[Пп]ожалуйста, (?!не )|"
+                            + REQUEST_RU
+                            + "\\b)|(?!He |She |We |It |They |You |I |There |This"
+                            + " )([A-Z][a-z-]{1,39}) will "
+                            + EN_ACTION
+                            + "\\b)");
+
+    private static final Pattern UNKNOWN =
+            words(
+                    "^(?:спикер не определ[её]н|unknown speaker|speaker unknown|unidentified"
+                            + " speaker)$");
+
+    private static final String WEEKDAY =
+            "(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)";
+    private static final String DAY_EN =
+            "(?:(?:next |this )?"
+                    + WEEKDAY
+                    + "|today|tomorrow)(?: morning| evening| afternoon| night)?";
+    private static final String CLOCK = "(?:[01]?[0-9]|2[0-3]):[0-5][0-9]";
+    private static final String TIME_EN = "(?:" + CLOCK + "(?: [ap]m)?|(?:0?[1-9]|1[0-2]) [ap]m)";
+    private static final String DAY_RU =
+            "(?:(?:следующ(?:ей|его|ему)"
+                + " )?(?:понедельник[ау]|вторник[ау]|сред[ые]|четверг[ау]|пятниц[ые]|суббот[ые]|воскресень[яю])|[0-9]{1,2}"
+                + " (?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря))";
     private static final Pattern DUE =
-            Pattern.compile(
-                    "(?:^| )((?:до|к)"
-                        + " (?:завтра|утра|вечера|полудня|понедельник[ау]|вторник[ау]|сред[ые]|четверг[ау]|пятниц[ые]|суббот[ые]|воскресень[яю]|[0-9]{1,2}:[0-9]{2}|[0-9]{1,2}"
-                        + " (?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря))|by"
-                        + " (?:(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)(?:"
-                        + " morning| evening|"
-                        + " afternoon)?|noon|midnight|tonight|[0-9]{1,2}(?::[0-9]{2})?"
-                        + " [ap]m|[0-9]{1,2}:[0-9]{2}|(?:january|february|march|april|may|june|july|august|september|october|november|december)"
-                        + " [0-9]{1,2}))\\s*[.!]?$",
-                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            words(
+                    "(?:^| )((?:(?:до|к) (?:завтра|утра|вечера|полудня|конца (?:дня|недели|месяца)|"
+                            + DAY_RU
+                            + "|"
+                            + CLOCK
+                            + ")|(?:в"
+                            + " (?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|завтра|сегодня)(?:"
+                            + " утром| вечером| дн[её]м)?)(?: (?:в |к |до )?"
+                            + CLOCK
+                            + ")?|(?:by (?:noon|midnight|tonight|(?:the )?end of (?:the"
+                            + " )?(?:day|week|month)|"
+                            + TIME_EN
+                            + "|"
+                            + DAY_EN
+                            + "|(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+                            + " [0-9]{1,2})|(?:on )?"
+                            + DAY_EN
+                            + "|tonight)(?: (?:at |by )?"
+                            + TIME_EN
+                            + ")?|"
+                            + CLOCK
+                            + ")"
+                            + "(?=\\s*[.!]?$|,? (?:и "
+                            + RU_ACTION
+                            + "|and "
+                            + EN_ACTION
+                            + ")\\b)");
+
+    private static Pattern words(String expression) {
+        return Pattern.compile(expression, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    }
 
     static String prompt(String text) {
         return TIMECODE.matcher(text).replaceAll("$1 ");
     }
 
-    static final class Turn {
+    static final class Excerpt {
         final int id;
-        final String speaker, text;
+        final String speaker, text, owner, due;
         final Section section;
+        final boolean explicit;
 
-        Turn(int id, String speaker, String text) {
+        Excerpt(
+                int id,
+                String speaker,
+                String text,
+                Section section,
+                boolean explicit,
+                String owner,
+                String due) {
             this.id = id;
             this.speaker = speaker;
             this.text = text;
-            section = explicit(text);
+            this.section = section;
+            this.explicit = explicit;
+            this.owner = owner;
+            this.due = due;
         }
 
-        private static Section explicit(String text) {
-            String lower = text.toLowerCase(Locale.ROOT);
-            if (UNCERTAIN.matcher(lower).find()) return null;
-            boolean decision = DECISION.matcher(lower).find();
-            boolean commitment = COMMITMENT.matcher(lower).find();
-            if (UNRESOLVED.matcher(lower).find())
-                return decision || commitment ? null : Section.QUESTIONS;
-            if (decision) return Section.DECISIONS;
-            if (commitment) return Section.TASKS;
-            return null;
+        String source() {
+            return "- [#" + id + "] " + (speaker == null ? "" : speaker) + ": " + text;
         }
     }
 
-    private final Map<Integer, Turn> raw = new LinkedHashMap<>();
-    private final Map<Integer, List<String>> evidence = new LinkedHashMap<>();
-    private final String unknown;
-    private final int fieldLimit;
+    final List<Excerpt> excerpts = new ArrayList<>();
 
-    MeetingEvidence(String source, Set<Integer> known, boolean english, int fieldLimit) {
-        this.fieldLimit = fieldLimit;
-        unknown = english ? "not specified" : "не указан";
+    MeetingEvidence(String source, Set<Integer> known, int limit) {
         for (String line : prompt(source).split("\n")) {
             Matcher turn = TURN.matcher(line);
-            if (turn.matches()) {
-                int id = Integer.parseInt(turn.group(1));
-                if (!known.contains(id)) continue;
-                String speech = turn.group(3).trim();
-                if (!evidence.containsKey(id)) raw.put(id, new Turn(id, turn.group(2), speech));
-                else raw.remove(id); // two pieces of a split turn
-                add(id, speech);
-            } else if (line.startsWith("- ")) {
-                // Reduction passes read the checked notes from the prior pass.
-                Matcher refs = MeetingNotes.REFERENCE.matcher(line);
-                String note = refs.replaceAll("").trim();
-                refs.reset();
-                while (refs.find()) {
-                    int id = Integer.parseInt(refs.group(1));
-                    if (known.contains(id)) add(id, note);
+            if (!turn.matches()) continue;
+            int id = Integer.parseInt(turn.group(1));
+            if (!known.contains(id)) continue;
+            String text = SPACE.matcher(turn.group(3)).replaceAll(" ").trim();
+            if (text.isEmpty() || MeetingNotes.REFERENCE.matcher(text).find()) continue;
+            String speaker = turn.group(2);
+            if (speaker != null) {
+                speaker = speaker.trim();
+                if (speaker.isEmpty()
+                        || speaker.contains("[#")
+                        || UNKNOWN.matcher(speaker).matches()) speaker = null;
+            }
+            parse(id, speaker, text, limit);
+        }
+    }
+
+    private void parse(int id, String speaker, String text, int limit) {
+        String[] sentences = BOUNDARY.split(text);
+        int start = excerpts.size();
+        for (int i = 0; i < sentences.length; i++) {
+            String line = FILLER.matcher(sentences[i]).replaceFirst("").trim();
+            if (line.isEmpty()) continue;
+            // Carry a following qualification along on every pass. Dropping a trailing
+            // "unless..." must never promote a conditional to a firm promise.
+            if (i + 1 < sentences.length && QUALIFIER.matcher(sentences[i + 1]).find())
+                line += " " + sentences[++i];
+            boolean truncated = line.codePointCount(0, line.length()) > limit;
+            if (truncated) {
+                int cut = line.offsetByCodePoints(0, limit - 1);
+                int space = line.lastIndexOf(' ', cut);
+                line = line.substring(0, space > cut / 2 ? space : cut) + "…";
+            }
+            boolean incomplete = line.endsWith("…") || line.endsWith("...");
+            Section section = Section.BRIEF;
+            boolean explicit = false;
+            String owner = null, due = null;
+            if (!incomplete && !QUALIFIER.matcher(line).find() && !UNCERTAIN.matcher(line).find()) {
+                Matcher named = NAMED.matcher(line);
+                boolean namedTask = named.find();
+                boolean task = COMMITMENT.matcher(line).find(),
+                        decision = DECISION.matcher(line).find();
+                if (UNRESOLVED.matcher(line).find()) {
+                    if (!task && !decision) {
+                        section = Section.QUESTIONS;
+                        explicit = true;
+                    }
+                } else if (decision || DECISION_HINT.matcher(line).find()) {
+                    section = Section.DECISIONS;
+                    explicit = decision;
+                } else if (task || namedTask || TASK_HINT.matcher(line).find()) {
+                    section = Section.TASKS;
+                    explicit = task;
+                    if (task) owner = speaker;
+                    else if (namedTask) {
+                        for (int g = 1; g <= named.groupCount(); g++)
+                            if (named.group(g) != null) owner = named.group(g);
+                    }
+                    Matcher date = DUE.matcher(line);
+                    if (date.find()) {
+                        due = date.group(1);
+                        if (date.find()) due = null;
+                    }
                 }
             }
+            excerpts.add(new Excerpt(id, speaker, line, section, explicit, owner, due));
         }
-    }
-
-    private void add(int id, String text) {
-        evidence.computeIfAbsent(id, k -> new ArrayList<>()).add(text);
-    }
-
-    Iterable<Turn> turns() {
-        return raw.values();
-    }
-
-    Turn explicit(int id, int limit) {
-        Turn turn = raw.get(id);
-        return turn != null
-                        && turn.section != null
-                        && length(turn.text) <= limit
-                        && !MeetingNotes.REFERENCE.matcher(turn.text).find()
-                ? turn
-                : null;
-    }
-
-    private static int length(String s) {
-        return s.codePointCount(0, s.length());
-    }
-
-    String owner(Turn turn, Set<Integer> refs, String candidate) {
-        if (turn != null
-                && turn.section == Section.TASKS
-                && turn.speaker != null
-                && length(turn.speaker) <= fieldLimit
-                && !MeetingNotes.REFERENCE.matcher(turn.speaker).find()) return turn.speaker.trim();
-        return supported(refs, candidate);
-    }
-
-    String due(Turn turn, Set<Integer> refs, String candidate) {
-        if (turn != null) {
-            Matcher date = DUE.matcher(turn.text);
-            if (date.find() && length(date.group(1)) <= fieldLimit) return date.group(1);
-        }
-        return supported(refs, candidate);
-    }
-
-    // Whole words only. Names cannot be extracted from the middle of another name.
-    private String supported(Set<Integer> refs, String candidate) {
-        if (candidate == null || candidate.isEmpty() || candidate.contains("[#")) return unknown;
-        Pattern exact =
-                Pattern.compile(
-                        "(?<![\\p{L}\\p{N}])" + Pattern.quote(candidate) + "(?![\\p{L}\\p{N}])",
-                        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-        for (int id : refs) {
-            List<String> lines = evidence.get(id);
-            if (lines == null) continue;
-            for (String line : lines) {
-                Matcher hit = exact.matcher(line);
-                if (hit.find()) return hit.group();
+        // A short paired statement often supplies a referent ("we need 25. I'll print them.")
+        // or a qualification. Keep both in one quote if they agree on its role.
+        if (excerpts.size() == start + 2) {
+            Excerpt first = excerpts.get(start), last = excerpts.get(start + 1);
+            String both = first.text + " " + last.text;
+            if (text.contains(both)
+                    && both.codePointCount(0, both.length()) <= limit
+                    && !both.contains("?")
+                    && (first.section == Section.BRIEF
+                            || last.section == Section.BRIEF
+                            || first.section == last.section && last.section != Section.TASKS)) {
+                Excerpt core = first.section == Section.BRIEF ? last : first;
+                if (core.section != Section.BRIEF
+                        && (UNCERTAIN.matcher(both).find() || QUALIFIER.matcher(last.text).find()))
+                    return;
+                excerpts.remove(start + 1);
+                excerpts.set(
+                        start,
+                        new Excerpt(
+                                id,
+                                speaker,
+                                both,
+                                core.section,
+                                core.explicit,
+                                core.owner,
+                                core.due));
             }
         }
-        return unknown;
+        if (start == excerpts.size() && text.codePointCount(0, text.length()) <= limit)
+            excerpts.add(new Excerpt(id, speaker, text, Section.BRIEF, false, null, null));
     }
 }

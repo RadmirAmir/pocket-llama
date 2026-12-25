@@ -1,100 +1,70 @@
 package dev.pocketllama.voice;
 
+import dev.pocketllama.voice.MeetingEvidence.Excerpt;
 import dev.pocketllama.voice.MeetingEvidence.Section;
-import dev.pocketllama.voice.MeetingEvidence.Turn;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.IOException;
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The same limits apply to the schema sent to llama.cpp and to the reply. */
+/** Source selection and rendering share the same per-section limits. */
 final class MeetingNotes {
     static final Pattern REFERENCE = Pattern.compile("\\[#(\\d{1,9})\\]");
-
-    static final class Invalid extends IOException {
-        Invalid() {
-            super(
-                    "Модель вернула названия фрагментов вместо содержательных итогов. Создайте"
-                        + " конспект заново [SUMMARY_CONTENT]");
-        }
-    }
-
+    static final String CONTRACT = "meeting-turns-1";
     private static final String BAD_SOURCE =
             "LLM вернула ссылку на несуществующую в фрагменте реплику";
-    private final boolean compact, english;
-    private final int itemLimit, textLimit, fieldLimit;
+    private final boolean compact, english, finalPass;
     private final Set<Integer> known;
-    private final EnumMap<Section, Set<String>> sections = new EnumMap<>(Section.class);
+    private final EnumMap<Section, Set<Integer>> votes = new EnumMap<>(Section.class);
 
-    MeetingNotes(Set<Integer> known, boolean compact, boolean english) {
+    MeetingNotes(Set<Integer> known, boolean compact, boolean english, boolean finalPass) {
         this.known = known;
         this.compact = compact;
         this.english = english;
-        itemLimit = compact ? 1 : 2;
-        textLimit = compact ? 80 : 160;
-        fieldLimit = compact ? 40 : 64;
+        this.finalPass = finalPass;
+    }
+
+    private int limit(Section section) {
+        if (compact) return 1;
+        if (!finalPass) return section == Section.QUESTIONS ? 1 : 2;
+        return section == Section.TASKS ? 5 : 3;
+    }
+
+    private static String key(Section section) {
+        return section.name().toLowerCase(Locale.ROOT);
     }
 
     JSONObject format() throws Exception {
         JSONArray ids = new JSONArray();
         for (int id : known) ids.put(id);
-        JSONObject refs =
-                new JSONObject()
-                        .put("type", "array")
-                        .put("minItems", 1)
-                        .put("maxItems", compact ? 2 : 3)
-                        .put("items", new JSONObject().put("type", "integer").put("enum", ids));
-        JSONObject fields =
-                new JSONObject()
-                        .put(
-                                "text",
-                                new JSONObject()
-                                        .put("type", "string")
-                                        .put("minLength", 1)
-                                        .put("maxLength", textLimit))
-                        .put("sources", refs);
-        JSONObject fact =
+        JSONObject ref = new JSONObject().put("type", "integer").put("enum", ids);
+        JSONObject fields = new JSONObject();
+        JSONArray required = new JSONArray();
+        for (Section section : Section.values()) {
+            fields.put(
+                    key(section),
+                    new JSONObject()
+                            .put("type", "array")
+                            .put("minItems", section == Section.BRIEF ? 1 : 0)
+                            .put("maxItems", limit(section))
+                            .put("items", ref));
+            required.put(key(section));
+        }
+        JSONObject schema =
                 new JSONObject()
                         .put("type", "object")
                         .put("properties", fields)
-                        .put("required", new JSONArray().put("text").put("sources"))
+                        .put("required", required)
                         .put("additionalProperties", false);
-        JSONObject person =
-                new JSONObject()
-                        .put("type", "string")
-                        .put("minLength", 1)
-                        .put("maxLength", fieldLimit);
-        JSONObject taskFields =
-                new JSONObject(fields.toString()).put("owner", person).put("deadline", person);
-        JSONObject task =
-                new JSONObject()
-                        .put("type", "object")
-                        .put("properties", taskFields)
-                        .put(
-                                "required",
-                                new JSONArray()
-                                        .put("text")
-                                        .put("owner")
-                                        .put("deadline")
-                                        .put("sources"))
-                        .put("additionalProperties", false);
-        JSONObject properties = new JSONObject();
-        for (String section : new String[] {"brief", "decisions", "tasks", "questions"})
-            properties.put(
-                    section,
-                    new JSONObject()
-                            .put("type", "array")
-                            .put("minItems", section.equals("brief") ? 1 : 0)
-                            .put("maxItems", itemLimit)
-                            .put("items", section.equals("tasks") ? task : fact));
         return new JSONObject()
                 .put("type", "json_schema")
                 .put(
@@ -102,135 +72,147 @@ final class MeetingNotes {
                         new JSONObject()
                                 .put("name", "meeting_notes")
                                 .put("strict", true)
-                                .put(
-                                        "schema",
-                                        new JSONObject()
-                                                .put("type", "object")
-                                                .put("properties", properties)
-                                                .put(
-                                                        "required",
-                                                        new JSONArray()
-                                                                .put("brief")
-                                                                .put("decisions")
-                                                                .put("tasks")
-                                                                .put("questions"))
-                                                .put("additionalProperties", false)));
+                                .put("schema", schema));
     }
 
-    private static String bounded(JSONObject item, String field, int max) throws Exception {
-        Object value = item.get(field);
-        if (!(value instanceof String)) throw new IOException("Некорректный формат заметок");
-        String text = ((String) value).replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
-        if (text.isEmpty() || text.codePointCount(0, text.length()) > max)
-            throw new IOException("Модель нарушила ограничение длины заметок");
-        return text;
-    }
-
-    private Set<Integer> references(JSONArray refs) throws Exception {
-        if (refs.length() < 1 || refs.length() > (compact ? 2 : 3))
-            throw new IOException("Модель потеряла ссылки на реплики");
-        Set<Integer> unique = new LinkedHashSet<>();
-        for (int i = 0; i < refs.length(); i++) {
-            Object ref = refs.get(i);
-            if (!(ref instanceof Number)
-                    || ((Number) ref).doubleValue() != refs.getInt(i)
-                    || !known.contains(refs.getInt(i))) throw new IOException(BAD_SOURCE);
-            unique.add(refs.getInt(i));
-        }
-        return unique;
-    }
-
-    private void append(Section section, Set<Integer> ids, String text, String owner, String due) {
-        Set<String> lines = sections.get(section);
-        if (lines.size() >= itemLimit) return;
-        StringBuilder item = new StringBuilder("- ").append(text);
-        if (section == Section.TASKS)
-            item.append(english ? " · Owner: " : " · Ответственный: ")
-                    .append(owner)
-                    .append(english ? " · Due: " : " · Срок: ")
-                    .append(due);
-        for (int id : ids) item.append(" [#").append(id).append(']');
-        lines.add(item.toString());
-    }
-
-    private void quote(
-            MeetingEvidence evidence, Turn turn, Section section, String owner, String due) {
-        Set<Integer> ids = Collections.singleton(turn.id);
-        append(
-                section,
-                ids,
-                turn.text,
-                evidence.owner(turn, ids, owner),
-                evidence.due(turn, ids, due));
-    }
-
-    private void read(MeetingEvidence evidence, Section section, JSONObject item) throws Exception {
-        boolean task = section == Section.TASKS;
-        if (item.length() != (task ? 4 : 2))
+    private void read(JSONObject result) throws Exception {
+        if (result.length() != Section.values().length)
             throw new IOException("Модель нарушила формат заметок");
-        Set<Integer> ids = references(item.getJSONArray("sources"));
-        String text = bounded(item, "text", textLimit);
-        Matcher inline = REFERENCE.matcher(text);
-        while (inline.find())
-            if (!ids.contains(Integer.parseInt(inline.group(1)))) throw new IOException(BAD_SOURCE);
-        text = inline.replaceAll("").trim();
-        if (text.isEmpty()) throw new Invalid();
-        String owner = task ? bounded(item, "owner", fieldLimit) : null;
-        String due = task ? bounded(item, "deadline", fieldLimit) : null;
-        boolean certain = true;
-        for (int id : ids) if (evidence.explicit(id, textLimit) == null) certain = false;
-        if (certain) {
-            for (int id : ids) {
-                Turn turn = evidence.explicit(id, textLimit);
-                quote(
-                        evidence,
-                        turn,
-                        section == Section.BRIEF ? section : turn.section,
-                        owner,
-                        due);
-            }
-        } else if (task)
-            append(
-                    section,
-                    ids,
-                    text,
-                    evidence.owner(null, ids, owner),
-                    evidence.due(null, ids, due));
-        else append(section, ids, text, null, null);
-    }
-
-    String render(JSONObject object, String source) throws Exception {
-        if (object.length() != Section.values().length)
-            throw new IOException("Модель нарушила формат заметок");
-        MeetingEvidence evidence = new MeetingEvidence(source, known, english, fieldLimit);
-        for (Section section : Section.values()) sections.put(section, new LinkedHashSet<>());
         for (Section section : Section.values()) {
-            JSONArray items = object.getJSONArray(section.name().toLowerCase(Locale.ROOT));
-            if (items.length() > itemLimit || section == Section.BRIEF && items.length() == 0)
-                throw new IOException("Модель нарушила формат заметок");
-            for (int j = 0; j < items.length(); j++)
-                read(evidence, section, items.getJSONObject(j));
-        }
-        // A tiny exchange may fit in one reply even when the model missed a commitment.
-        // Never override the model's ranking for longer transcripts or reduction passes.
-        if (known.size() <= 4)
-            for (Turn turn : evidence.turns()) {
-                if (evidence.explicit(turn.id, textLimit) != null
-                        && sections.get(turn.section).isEmpty())
-                    quote(evidence, turn, turn.section, null, null);
+            JSONArray ids = result.getJSONArray(key(section));
+            if (ids.length() > limit(section) || section == Section.BRIEF && ids.length() == 0)
+                throw new IOException("Модель нарушила ограничение длины заметок");
+            Set<Integer> selected = new LinkedHashSet<>();
+            for (int i = 0; i < ids.length(); i++) {
+                Object value = ids.get(i);
+                if (!(value instanceof Integer || value instanceof Long)
+                        || ((Number) value).longValue() != ids.getInt(i)
+                        || !known.contains(ids.getInt(i))) throw new IOException(BAD_SOURCE);
+                selected.add(ids.getInt(i));
             }
-        String[] titles =
-                english
-                        ? new String[] {"Overview", "Decisions", "Tasks", "Open questions"}
-                        : new String[] {"Кратко", "Решения", "Задачи", "Открытые вопросы"};
+            votes.put(section, selected);
+        }
+    }
+
+    private List<Excerpt> select(List<Excerpt> all, Section section) {
+        // Rank within a role. An explicit promise outranks a possible request, even
+        // when the model only mentions the request. A wrong vote cannot change roles.
+        Set<Excerpt> selected = new LinkedHashSet<>();
+        for (int id : votes.get(section))
+            for (Excerpt e : all)
+                if (e.id == id && e.section == section && e.explicit) selected.add(e);
+        for (Excerpt e : all) if (e.section == section && e.explicit) selected.add(e);
+        for (int id : votes.get(section))
+            for (Excerpt e : all) if (e.id == id && e.section == section) selected.add(e);
+        List<Excerpt> picks = new ArrayList<>();
+        for (Excerpt e : selected) if (picks.size() < limit(section)) picks.add(e);
+        picks.sort((a, b) -> Integer.compare(a.id, b.id));
+        return picks;
+    }
+
+    private List<Excerpt> overview(List<Excerpt> all, Set<Excerpt> covered) {
+        Set<Excerpt> brief = new LinkedHashSet<>();
+        for (int id : votes.get(Section.BRIEF)) {
+            for (Excerpt e : all)
+                if (e.id == id && !covered.contains(e) && useful(e)) {
+                    brief.add(e);
+                    break;
+                }
+        }
+        if (brief.isEmpty()) {
+            for (Excerpt e : all)
+                if (!covered.contains(e) && useful(e)) {
+                    brief.add(e);
+                    break;
+                }
+        }
+        if (brief.isEmpty()) {
+            for (int id : votes.get(Section.BRIEF))
+                for (Excerpt e : all)
+                    if (e.id == id) {
+                        brief.add(e);
+                        break;
+                    }
+        }
+        if (brief.isEmpty() && !all.isEmpty()) brief.add(all.get(0));
+        return new ArrayList<>(brief);
+    }
+
+    private static boolean useful(Excerpt e) {
+        return e.text.length() >= 16 && !e.text.endsWith("?");
+    }
+
+    String render(JSONObject result, String source) throws Exception {
+        read(result);
+        int length = compact ? 96 : finalPass ? 220 : 152;
+        List<Excerpt> all = new MeetingEvidence(source, known, length).excerpts;
+        if (all.isEmpty()) throw new IOException("Нет текста исходных реплик");
+        EnumMap<Section, List<Excerpt>> sections = new EnumMap<>(Section.class);
+        Set<Excerpt> covered = new LinkedHashSet<>();
+        for (Section section : Section.values())
+            if (section != Section.BRIEF) {
+                List<Excerpt> chosen = select(all, section);
+                sections.put(section, chosen);
+                covered.addAll(chosen);
+            }
+        List<Excerpt> brief = overview(all, covered);
+        if (!finalPass) {
+            // No Markdown headings, duplicated owner/date fields or empty sections
+            // in reduction prompts. Keep source order and the original speaker.
+            covered.addAll(brief);
+            Set<String> lines = new LinkedHashSet<>();
+            for (Excerpt e : all) if (covered.contains(e)) lines.add(e.source());
+            return String.join("\n", lines);
+        }
+        sections.put(Section.BRIEF, brief);
         StringBuilder out = new StringBuilder();
         for (Section section : Section.values()) {
-            Set<String> lines = sections.get(section);
-            out.append("## ").append(titles[section.ordinal()]).append('\n');
-            if (lines.isEmpty()) out.append(english ? "Not recorded.\n" : "Не зафиксировано.\n");
-            for (String line : lines) out.append(line).append('\n');
+            out.append("## ").append(section.title(english)).append('\n');
+            if (sections.get(section).isEmpty())
+                out.append(english ? "Not recorded.\n" : "Не зафиксировано.\n");
+            for (Excerpt e : sections.get(section)) {
+                out.append("- ").append(e.text);
+                if (section == Section.TASKS)
+                    out.append(english ? " · Owner: " : " · Ответственный: ")
+                            .append(field(e.owner))
+                            .append(english ? " · Due: " : " · Срок: ")
+                            .append(field(e.due));
+                out.append(" [#").append(e.id).append("]\n");
+            }
             out.append('\n');
         }
         return out.toString().trim();
+    }
+
+    private String field(String value) {
+        if (value == null || value.length() > 80 || value.contains("[#") || value.contains(" · "))
+            return english ? "not specified" : "не указан";
+        return value;
+    }
+
+    // Pre-selection checkpoints can contain generated prose. Only an identical,
+    // reproducible set of quoted facts can cross the upgrade without inference.
+    boolean matchesPrevious(String value, String source) throws Exception {
+        if (!finalPass) return false;
+        JSONObject ids = new JSONObject();
+        for (Section section : Section.values()) ids.put(key(section), new JSONArray());
+        Section current = null;
+        for (String line : value.split("\n")) {
+            if (line.startsWith("## ")) {
+                current = null;
+                for (Section section : Section.values())
+                    if (line.substring(3).equals(section.title(english))) current = section;
+            }
+            if (current == null || !line.startsWith("- ")) continue;
+            Matcher refs = REFERENCE.matcher(line);
+            if (!refs.find()) return false;
+            int id = Integer.parseInt(refs.group(1));
+            if (!known.contains(id) || refs.find()) return false;
+            JSONArray array = ids.getJSONArray(key(current));
+            if (array.length() == limit(current)) return false;
+            array.put(id);
+        }
+        if (ids.getJSONArray(key(Section.BRIEF)).length() == 0) return false;
+        return value.equals(render(ids, source));
     }
 }

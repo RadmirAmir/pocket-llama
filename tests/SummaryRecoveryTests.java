@@ -167,12 +167,11 @@ public final class SummaryRecoveryTests {
                     schema.getJSONObject("properties")
                             .getJSONObject("brief")
                             .getJSONObject("items")
-                            .getJSONObject("properties")
-                            .getJSONObject("sources")
-                            .getJSONObject("items")
                             .getJSONArray("enum");
             int id = ids.getInt(0);
-            boolean left = src.contains("LEFT_MARKER"), right = src.contains("RIGHT_MARKER");
+            boolean raw = !src.contains("- [#");
+            boolean left = raw && src.contains("LEFT_MARKER"),
+                    right = raw && src.contains("RIGHT_MARKER");
             if (left && !right) leftRequests++;
             if (mode.equals("split") && left && right
                     || mode.equals("partial_once") && modeRequests == 1
@@ -197,17 +196,11 @@ public final class SummaryRecoveryTests {
                 return;
             }
             if (mode.equals("foreign")) id = 2;
-            String text =
-                    mode.equals("overlong")
-                            ? "я".repeat(161)
-                            : left
-                                    ? "Левая заметка"
-                                    : right ? "Правая заметка" : "Краткая проверенная заметка";
-            JSONObject fact =
-                    new JSONObject().put("text", text).put("sources", new JSONArray().put(id));
+            JSONArray chosen = new JSONArray().put(id);
+            if (mode.equals("overlong")) for (int extra = 0; extra < 4; extra++) chosen.put(id);
             String json =
                     new JSONObject()
-                            .put("brief", new JSONArray().put(fact))
+                            .put("brief", chosen)
                             .put("decisions", new JSONArray())
                             .put("tasks", new JSONArray())
                             .put("questions", new JSONArray())
@@ -242,7 +235,9 @@ public final class SummaryRecoveryTests {
             Source retry = shortSource();
             String result = run(retry, port);
             check(result.contains("[#1]") && modeRequests == 2, "length is retried automatically");
-            check(bodies.get(0).getInt("max_tokens") > 682, "unused context becomes output budget");
+            check(
+                    bodies.get(0).getInt("max_tokens") == 192,
+                    "turn selection leaves context for the transcript");
             JSONObject first =
                     bodies.get(0)
                             .getJSONObject("response_format")
@@ -263,11 +258,10 @@ public final class SummaryRecoveryTests {
                     second.getJSONObject("properties")
                                     .getJSONObject("brief")
                                     .getJSONObject("items")
-                                    .getJSONObject("properties")
-                                    .getJSONObject("text")
-                                    .getInt("maxLength")
-                            == 80,
-                    "retry text is grammar-bounded");
+                                    .getJSONArray("enum")
+                                    .length()
+                            == 1,
+                    "retry remains restricted to known IDs");
             int before = requests;
             check(
                     run(retry, port).equals(result) && requests == before,
