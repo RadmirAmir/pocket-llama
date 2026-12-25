@@ -46,9 +46,19 @@ function init({ size, language, translations }) {
           };
         }
       }
-      if (action === 'detail') {
+      // The reference checkout reads details separately. The current UI
+      // receives the initial recording in its first status request.
+      if (args.id && (action === 'detail' || action === 'snapshot')) {
+        const item = {
+          ...sample.items.find((item) => item.id === args.id),
+          names: [],
+          turnCount: 0,
+          summary: '',
+          summaryTag: 'empty'
+        };
+        if (action === 'detail') value = item;
+        else value.meeting = item;
         sample.detail = args.id;
-        value = { ...sample.items.find((item) => item.id === args.id), names: [], turnCount: 0, summary: '' };
       }
       if (action === 'turns') value = { turns: [], total: 0 };
       const wire = JSON.parse(JSON.stringify({ request, value }));
@@ -147,7 +157,9 @@ async function exercise(open) {
       stats.paged = sample.limit === 200 && !list.querySelector('.secondary') && rows().length === 101;
       stats.pageFocus = document.activeElement === rows()[100];
       rows()[0].click();
+      for (let i = 0; i < 12; i++) await Promise.resolve();
       stats.opened = sample.detail;
+      stats.title = document.querySelector('#meetingTitle').textContent;
       return stats;
     });
     console.log(language, JSON.stringify(result));
@@ -155,6 +167,7 @@ async function exercise(open) {
     assert.match(result.status, /21%/);
     assert(result.updated && result.removed && result.inserted && result.paged && result.speakersCleared);
     assert.equal(result.opened, 'new');
+    assert.equal(result.title, 'New day');
     if (!reference) {
       assert(result.retained && result.focus && result.scroll);
       assert(result.keptAfterAdd && result.pageFocus);
