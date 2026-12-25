@@ -162,17 +162,8 @@ public final class WebSearch implements AutoCloseable {
         try {
             check();
             JSONObject result = new JSONObject(new String(raw, StandardCharsets.UTF_8));
-            JSONArray hits = result.getJSONArray("sources");
-            if (hits.length() > 6) throw new IOException("Invalid SearXNG result");
-            for (int i = 0; i < hits.length(); i++) {
-                JSONObject hit = hits.getJSONObject(i);
-                if (!WebQuery.publicUrl(hit.optString("url"))
-                        || hit.optString("text").length() > 1200
-                        || hit.optString("title").length() > 240
-                        || hit.optString("published").length() > 80
-                        || hit.optString("publisher").length() > 120)
-                    throw new IOException("Invalid SearXNG source");
-            }
+            JSONArray hits = WebQuery.sources(result.getJSONArray("sources"));
+            result.put("sources", hits).put("noEvidence", hits.length() == 0);
             result.put("diagnostics", SearchErrors.diagnostics(result));
             if (hits.length() == 0) result.put("message", SearchErrors.describe(result, language));
             check();

@@ -34,6 +34,38 @@ search = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(search)
 
 
+class ProviderUrlTests(unittest.TestCase):
+    def test_browser_address_syntax(self):
+        for url in ("https://example.org:0/",
+                    "https://example.org:/",
+                    "https://@example.org/",
+                    "https://example.org../",
+                    "https://example.org/a b",
+                    "http://127.1/",
+                    "http://0x7f.0.0.1/",
+                    "https://0X7F.0x1/",
+                    "http://169.254.1.1/",
+                    "http://100.64.2.3/",
+                    "https://192.0.2.1/",
+                    "https://192.88.99.2/",
+                    "https://198.18.0.1/",
+                    "https://203.0.113.2/",
+                    "https://224.0.0.1/",
+                    "https://service.internal./",
+                    "https://[2001:db8::1]/",
+                    "https://[2606:4700:4700::1111]/"):
+            self.assertIsNone(search.public_url(url), url)
+        for url in ("https://en.wikipedia.org/?curid=4",
+                    "http://1.1.1.1:8080/",
+                    "https://example.org./?q=самолёт",
+                    "https://xn--e1afmkfd.xn--p1ai/"):
+            self.assertEqual(search.public_url(url), url)
+
+    def test_bounded_tag_scan(self):
+        self.assertEqual(search.clean_text('<' * 200000, 240), '<' * 240)
+        self.assertEqual(search.clean_text('value < 8 <em>here</em>', 240), 'value < 8 here')
+
+
 class SearchServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

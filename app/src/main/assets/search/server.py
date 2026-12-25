@@ -27,7 +27,7 @@ RSS_ENGINES = ("google news rss", "bing news rss", "bing rss")
 ENGINES = PRIMARY_ENGINES + RSS_ENGINES
 ENGINE_TIMEOUT = 7.0
 MAX_RESPONSE = 1024 * 1024
-APP_AGENT = "PocketLlama/0.13.2 (+https://github.com/RadmirAmir/pocket-llama)"
+APP_AGENT = "PocketLlama/0.17.0 (+https://github.com/RadmirAmir/pocket-llama)"
 
 
 def news_query(query):
@@ -130,28 +130,32 @@ def wiki_response(response):
 
 def clean_text(value, limit):
     from html import unescape
-    text = re.sub(r"<[^>]*>", " ", str(value or ""))
+    text = re.sub(r"<[^<>]*>", " ", str(value or ""))
     return " ".join(unescape(text).split())[:limit]
 
 
 def public_url(value):
+    """Mirror WebQuery before accepting a provider URL. Never resolve hosts here."""
     try:
-        p = urlsplit(str(value))
-        if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password:
+        if (not isinstance(value, str) or len(value) > 2048 or
+                any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value)
+                or "\\" in value):
             return None
-        host = p.hostname.lower().rstrip(".")
-        if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        p = urlsplit(value)
+        if (p.scheme not in ("http", "https") or not p.hostname or
+                p.username is not None or p.port == 0 or p.netloc.endswith(":")):
             return None
-        try:
-            if not ipaddress.ip_address(host).is_global:
+        host = p.hostname.lower().removesuffix(".")
+        if len(host) > 253 or "." not in host or host.endswith((".localhost", ".local", ".internal")):
+            return None
+        labels = host.split(".")
+        if any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", part) for part in labels):
+            return None
+        if re.fullmatch(r"[0-9]+|0x[0-9a-f]*", labels[-1]):
+            address = ipaddress.IPv4Address(host)
+            if (not address.is_global or address.is_multicast or
+                    host.startswith(("192.0.0.", "192.88.99."))):
                 return None
-        except ValueError:
-            if "." not in host:
-                return None
-        # Bad ports, control characters, and oversized URLs never reach Intent.
-        _ = p.port
-        if len(value) > 2048 or any(ord(c) < 32 for c in value):
-            return None
         return urlunsplit((p.scheme, p.netloc, p.path, p.query, ""))
     except (ValueError, TypeError):
         return None

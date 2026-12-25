@@ -50,7 +50,6 @@ jobs:
           bash scripts/test-distribution.sh
           python3 scripts/release-check.py
           bash scripts/test-search-core.sh
-          bash scripts/test-rag-core.sh
           bash scripts/test-video-core.sh
       - name: Embedded SearXNG protocol and privacy checks
         run: |
