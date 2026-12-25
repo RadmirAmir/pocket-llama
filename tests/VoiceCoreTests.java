@@ -47,6 +47,26 @@ public final class VoiceCoreTests {
             check(
                     Math.abs(x[0] - 7999 / 32768f) < 1e-7 && Math.abs(x[1] + 8000 / 32768f) < 1e-7,
                     "Little-endian audio survives repair");
+            float[] block = new float[9];
+            Arrays.fill(block, 7f);
+            check(
+                    f.readInto(15999, block, 3) == 3
+                            && Arrays.equals(x, Arrays.copyOf(block, 3))
+                            && block[3] == 7f,
+                    "PCM window length is independent of capacity");
+            check(
+                    f.readInto(31999, block, 3) == 1
+                            && block[0] == x[0]
+                            && block[1] == 0
+                            && block[2] == 0
+                            && block[3] == 7f,
+                    "short prefix is zero padded");
+            try {
+                f.readInto(0, block, 10);
+                throw new AssertionError("oversize PCM read");
+            } catch (IOException expected) {
+                passed++;
+            }
         }
         for (int rate : new int[] {8000, 16000, 44100, 48000}) {
             ArrayList<Float> out = new ArrayList<>();

@@ -64,15 +64,21 @@ public final class SpeechModels {
 
         @Override
         public List<Word> recognize(float[] pcm, long offsetMs) throws Exception {
-            if (pcm.length > 16000 * 30) throw new IOException("ASR окно превышает 30 секунд");
-            if (pcm.length < 320) return Collections.emptyList();
+            return recognize(pcm, pcm.length, offsetMs);
+        }
+
+        @Override
+        public List<Word> recognize(float[] pcm, int samples, long offsetMs) throws Exception {
+            if (samples < 0 || samples > pcm.length) throw new IllegalArgumentException("PCM size");
+            if (samples > 16000 * 30) throw new IOException("ASR окно превышает 30 секунд");
+            if (samples < 320) return Collections.emptyList();
             int first = 0;
-            while (first < pcm.length && pcm[first] == 0f) first++;
-            if (first == pcm.length) return Collections.emptyList();
-            int frames = frontend.frames(pcm.length);
+            while (first < samples && pcm[first] == 0f) first++;
+            if (first == samples) return Collections.emptyList();
+            int frames = frontend.frames(samples);
             try (OnnxTensor features =
                             OnnxTensor.createTensor(
-                                    ENV, frontend.input(pcm), new long[] {1, 64, frames});
+                                    ENV, frontend.input(pcm, samples), new long[] {1, 64, frames});
                     OnnxTensor length =
                             OnnxTensor.createTensor(
                                     ENV, LongBuffer.wrap(new long[] {frames}), new long[] {1})) {
@@ -105,7 +111,7 @@ public final class SpeechModels {
                             probs.getFloatBuffer(),
                             Math.toIntExact(shape[1]),
                             Math.toIntExact(valid[0]),
-                            pcm.length,
+                            samples,
                             offsetMs);
                 }
             }
@@ -133,12 +139,14 @@ public final class SpeechModels {
         }
 
         public float[] embed(float[] pcm) throws Exception {
-            FloatBuffer features = frontend.input(pcm);
+            return embed(pcm, pcm.length);
+        }
+
+        public float[] embed(float[] pcm, int samples) throws Exception {
+            FloatBuffer features = frontend.input(pcm, samples);
             try (OnnxTensor f =
                             OnnxTensor.createTensor(
-                                    ENV,
-                                    features,
-                                    new long[] {1, frontend.frames(pcm.length), 80});
+                                    ENV, features, new long[] {1, frontend.frames(samples), 80});
                     OrtSession.Result result = session.run(Collections.singletonMap("x", f))) {
                 FloatBuffer b = ((OnnxTensor) result.get(0)).getFloatBuffer();
                 float[] v = new float[b.remaining()];

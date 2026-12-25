@@ -40,6 +40,19 @@ public final class MobileInferenceTests {
                         + " "
                         + text);
         check(words.size() >= 4, "too few words");
+        float[] window = java.util.Arrays.copyOf(pcm, pcm.length + 48000);
+        java.util.Arrays.fill(window, pcm.length, window.length, Float.NaN);
+        List<SpeechRecognizer.Word> prefix = asr.recognize(window, pcm.length, 800);
+        check(words.size() == prefix.size(), "GigaAM shared window size");
+        for (int i = 0; i < words.size(); i++) {
+            SpeechRecognizer.Word a = words.get(i), b = prefix.get(i);
+            check(
+                    a.startMs == b.startMs && a.endMs == b.endMs && a.text.equals(b.text),
+                    "GigaAM shared window text and timestamps");
+        }
+        java.util.Arrays.fill(window, 0, pcm.length, 0f);
+        check(asr.recognize(window, pcm.length, 0).isEmpty(), "silence with stale tail");
+        System.out.println("PASS GigaAM bounded PCM and exact word times " + language);
         if (language.equals("en"))
             check(text.toLowerCase(Locale.ROOT).contains("friends fell out"), "English sample");
         else check(text.toLowerCase(Locale.ROOT).contains("лукоморья дуб"), "Russian sample");
@@ -250,6 +263,9 @@ public final class MobileInferenceTests {
             float[] full = speaker.embed(longWindow);
             float[] partial = speaker.embed(shortWindow);
             check(full.length > 0 && full.length == partial.length, "CAM++ output dimensions");
+            check(
+                    java.util.Arrays.equals(partial, speaker.embed(longWindow, shortWindow.length)),
+                    "CAM++ must ignore samples beyond the requested prefix");
             check(
                     Math.abs(SpeakerClusters.dot(partial, partial) - 1.0) < 1e-5,
                     "normalized CAM++ output");

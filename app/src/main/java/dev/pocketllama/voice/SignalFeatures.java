@@ -92,7 +92,7 @@ public final class SignalFeatures {
     public float[] extract(float[] pcm) {
         int count = frames(pcm.length);
         float[] result = new float[count * bins];
-        fill(pcm, count, FloatBuffer.wrap(result));
+        fill(pcm, pcm.length, count, FloatBuffer.wrap(result));
         return result;
     }
 
@@ -101,7 +101,12 @@ public final class SignalFeatures {
      * close the old tensor before extracting another window.
      */
     FloatBuffer input(float[] pcm) {
-        int count = frames(pcm.length);
+        return input(pcm, pcm.length);
+    }
+
+    FloatBuffer input(float[] pcm, int samples) {
+        if (samples < 0 || samples > pcm.length) throw new IllegalArgumentException("PCM size");
+        int count = frames(samples);
         int required = Math.multiplyExact(count, bins);
         if (workspace == null || workspace.capacity() < required) {
             release();
@@ -112,7 +117,7 @@ public final class SignalFeatures {
         }
         workspace.clear();
         workspace.limit(required);
-        fill(pcm, count, workspace);
+        fill(pcm, samples, count, workspace);
         return workspace;
     }
 
@@ -123,16 +128,16 @@ public final class SignalFeatures {
         workspace = null;
     }
 
-    private void fill(float[] pcm, int count, FloatBuffer result) {
+    private void fill(float[] pcm, int samples, int count, FloatBuffer result) {
 
         for (int t = 0; t < count; t++) {
             double mean = 0;
             if (kaldi)
                 for (int j = 0; j < win; j++)
-                    mean += (t * 160 + j < pcm.length ? pcm[t * 160 + j] : 0);
+                    mean += (t * 160 + j < samples ? pcm[t * 160 + j] : 0);
             mean /= win;
             for (int j = 0; j < win; j++)
-                frame[j] = (t * 160 + j < pcm.length ? pcm[t * 160 + j] : 0) - mean;
+                frame[j] = (t * 160 + j < samples ? pcm[t * 160 + j] : 0) - mean;
             if (kaldi) {
                 for (int j = win - 1; j >= 1; j--) frame[j] -= 0.97 * frame[j - 1];
                 frame[0] *= 0.03;

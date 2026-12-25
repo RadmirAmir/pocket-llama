@@ -103,6 +103,13 @@ public final class SignalFeatureTests {
                 input.get(copy);
                 if (!Arrays.equals(actual, copy))
                     throw new AssertionError("Different tensor values");
+                float[] shared = Arrays.copyOf(audio, size + 480);
+                Arrays.fill(shared, size, shared.length, Float.NaN);
+                FloatBuffer window = reused.input(shared, size);
+                if (window.remaining() != copy.length)
+                    throw new AssertionError("PCM prefix length");
+                window.get(copy);
+                if (!Arrays.equals(actual, copy)) throw new AssertionError("PCM tail leaked");
                 if (!Arrays.equals(audio, original) || actual.length != expected.length)
                     throw new AssertionError("Input or shape changed");
                 for (int i = 0; i < actual.length; i++) {

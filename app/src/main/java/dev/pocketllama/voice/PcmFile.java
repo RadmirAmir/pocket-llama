@@ -79,13 +79,19 @@ public final class PcmFile implements AutoCloseable {
      * Fill a reusable window and clear any unused tail at EOF. Returns the number of real samples.
      */
     public synchronized int readInto(long start, float[] values) throws IOException {
-        int n = available(start, values.length);
+        return readInto(start, values, values.length);
+    }
+
+    /** Only [0, length) belongs to this request. The caller owns the rest of the buffer. */
+    public synchronized int readInto(long start, float[] values, int length) throws IOException {
+        if (length < 0 || length > values.length) throw new IOException("Неверное окно аудио");
         try {
+            int n = available(start, length);
             decode(start, values, n);
-            Arrays.fill(values, n, values.length, 0f);
+            Arrays.fill(values, n, length, 0f);
             return n;
         } catch (IOException failure) {
-            Arrays.fill(values, 0f);
+            Arrays.fill(values, 0, length, 0f);
             throw failure;
         }
     }

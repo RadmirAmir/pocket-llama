@@ -251,6 +251,7 @@ public final class SpeechService extends Service {
         try (SpeechModels.Speaker speaker = new SpeechModels.Speaker(models, 2);
                 Cursor regions = store.regions(id)) {
             int idx = 0;
+            float[] window = new float[48000];
             while (regions.moveToNext()) {
                 long begin = regions.getLong(1), end = regions.getLong(2);
                 for (long pos = begin; pos < end; pos += 24000) {
@@ -258,7 +259,15 @@ public final class SpeechService extends Service {
                     if (length < 12800) break;
                     if (idx >= existing) {
                         guard();
-                        float[] vector = speaker.embed(audio.read(pos, length));
+                        float[] vector;
+                        try {
+                            if (audio.readInto(pos, window, length) != length)
+                                throw new java.io.EOFException();
+                            vector = speaker.embed(window, length);
+                        } finally {
+                            Arrays.fill(window, 0, length, 0f);
+                        }
+                        guard();
                         store.embedding(id, idx, pos / 16, (pos + length) / 16, vector);
                         clusters.add(vector);
                     }
