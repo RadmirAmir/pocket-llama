@@ -59,6 +59,7 @@ public final class VideoSummaryIntegration {
         };
         boolean varied = args.length > 3;
         JSONObject fixture = varied ? new JSONObject(Files.readString(Path.of(args[3]))) : null;
+        boolean english = varied && fixture.optString("language").equals("en");
         if (varied) {
             JSONArray turns = fixture.getJSONArray("turns");
             if (turns.length() != 84) throw new AssertionError("Expected six 14-turn sections");
@@ -74,7 +75,8 @@ public final class VideoSummaryIntegration {
                                 Integer.parseInt(args[0]),
                                 "test-voice",
                                 Integer.parseInt(args[2]),
-                                true)
+                                true,
+                                english)
                         .summarize(System.out::println);
         System.out.println("Video elapsed_ms=" + (System.nanoTime() - started) / 1_000_000);
         if (varied) {
@@ -93,6 +95,8 @@ public final class VideoSummaryIntegration {
                 }
             }
         }
+        if (!result.startsWith(english ? "## Overview\n" : "## Кратко\n"))
+            throw new AssertionError("Unexpected video summary language");
         System.out.println(result);
         Files.writeString(Path.of(args[1]), result);
         if (!varied) {
@@ -123,7 +127,12 @@ public final class VideoSummaryIntegration {
                                     .replaceAll("")
                                     .trim();
                     boolean found = false;
-                    for (int id : ids) if (source.lines.get(id - 1).contains(text)) found = true;
+                    for (int id : ids) {
+                        String original = fixture.getJSONArray("turns").getString(id - 1);
+                        String attributed =
+                                original.replaceFirst("^\\d{1,3}:\\d{2}(?::\\d{2})?\\s+", "");
+                        if (attributed.equals(text)) found = true;
+                    }
                     if (!found)
                         throw new AssertionError(
                                 "Displayed claim was not the exact cited speech: " + text);
