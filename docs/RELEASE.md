@@ -65,6 +65,20 @@ Confirm [target API policy](https://support.google.com/googleplay/android-develo
 
 Review [Google Play's AI-generated content policy](https://support.google.com/googleplay/android-developer/answer/13985936) and its [guidance on chat and voice](https://support.google.com/googleplay/android-developer/answer/14094294). Before submission the publisher needs working in-app reports, moderation procedures and safeguards against restricted generation. Check the actual configured flow in chat, summaries and speech. A working report button alone cannot establish compliance.
 
+### Measuring an Android session
+
+[device_memory.py](../scripts/device_memory.py) reads one ADB device with an already running app. It uses ordinary shell access. It does not install, unlock, record, clear data, or approve a release. Use a test vault and keep the results locally. Select one device with `ANDROID_SERIAL` if several are attached. The output includes hardware model, chipset when available, SDK, ABI, version code, page size and memory observations.
+
+```sh
+mkdir -p build/bench
+python3 scripts/device_memory.py --package dev.pocketllama.preview.mobile171 \
+  --seconds 180 --interval 5 > build/bench/phone-ocr.json
+```
+
+Repeat with distinct files for idle, recording, transcription, summary, voice playback and OCR. Keep battery level, thermal starting conditions, screen state, input, model and memory settings comparable. Use the actual installed application ID for a publisher build. A zero-duration invocation takes a single snapshot. CI takes one on each disposable emulator. The package contents and app states differ.
+
+The probe sums [proportional set size](https://developer.android.com/tools/dumpsys#meminfo) across visible processes of the package UID, including separate workers. Samples with a changed process set or an unreadable total are excluded. `maxObservedPssKiB` can miss short peaks. A sample is sequential and may take time. Isolated renderers with other UIDs are outside the sum. `availableKiB` comes from the whole system. [Thermal status](https://source.android.com/docs/core/power/thermal-mitigation) is an optional Android severity level. It does not measure temperature in degrees. A missing field, an emulator flag or a successful command cannot certify physical-device performance.
+
 ## Source publication
 
 Use `scripts/export-public-source.py` for a source snapshot. It excludes private keys, model weights, native build output and caches. Keep the source, license texts and build instructions for redistributed components available. Check the release-specific obligations in [LICENSING.md](LICENSING.md).

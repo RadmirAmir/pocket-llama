@@ -35,6 +35,7 @@ jobs:
         run: |
           python3 tests/test_pinned_download.py
           python3 tests/test_preview_actions.py
+          python3 tests/test_device_memory.py
           python3 tests/test_app_assets.py
           python3 tests/test_source_package.py
           python3 -m unittest discover -s tests -p 'test_release_*.py'
@@ -222,6 +223,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           script: |
             python3 scripts/test-preview-pin.py
+            python3 scripts/device_memory.py --package dev.pocketllama.preview.mobile171
             python3 scripts/test-scanner-android.py --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME"
       - name: Android Lint on all preview sources
         id: lint_preview
@@ -408,7 +410,9 @@ jobs:
           ram-size: 3072M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: python3 scripts/test-android10.py
+          script: |
+            python3 scripts/test-android10.py
+            python3 scripts/device_memory.py --package dev.pocketllama.test.minapi
 
   llm-runtime:
     name: Local Qwen and Android CPU worker
