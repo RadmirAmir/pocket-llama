@@ -527,7 +527,11 @@ def prepare_chat_input(node, observer, *, append=False):
 
 
 def chat():
-    if int(shell('getprop', 'ro.build.version.sdk')) >= 34:
+    # Keep the automation service registered during all editor transitions.
+    # This avoids repeatedly registering a shell uiautomator client with
+    # the legacy system accessibility service as WebView and the IME change.
+    api = int(shell('getprop', 'ro.build.version.sdk'))
+    if api >= 34 or (api == 29 and PACKAGE == 'dev.pocketllama.test.minapi'):
         import chat_window_probe
         with chat_window_probe.session(shell) as observer:
             exercise_chat(observer)

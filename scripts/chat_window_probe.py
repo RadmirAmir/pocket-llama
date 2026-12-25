@@ -1,4 +1,4 @@
-"""A separate, self-instrumented Android 14+ observer for the disposable preview test."""
+"""A separate, self-instrumented observer for disposable API 29 and API 36 tests."""
 from contextlib import contextmanager
 import re
 import subprocess
@@ -16,14 +16,14 @@ def build(tmp, tools, android):
     manifest = tmp / 'AndroidManifest.xml'
     manifest.write_text(f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android"
         package="{PACKAGE}">
-        <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="36" />
+        <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
         <application android:allowBackup="false" android:debuggable="true" />
         <instrumentation android:name="{PACKAGE}.ChatWindowProbe" android:targetPackage="{PACKAGE}" />
     </manifest>''', encoding='utf-8')
     run('javac', '--release', '11', '-encoding', 'UTF-8', '-cp', android,
         '-d', tmp, ROOT / 'tests/ChatWindowProbe.java')
     run('java', '-cp', tools / 'lib/d8.jar', 'com.android.tools.r8.D8', '--release',
-        '--min-api', '34', '--lib', android, '--output', tmp, *sorted(tmp.rglob('*.class')))
+        '--min-api', '29', '--lib', android, '--output', tmp, *sorted(tmp.rglob('*.class')))
     base = tmp / 'window.apk'
     run(tools / 'aapt2', 'link', '--manifest', manifest, '-I', android, '-o', base)
     with ZipFile(base, 'a', compression=ZIP_DEFLATED) as apk:

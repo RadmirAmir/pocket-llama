@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
 import android.graphics.Rect;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -15,11 +16,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 /**
- * Test-only observer in a separate UID on the disposable API 36 emulator. Do not inject touches or
- * modify any fields. The host exercises the real toolbar and system keyboard.
+ * Test-only observer in a separate UID on disposable API 29 and 36 emulators. Do not inject touches
+ * or modify any fields. The host exercises the real toolbar and system keyboard.
  */
 public final class ChatWindowProbe extends Instrumentation {
-    private static final String TARGET = "dev.pocketllama.preview.mobile17";
+    private static final String TARGET =
+            Build.VERSION.SDK_INT == 29
+                    ? "dev.pocketllama.test.minapi"
+                    : "dev.pocketllama.preview.mobile17";
     private String state;
     private boolean nav, focused, selection, caret, original, replacement, skipped, tabbed;
     private int count, missing;
@@ -89,7 +93,7 @@ public final class ChatWindowProbe extends Instrumentation {
         long deadline = SystemClock.elapsedRealtime() + (tab ? 550 : 6000);
         boolean found;
         do {
-            ui.clearCache();
+            if (Build.VERSION.SDK_INT >= 34) ui.clearCache();
             count = missing = 0;
             // Chromium creates virtual views on demand. Query input focus
             // directly after Tab if the form is missing from the tree.
@@ -162,13 +166,16 @@ public final class ChatWindowProbe extends Instrumentation {
             editable |= node.isEditable();
             visibleInput |= node.isVisibleToUser();
         }
-        boolean tab = "navChat".equalsIgnoreCase(id);
+        // The WebView bundled with Android 10 can publish the label without a view ID.
+        boolean tab = "navChat".equalsIgnoreCase(id) || labelled(node, "Chat", "Чат");
         nav |= tab;
         if (node.isVisibleToUser()) {
             if ("nav".equals(state)) {
                 if (tab && node.isEnabled() && visible(node)) return true;
             } else if ("back".equals(state)) {
-                if ("back".equals(id) && node.isEnabled() && visible(node)) return true;
+                if (("back".equals(id) || labelled(node, "Back to recordings", "Назад к записям"))
+                        && node.isEnabled()
+                        && visible(node)) return true;
             } else if (name.endsWith("EditText")
                     && ("input".equals(id) || id == null)
                     && node.isEditable()
@@ -179,11 +186,26 @@ public final class ChatWindowProbe extends Instrumentation {
             }
         }
         for (int i = 0; i < node.getChildCount() && count < 256; i++)
-            if (visit(node.getChild(i, 0), depth + 1)) return true;
+            if (visit(
+                    Build.VERSION.SDK_INT >= 33 ? node.getChild(i, 0) : node.getChild(i),
+                    depth + 1)) return true;
         return false;
     }
 
+    private static boolean labelled(AccessibilityNodeInfo node, String en, String ru) {
+        if (Build.VERSION.SDK_INT != 29 || node.isEditable() || node.isPassword()) return false;
+        String description = String.valueOf(node.getContentDescription());
+        String text = String.valueOf(node.getText());
+        return en.equalsIgnoreCase(description)
+                || ru.equalsIgnoreCase(description)
+                || en.equalsIgnoreCase(text)
+                || ru.equalsIgnoreCase(text);
+    }
+
     private boolean expectedText(AccessibilityNodeInfo node) {
+        // Older automation clients have no clearCache. Refresh the editor
+        // after each real keystroke, without replacing or injecting its value.
+        if (Build.VERSION.SDK_INT < 34 && !node.refresh()) return false;
         focused = node.isFocused();
         int start = node.getTextSelectionStart(), end = node.getTextSelectionEnd();
         selection = start >= 0 && end >= 0 && start != end;
