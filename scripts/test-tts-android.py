@@ -1,30 +1,12 @@
 #!/usr/bin/env python3
 """Exercise the production player and packaged assets inside the Android app sandbox."""
 import json
-import os
-from pathlib import Path
-import secrets
 import shutil
-import subprocess
-import tempfile
-import time
 import zipfile
 from pokka_assets import packaged_name
+from emulator_probe import ANDROID, ROOT, SRC, TOOLS, exercise, run, sign
 
-ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'app/src/main/java/dev/pocketllama'
-SDK = Path(os.environ['ANDROID_HOME'])
-TOOLS = SDK / 'build-tools/36.0.0'
-ANDROID = SDK / 'platforms/android-36/android.jar'
 PACKAGE = 'dev.pocketllama.test.pokka'
-
-
-def run(*args, **kwargs):
-    subprocess.run([str(a) for a in args], timeout=180, check=True, **kwargs)
-
-
-def adb(*args):
-    return subprocess.check_output(['adb', *args], text=True, timeout=30).strip()
 
 
 def build(tmp):
@@ -64,49 +46,9 @@ def build(tmp):
     with zipfile.ZipFile(base, 'a', compression=zipfile.ZIP_DEFLATED) as apk:
         apk.write(tmp / 'classes.dex', 'classes.dex')
         apk.write(ROOT / 'build/pokka-test/pocket-tts', 'lib/x86_64/libpocket_pokka.so')
-    apk = tmp / 'test.apk'
-    run(TOOLS / 'zipalign', '-f', '4', base, apk)
-    env = dict(os.environ, PROBE_KEY_PASS=secrets.token_hex(16))
-    keystore = tmp / 'probe.p12'
-    run('keytool', '-genkeypair', '-alias', 'probe', '-keyalg', 'RSA', '-keystore', keystore,
-        '-storepass:env', 'PROBE_KEY_PASS', '-dname', 'CN=Emulator Probe', '-validity', '2', env=env)
-    run(TOOLS / 'apksigner', 'sign', '--ks', keystore, '--ks-pass', 'env:PROBE_KEY_PASS', apk, env=env)
-    return apk
-
-
-def test(tmp):
-    if (adb('shell', 'getprop', 'ro.product.cpu.abi') != 'x86_64' or
-            not any(adb('shell', 'getprop', key) == '1' for key in ('ro.kernel.qemu', 'ro.boot.qemu'))):
-        raise SystemExit('Only a disposable x86_64 emulator is supported')
-    if adb('shell', 'pm', 'list', 'packages', PACKAGE):
-        raise SystemExit('The test package already exists')
-    apk = build(tmp)
-    run('adb', 'install', '--no-streaming', '--no-incremental', apk)
-    try:
-        run('adb', 'shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
-        run('adb', 'shell', 'wm', 'dismiss-keyguard')
-        run('adb', 'shell', 'am', 'start', '-W', '-n', PACKAGE + '/dev.pocketllama.tts.PokkaPlaybackActivity')
-        pid = adb('shell', 'pidof', PACKAGE)
-        if not pid.isnumeric():
-            raise RuntimeError('No Android playback process')
-        end = time.monotonic() + 200
-        lines = 0
-        while time.monotonic() < end:
-            log = adb('logcat', '-d', '--pid=' + pid, '-v', 'brief', 'PocketAudioTest:I', 'AndroidRuntime:E', '*:S')
-            new = log.splitlines()[lines:]
-            if new:
-                print(*new, sep='\n', flush=True)
-                lines += len(new)
-            if 'FAIL' in log or 'FATAL EXCEPTION' in log:
-                raise AssertionError('Playback failed')
-            if 'PASS offline Android AudioTrack' in log:
-                return
-            time.sleep(1)
-        raise AssertionError('Playback did not finish')
-    finally:
-        run('adb', 'uninstall', PACKAGE)
+    return sign(tmp, base)
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory() as folder:
-        test(Path(folder))
+    exercise(PACKAGE, 'dev.pocketllama.tts.PokkaPlaybackActivity', build, 'PocketAudioTest',
+             'PASS offline Android AudioTrack', requires_focus=True)

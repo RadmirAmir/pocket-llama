@@ -33,6 +33,7 @@ public final class PokkaPlaybackActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Log.i(TAG, "Starting playback activity");
         GateSession.unlock();
         try {
             SecretKey key = KeyGenerator.getInstance("AES").generateKey();
@@ -53,11 +54,21 @@ public final class PokkaPlaybackActivity extends Activity {
                                 main.post(() -> send(3, "start"));
                             }
                         });
+        main.post(this::waitForFocus);
+    }
+
+    // On cold boot, focus may arrive while a permission or system window
+    // is being detached. Sample after the framework has committed focus.
+    private void waitForFocus() {
+        if (began || isDestroyed() || isFinishing()) return;
+        maybeStart();
+        main.postDelayed(this::waitForFocus, 500);
     }
 
     @Override
     public void onTopResumedActivityChanged(boolean isTop) {
         super.onTopResumedActivityChanged(isTop);
+        Log.i(TAG, "Top activity " + isTop);
         top = isTop;
         maybeStart();
     }
@@ -65,6 +76,7 @@ public final class PokkaPlaybackActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        Log.i(TAG, "Focused window " + hasFocus);
         if (hasFocus) maybeStart();
     }
 
