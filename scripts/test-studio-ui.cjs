@@ -976,7 +976,11 @@ function fixture() {
       });
       window.StudioEvents({ type: 'resume', data: {} });
     });
-    await page.getByText('Ключевые реплики', { exact: true }).waitFor();
+    // The selection button and the completed view share their visible name.
+    await page
+      .locator('#summaryContent .summary-label')
+      .getByText('Ключевые реплики', { exact: true })
+      .waitFor();
     check(
       (await page.locator('#summaryContent .source-ref').count()) === 1 &&
         (await page.getByRole('button', { name: 'Конспект с моделью', exact: true }).count()) === 1,
