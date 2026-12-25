@@ -214,6 +214,47 @@ def reader():
     print('PASS stopped enrollment on background and returned to empty reader, no saved voice',flush=True)
 
 
+def scanner():
+    # The runner explicitly uses the software camera, without a host webcam.
+    assert any(shell('getprop', key)=='1' for key in ('ro.kernel.qemu','ro.boot.qemu'))
+    shell('input','keyevent','KEYCODE_BACK')
+    tap(find('scanner tab',matches('navPhotos','Scanner','Сканер')))
+    await_activity('PhotoActivity')
+    tap(find('new document',matches('camera','Scan a document','Сканировать документ')))
+    for _ in range(9):
+        system=[n for n in snapshot() if n.get('package') in (
+            'com.android.permissioncontroller','com.google.android.permissioncontroller')]
+        permission=next((n for n in system if strings(n)[0]=='permission_allow_foreground_only_button'),None)
+        if permission is not None:
+            message=' '.join(' '.join(strings(n)) for n in system)
+            assert any(s in message for s in ('camera','камер','фото','take pictures'))
+            tap(permission)
+            break
+        time.sleep(.4)
+    else:raise AssertionError('Expected first Android camera permission prompt')
+    await_activity('PhotoCameraActivity')
+    shutter=matches('Capture page','Снять страницу')
+    can_capture=lambda n: shutter(n) and n.get('enabled')=='true'
+    tap(find('first live camera preview',can_capture,12))
+    find('first encrypted page',matches('Done · 1','Готово · 1'),10)
+    print('PASS installed Camera2 permission and first encrypted page',flush=True)
+    shell('input','keyevent','KEYCODE_HOME')
+    time.sleep(3)
+    launch('PhotoCameraActivity')
+    find('reopened camera preview',can_capture,12)
+    tap(find('document edges',matches('Document edges','Границы документа')))
+    tap(find('second live camera preview',can_capture))
+    find('second encrypted page',matches('Done · 2','Готово · 2'),10)
+    shell('input','keyevent','KEYCODE_BACK')
+    await_activity('PhotoActivity')
+    find('document after Back',matches('addCamera','＋ Снять страницу','＋ Capture page','＋ Capture a page'))
+    shell('input','keyevent','KEYCODE_BACK')
+    find('gallery after Back',matches('camera','Scan a document','Сканировать документ'))
+    shell('input','keyevent','KEYCODE_BACK')
+    await_activity('VoiceActivity')
+    print('PASS Camera2 resume, page 2 with edges, document, gallery and Back',flush=True)
+
+
 def main():
     if not any(shell('getprop', key) == '1' for key in ['ro.kernel.qemu', 'ro.boot.qemu']):
         raise SystemExit('Only an Android emulator is allowed')
@@ -239,6 +280,7 @@ def main():
     await_activity('VoiceActivity')
     print('PASS: PIN required after one minute, encrypted storage reopened', flush=True)
     reader()
+    scanner()
     background(2)
     shell('am', 'force-stop', PACKAGE)
     launch('LockActivity')

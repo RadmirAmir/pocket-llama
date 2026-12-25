@@ -1,65 +1,482 @@
 package dev.pocketllama.photo;
+
 import android.Manifest;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.*;
-import android.hardware.camera2.*;
-import android.media.ImageReader;
 import android.os.*;
 import android.util.Size;
 import android.view.*;
 import android.widget.*;
-import org.json.*;
-import java.io.*;
-import java.nio.ByteBuffer;
-import java.util.*;
+
+import dev.pocketllama.I18n;
+import dev.pocketllama.security.GateSession;
+import dev.pocketllama.security.SecureActivity;
+
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.util.Arrays;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Camera2 multipage scanner. Every shutter commits an encrypted page immediately. */
-public final class PhotoCameraActivity extends dev.pocketllama.security.SecureActivity {
-    private TextureView texture;private FrameLayout stage,preview;private Boundary overlay;private Button shutter,done,flash;private Switch auto;private TextView hint;private HandlerThread thread;private Handler handler;private final Handler main=new Handler(Looper.getMainLooper());
-    private CameraDevice camera;private CameraCaptureSession session;private Surface previewSurface;private volatile int cameraGeneration;private ImageReader reader;private Size jpegSize,previewSize;private int sensorOrientation,pages;private boolean hasFlash,torch,newDocument,closing;private volatile boolean active,capturing,opening,saving,docReady,detectEnabled;private volatile String documentId="";
-    private final ExecutorService save=Executors.newSingleThreadExecutor(),edges=Executors.newSingleThreadExecutor();private final AtomicBoolean detecting=new AtomicBoolean();private double[] boundary;private long boundaryAt,lastDetection;private int stable;
-    @Override protected void onSecureCreate(Bundle state){secureBack(this::navigateBack);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(Color.rgb(20,23,22));getWindow().setNavigationBarColor(Color.rgb(20,23,22));documentId=state==null?getIntent().getStringExtra("id"):state.getString("id","");if(documentId==null)documentId="";newDocument=state==null?documentId.isEmpty():state.getBoolean("newDocument",false);
-        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(Color.rgb(20,23,22));root.setPadding(dp(14),0,dp(14),dp(12));
-        LinearLayout top=new LinearLayout(this);Button close=button(dev.pocketllama.I18n.t("‹ Документ"));close.setOnClickListener(v->finishScan());top.addView(close,new LinearLayout.LayoutParams(0,dp(52),1));done=button(dev.pocketllama.I18n.t("Готово"));done.setOnClickListener(v->finishScan());top.addView(done,new LinearLayout.LayoutParams(-2,dp(52)));root.addView(top);
-        stage=new FrameLayout(this);preview=new FrameLayout(this);texture=new TextureView(this);overlay=new Boundary();preview.addView(texture,new FrameLayout.LayoutParams(-1,-1));preview.addView(overlay,new FrameLayout.LayoutParams(-1,-1));stage.addView(preview,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));stage.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,h)->fit());
-        LinearLayout options=new LinearLayout(this);options.setGravity(Gravity.CENTER_VERTICAL);auto=new Switch(this);auto.setText(dev.pocketllama.I18n.t("Границы документа"));auto.setTextColor(Color.WHITE);auto.setTextSize(14);detectEnabled=getSharedPreferences("scanner",MODE_PRIVATE).getBoolean("autoEdges",false);auto.setChecked(detectEnabled);auto.setOnCheckedChangeListener((b,on)->{detectEnabled=on;getSharedPreferences("scanner",MODE_PRIVATE).edit().putBoolean("autoEdges",on).apply();boundary=null;stable=0;overlay.invalidate();hint.setText(on?dev.pocketllama.I18n.t("Наведите камеру на страницу. Рамку можно поправить после съёмки."):dev.pocketllama.I18n.t("Снимок целиком · обрезку можно настроить в документе"));});options.addView(auto,new LinearLayout.LayoutParams(0,dp(56),1));flash=button(dev.pocketllama.I18n.t("Вспышка"));flash.setContentDescription(dev.pocketllama.I18n.t("Включить фонарик камеры"));flash.setEnabled(false);flash.setOnClickListener(v->{torch=!torch;repeating();flash.setText(torch?dev.pocketllama.I18n.t("Свет: вкл."):dev.pocketllama.I18n.t("Свет: выкл."));});options.addView(flash);root.addView(options);
-        hint=new TextView(this);hint.setText(dev.pocketllama.I18n.t("Снимайте страницы по очереди · до 50 в документе"));hint.setTextColor(Color.rgb(204,211,203));hint.setTextSize(13);hint.setMinLines(2);hint.setGravity(Gravity.CENTER);hint.setPadding(dp(8),dp(8),dp(8),dp(10));root.addView(hint);
-        shutter=button(dev.pocketllama.I18n.t("Снять страницу"));shutter.setTextColor(Color.rgb(20,23,22));shutter.setTextSize(18);shutter.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242,242,226)));shutter.setEnabled(false);shutter.setOnClickListener(v->capture());root.addView(shutter,new LinearLayout.LayoutParams(-1,dp(64)));setContentView(root);
-        getWindow().getDecorView().setSystemUiVisibility(getWindow().getDecorView().getSystemUiVisibility()&~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));if(Build.VERSION.SDK_INT>=30&&getWindow().getInsetsController()!=null)getWindow().getInsetsController().setSystemBarsAppearance(0,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
-        root.setOnApplyWindowInsetsListener((v,insets)->{if(Build.VERSION.SDK_INT>=30){Insets b=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());root.setPadding(dp(14)+b.left,b.top,dp(14)+b.right,dp(12)+b.bottom);}return insets;});
-        texture.setSurfaceTextureListener(new TextureView.SurfaceTextureListener(){public void onSurfaceTextureAvailable(SurfaceTexture t,int w,int h){open();}public void onSurfaceTextureSizeChanged(SurfaceTexture t,int w,int h){}public boolean onSurfaceTextureDestroyed(SurfaceTexture t){return true;}public void onSurfaceTextureUpdated(SurfaceTexture t){detect();}});
-        save.execute(()->{try{DocumentStore ds=new DocumentStore(this);if(documentId.isEmpty())documentId=ds.create();else documentId=ds.resolve(documentId);JSONObject d=ds.get(documentId);if(d.optString("state").equals("processing"))throw new IOException(dev.pocketllama.I18n.t("Сначала остановите OCR документа"));pages=d.getJSONArray("pages").length();docReady=true;runOnUiThread(this::buttons);}catch(Exception e){problem(dev.pocketllama.I18n.status(e.getMessage()));}});
-        if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.CAMERA},41);
+public final class PhotoCameraActivity extends SecureActivity implements ScanCamera.Listener {
+    private TextureView texture;
+    private FrameLayout stage, preview;
+    private PageBoundary overlay;
+    private Button shutter, done, flash;
+    private Switch auto;
+    private TextView hint;
+    private ScanCamera camera;
+    private Size previewSize;
+    private int sensorOrientation, displayRotation, pages;
+    private boolean hasFlash, torch, newDocument, closing;
+    private boolean active, streaming, capturing, saving, docReady, detectEnabled, retry;
+    private volatile String documentId = "";
+    private final ExecutorService save = Executors.newSingleThreadExecutor();
+
+    @Override
+    protected void onSecureCreate(Bundle state) {
+        secureBack(this::finishScan);
+        getWindow()
+                .addFlags(
+                        WindowManager.LayoutParams.FLAG_SECURE
+                                | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().setStatusBarColor(Color.rgb(20, 23, 22));
+        getWindow().setNavigationBarColor(Color.rgb(20, 23, 22));
+        documentId = state == null ? getIntent().getStringExtra("id") : state.getString("id", "");
+        if (documentId == null) documentId = "";
+        newDocument = state == null ? documentId.isEmpty() : state.getBoolean("newDocument", false);
+        content();
+        setup();
     }
-    private Button button(String label){Button b=new Button(this);b.setText(label);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));b.setMinHeight(dp(48));return b;}
-    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private void buttons(){auto.setEnabled(!capturing&&!closing);shutter.setEnabled(!closing&&docReady&&active&&camera!=null&&session!=null&&!capturing&&pages<DocumentStore.MAX_PAGES);done.setEnabled(docReady&&!capturing&&!closing);done.setText(dev.pocketllama.I18n.t("Готово · ")+pages);flash.setEnabled(hasFlash&&camera!=null&&!capturing);}
-    private void fit(){if(previewSize==null||stage.getWidth()==0)return;int relative=(sensorOrientation-getWindowManager().getDefaultDisplay().getRotation()*90+360)%360;double ratio=relative%180==0?(double)previewSize.getWidth()/previewSize.getHeight():(double)previewSize.getHeight()/previewSize.getWidth();int w=stage.getWidth(),h=(int)Math.round(w/ratio);if(h>stage.getHeight()){h=stage.getHeight();w=(int)Math.round(h*ratio);}FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(w,h,Gravity.CENTER);preview.setLayoutParams(p);texture.setTransform(new Matrix());}
-    @Override protected void onResume(){super.onResume();if(!secureInitialized()||!dev.pocketllama.security.GateSession.isOpen())return;active=true;thread=new HandlerThread("scanner-camera");thread.start();handler=new Handler(thread.getLooper());if(texture.isAvailable())open();}
-    private void open(){if(!active||opening||camera!=null||handler==null||capturing||checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)return;opening=true;final int ticket=cameraGeneration;
-        try{CameraManager manager=getSystemService(CameraManager.class);String selected=null;CameraCharacteristics chosen=null;for(String id:manager.getCameraIdList()){CameraCharacteristics c=manager.getCameraCharacteristics(id);if(Objects.equals(c.get(CameraCharacteristics.LENS_FACING),CameraCharacteristics.LENS_FACING_BACK)){selected=id;chosen=c;break;}}if(chosen==null)throw new IOException(dev.pocketllama.I18n.t("Задняя камера недоступна"));sensorOrientation=Objects.requireNonNull(chosen.get(CameraCharacteristics.SENSOR_ORIENTATION));hasFlash=Boolean.TRUE.equals(chosen.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));android.hardware.camera2.params.StreamConfigurationMap map=chosen.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);if(map==null)throw new IOException(dev.pocketllama.I18n.t("Камера недоступна"));jpegSize=choose(map.getOutputSizes(ImageFormat.JPEG),true,4./3);previewSize=choose(map.getOutputSizes(SurfaceTexture.class),false,(double)jpegSize.getWidth()/jpegSize.getHeight());runOnUiThread(this::fit);
-            reader=ImageReader.newInstance(jpegSize.getWidth(),jpegSize.getHeight(),ImageFormat.JPEG,2);reader.setOnImageAvailableListener(r->{if(ticket!=cameraGeneration)return;try(android.media.Image image=r.acquireLatestImage()){if(image==null)return;if(!capturing)return;ByteBuffer buffer=image.getPlanes()[0].getBuffer();if(buffer.remaining()>24*1024*1024)throw new IOException(dev.pocketllama.I18n.t("Слишком большое фото"));byte[] data=new byte[buffer.remaining()];buffer.get(data);saving=true;final boolean crop=detectEnabled;
-                save.execute(()->{try{String page=PhotoImages.save(this,data);PhotoStore ps=new PhotoStore(this);if(crop){Bitmap small=PhotoImages.decode(ps.image(page,false),720);try{double[] q=DocumentEdges.detect(small);if(q!=null)ps.scan(page,ScanGeometry.json(q),"color");}finally{small.recycle();}}new DocumentStore(this).add(documentId,page);pages++;runOnUiThread(()->{capturing=false;saving=false;boundary=null;stable=0;overlay.invalidate();hint.setText(dev.pocketllama.I18n.t("Страница ")+pages+dev.pocketllama.I18n.t(" сохранена. Снимите следующую или нажмите «Готово»."));buttons();if(active&&camera==null)open();});}catch(Exception|OutOfMemoryError|LinkageError e){problem(dev.pocketllama.I18n.t("Не удалось добавить страницу. Сохранённый снимок доступен в списке документов. Проверьте свободное место."));}});
-            }catch(Exception e){problem(dev.pocketllama.I18n.t("Не удалось получить фото"));}},handler);
-            manager.openCamera(selected,new CameraDevice.StateCallback(){public void onOpened(CameraDevice d){if(ticket!=cameraGeneration||!active){d.close();return;}opening=false;camera=d;preview();}public void onDisconnected(CameraDevice d){d.close();if(ticket==cameraGeneration){opening=false;camera=null;problem(dev.pocketllama.I18n.t("Камера отключена"));}}public void onError(CameraDevice d,int error){d.close();if(ticket==cameraGeneration){opening=false;camera=null;problem(dev.pocketllama.I18n.t("Камера занята другим приложением"));}}},handler);
-        }catch(Exception e){opening=false;problem(e instanceof IOException?dev.pocketllama.I18n.status(e.getMessage()):dev.pocketllama.I18n.t("Не удалось открыть камеру"));}
+
+    private void content() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(1);
+        root.setBackgroundColor(Color.rgb(20, 23, 22));
+        root.setPadding(dp(14), 0, dp(14), dp(12));
+        LinearLayout top = new LinearLayout(this);
+        Button close = button(I18n.t("‹ Документ"));
+        close.setOnClickListener(v -> finishScan());
+        top.addView(close, new LinearLayout.LayoutParams(0, dp(52), 1));
+        done = button(I18n.t("Готово"));
+        done.setOnClickListener(v -> finishScan());
+        top.addView(done, new LinearLayout.LayoutParams(-2, dp(52)));
+        root.addView(top);
+        stage = new FrameLayout(this);
+        preview = new FrameLayout(this);
+        texture = new TextureView(this);
+        overlay = new PageBoundary(this);
+        preview.addView(texture, new FrameLayout.LayoutParams(-1, -1));
+        preview.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+        stage.addView(preview, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+        stage.addOnLayoutChangeListener((v, a, b, c, d, e, f, g, h) -> fit());
+        LinearLayout options = new LinearLayout(this);
+        options.setGravity(Gravity.CENTER_VERTICAL);
+        auto = new Switch(this);
+        auto.setText(I18n.t("Границы документа"));
+        auto.setTextColor(Color.WHITE);
+        auto.setTextSize(14);
+        detectEnabled =
+                getSharedPreferences("scanner", MODE_PRIVATE).getBoolean("autoEdges", false);
+        auto.setChecked(detectEnabled);
+        auto.setOnCheckedChangeListener(
+                (b, on) -> {
+                    detectEnabled = on;
+                    getSharedPreferences("scanner", MODE_PRIVATE)
+                            .edit()
+                            .putBoolean("autoEdges", on)
+                            .apply();
+                    overlay.reset();
+                    hint.setText(
+                            on
+                                    ? I18n.t(
+                                            "Наведите камеру на страницу. Рамку можно поправить"
+                                                + " после съёмки.")
+                                    : I18n.t(
+                                            "Снимок целиком · обрезку можно настроить в"
+                                                + " документе"));
+                });
+        options.addView(auto, new LinearLayout.LayoutParams(0, dp(56), 1));
+        flash = button(I18n.t("Вспышка"));
+        flash.setContentDescription(I18n.t("Включить фонарик камеры"));
+        flash.setEnabled(false);
+        flash.setOnClickListener(
+                v -> {
+                    torch = !torch;
+                    camera.torch(torch);
+                    flash.setText(torch ? I18n.t("Свет: вкл.") : I18n.t("Свет: выкл."));
+                });
+        options.addView(flash);
+        root.addView(options);
+        hint = new TextView(this);
+        hint.setText(I18n.t("Снимайте страницы по очереди · до 50 в документе"));
+        hint.setTextColor(Color.rgb(204, 211, 203));
+        hint.setTextSize(13);
+        hint.setMinLines(2);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(dp(8), dp(8), dp(8), dp(10));
+        root.addView(hint);
+        shutter = button(I18n.t("Снять страницу"));
+        shutter.setTextColor(Color.rgb(20, 23, 22));
+        shutter.setTextSize(18);
+        shutter.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(Color.rgb(242, 242, 226)));
+        shutter.setEnabled(false);
+        shutter.setOnClickListener(v -> capture());
+        root.addView(shutter, new LinearLayout.LayoutParams(-1, dp(64)));
+        setContentView(root);
+        getWindow()
+                .getDecorView()
+                .setSystemUiVisibility(
+                        getWindow().getDecorView().getSystemUiVisibility()
+                                & ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                                        | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
+        if (Build.VERSION.SDK_INT >= 30 && getWindow().getInsetsController() != null)
+            getWindow()
+                    .getInsetsController()
+                    .setSystemBarsAppearance(
+                            0,
+                            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+        root.setOnApplyWindowInsetsListener(
+                (v, insets) -> {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        Insets b =
+                                insets.getInsets(
+                                        WindowInsets.Type.systemBars()
+                                                | WindowInsets.Type.displayCutout());
+                        root.setPadding(
+                                dp(14) + b.left, b.top, dp(14) + b.right, dp(12) + b.bottom);
+                    }
+                    return insets;
+                });
     }
-    private static Size choose(Size[] sizes,boolean photo,double ratio)throws IOException {if(sizes==null||sizes.length==0)throw new IOException(dev.pocketllama.I18n.t("Нет подходящего режима камеры"));Size best=null;double score=Double.MAX_VALUE;for(Size s:sizes){long area=(long)s.getWidth()*s.getHeight();if(area>(photo?12000000:2073600)||Math.max(s.getWidth(),s.getHeight())>(photo?4096:1920))continue;double cost=Math.abs((double)s.getWidth()/s.getHeight()-ratio)*1e8-area;if(cost<score){score=cost;best=s;}}return best==null?Collections.min(Arrays.asList(sizes),Comparator.comparingLong(s->(long)s.getWidth()*s.getHeight())):best;}
-    private void preview(){try{if(!active||camera==null||!texture.isAvailable())return;SurfaceTexture st=texture.getSurfaceTexture();if(st==null)return;st.setDefaultBufferSize(previewSize.getWidth(),previewSize.getHeight());if(previewSurface!=null)previewSurface.release();previewSurface=new Surface(st);final int ticket=cameraGeneration;final CameraDevice device=camera;camera.createCaptureSession(Arrays.asList(previewSurface,reader.getSurface()),new CameraCaptureSession.StateCallback(){public void onConfigured(CameraCaptureSession s){if(!active||ticket!=cameraGeneration||camera!=device){s.close();return;}session=s;repeating();runOnUiThread(()->{fit();buttons();});}public void onConfigureFailed(CameraCaptureSession s){problem(dev.pocketllama.I18n.t("Не удалось настроить камеру"));}},handler);}catch(Exception e){problem(dev.pocketllama.I18n.t("Камера недоступна"));}}
-    private void repeating(){try{if(camera==null||session==null||!active)return;CaptureRequest.Builder r=camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);if(previewSurface==null)return;r.addTarget(previewSurface);r.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);r.set(CaptureRequest.FLASH_MODE,hasFlash&&torch?CaptureRequest.FLASH_MODE_TORCH:CaptureRequest.FLASH_MODE_OFF);session.setRepeatingRequest(r.build(),null,handler);}catch(Exception e){problem(dev.pocketllama.I18n.t("Не удалось включить предпросмотр"));}}
-    private void detect(){long now=SystemClock.elapsedRealtime();if(!active||!detectEnabled||capturing||texture.getWidth()<1||now-lastDetection<500||!detecting.compareAndSet(false,true))return;lastDetection=now;int w=480,h=Math.max(1,(int)(480.*texture.getHeight()/texture.getWidth()));Bitmap frame=texture.getBitmap(w,h);if(frame==null){detecting.set(false);return;}edges.execute(()->{double[] found=null;try{found=DocumentEdges.detect(frame);}catch(Exception|LinkageError ignored){}finally{frame.recycle();}final double[] q=found;runOnUiThread(()->{detecting.set(false);if(!active||!detectEnabled)return;if(q==null){boundary=null;stable=0;}else{stable=boundary!=null&&ScanGeometry.distance(boundary,q)<.035?stable+1:0;boundary=q;boundaryAt=SystemClock.elapsedRealtime();}overlay.invalidate();});});}
-    private void capture(){if(capturing||camera==null||session==null||reader==null||!docReady||pages>=50)return;capturing=true;saving=false;buttons();hint.setText(dev.pocketllama.I18n.t("Сохраняем страницу…"));main.postDelayed(()->{if(capturing&&!saving&&active)problem(dev.pocketllama.I18n.t("Камера не ответила. Попробуйте ещё раз"));},12000);
-        try{CaptureRequest.Builder r=camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);r.addTarget(reader.getSurface());r.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);r.set(CaptureRequest.FLASH_MODE,hasFlash&&torch?CaptureRequest.FLASH_MODE_TORCH:CaptureRequest.FLASH_MODE_OFF);r.set(CaptureRequest.JPEG_QUALITY,(byte)95);r.set(CaptureRequest.JPEG_ORIENTATION,(sensorOrientation-getWindowManager().getDefaultDisplay().getRotation()*90+360)%360);session.capture(r.build(),new CameraCaptureSession.CaptureCallback(){public void onCaptureFailed(CameraCaptureSession s,CaptureRequest r,CaptureFailure f){problem(dev.pocketllama.I18n.t("Не удалось снять страницу"));}},handler);}catch(Exception e){problem(dev.pocketllama.I18n.t("Не удалось снять страницу"));}
+
+    private void setup() {
+        camera = new ScanCamera(this, this);
+        texture.setSurfaceTextureListener(
+                new TextureView.SurfaceTextureListener() {
+                    public void onSurfaceTextureAvailable(SurfaceTexture t, int w, int h) {
+                        open();
+                    }
+
+                    public void onSurfaceTextureSizeChanged(SurfaceTexture t, int w, int h) {
+                        transform(w, h);
+                        overlay.reset();
+                    }
+
+                    public boolean onSurfaceTextureDestroyed(SurfaceTexture t) {
+                        detached();
+                        return camera.discard(t);
+                    }
+
+                    public void onSurfaceTextureUpdated(SurfaceTexture t) {
+                        if (!active || !streaming) return;
+                        if (displayRotation != rotation()) fit();
+                        if (detectEnabled && !capturing) overlay.sample(texture);
+                    }
+                });
+        buttons();
+        save.execute(this::prepareDocument);
+        if (!allowed()) requestPermissions(new String[] {Manifest.permission.CAMERA}, 41);
     }
-    private void finishScan(){if(capturing||closing)return;closing=true;buttons();save.execute(()->{boolean keep=!documentId.isEmpty();try{if(newDocument&&keep&&new DocumentStore(this).get(documentId).getJSONArray("pages").length()==0){new DocumentStore(this).delete(documentId);keep=false;}}catch(Exception ignored){}final boolean open=keep;runOnUiThread(()->{if(open)setResult(RESULT_OK,new Intent().putExtra("id",documentId));finish();});});}
-    private void navigateBack() {finishScan();}
-    private void problem(String text){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;capturing=false;saving=false;hint.setText(text==null?dev.pocketllama.I18n.t("Не удалось открыть сканер"):text);buttons();});}
-    @Override public void onRequestPermissionsResult(int r,String[] p,int[] results){super.onRequestPermissionsResult(r,p,results);if(deferResult(()->onRequestPermissionsResult(r,p,results)))return;if(r==41){if(checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)open();else problem(dev.pocketllama.I18n.t("Разрешите камеру в настройках Android или импортируйте страницы"));}}
-    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("id",documentId);b.putBoolean("newDocument",newDocument);}
-    @Override protected void onPause(){if(!secureInitialized()){super.onPause();return;}active=false;cameraGeneration++;if(capturing&&!saving){capturing=false;hint.setText(dev.pocketllama.I18n.t("Съёмка прервалась. Сохранённые страницы находятся в документе."));}opening=false;buttons();if(session!=null){session.close();session=null;}if(camera!=null){camera.close();camera=null;}if(reader!=null){reader.close();reader=null;}if(previewSurface!=null){previewSurface.release();previewSurface=null;}if(thread!=null){thread.quitSafely();thread=null;handler=null;}super.onPause();}
-    @Override protected void onDestroy(){save.shutdown();edges.shutdown();super.onDestroy();}
-    private final class Boundary extends View {private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);Boundary(){super(PhotoCameraActivity.this);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}@Override protected void onDraw(Canvas canvas){super.onDraw(canvas);double[] q=boundary;if(!detectEnabled||q==null||SystemClock.elapsedRealtime()-boundaryAt>1600)return;Path p=new Path();p.moveTo((float)(q[0]*getWidth()),(float)(q[1]*getHeight()));for(int i=1;i<4;i++)p.lineTo((float)(q[i*2]*getWidth()),(float)(q[i*2+1]*getHeight()));p.close();paint.setStyle(Paint.Style.FILL);paint.setColor(stable>=2?0x183cdeaa:0x18ffd180);canvas.drawPath(p,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(3));paint.setColor(stable>=2?0xff78e3bd:0xffffd180);canvas.drawPath(p,paint);}}
+
+    private void prepareDocument() {
+        try {
+            int count = 0;
+            if (!documentId.isEmpty()) {
+                DocumentStore ds = new DocumentStore(this);
+                documentId = ds.resolve(documentId);
+                JSONObject d = ds.get(documentId);
+                if ("processing".equals(d.optString("state")))
+                    throw new IOException(I18n.t("Сначала остановите OCR документа"));
+                count = d.getJSONArray("pages").length();
+            }
+            int initial = count;
+            runOnUiThread(
+                    () -> {
+                        if (isDestroyed() || closing) return;
+                        pages = initial;
+                        docReady = true;
+                        buttons();
+                    });
+        } catch (Exception e) {
+            runOnUiThread(() -> problem(I18n.status(e.getMessage())));
+        }
+    }
+
+    private boolean allowed() {
+        return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private Button button(String label) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT));
+        b.setMinHeight(dp(48));
+        return b;
+    }
+
+    private int dp(int n) {
+        return Math.round(n * getResources().getDisplayMetrics().density);
+    }
+
+    private void buttons() {
+        boolean idle = !capturing && !closing;
+        auto.setEnabled(idle);
+        shutter.setText(retry ? I18n.t("Повторить") : I18n.t("Снять страницу"));
+        shutter.setEnabled(
+                idle
+                        && docReady
+                        && active
+                        && (streaming || retry)
+                        && pages < DocumentStore.MAX_PAGES);
+        done.setEnabled(idle && docReady);
+        done.setText(I18n.t("Готово · ") + pages);
+        flash.setEnabled(idle && streaming && hasFlash);
+    }
+
+    private int rotation() {
+        return getWindowManager().getDefaultDisplay().getRotation() * 90;
+    }
+
+    private void fit() {
+        if (previewSize == null || stage.getWidth() < 1 || stage.getHeight() < 1) return;
+        displayRotation = rotation();
+        int relative = (sensorOrientation - displayRotation + 360) % 360;
+        double ratio = (double) previewSize.getWidth() / previewSize.getHeight();
+        if (relative % 180 != 0) ratio = 1 / ratio;
+        int w = stage.getWidth(), h = (int) Math.round(w / ratio);
+        if (h > stage.getHeight()) {
+            h = stage.getHeight();
+            w = (int) Math.round(h * ratio);
+        }
+        if (preview.getWidth() != w || preview.getHeight() != h)
+            preview.setLayoutParams(new FrameLayout.LayoutParams(w, h, Gravity.CENTER));
+        transform(w, h);
+        overlay.reset();
+    }
+
+    private void transform(int w, int h) {
+        if (w < 1 || h < 1) return;
+        Matrix matrix = new Matrix();
+        // TextureView already applies the sensor orientation. Only undo the
+        // display rotation, keeping the whole page in a fitted rectangle.
+        if (displayRotation % 180 != 0)
+            matrix.setScale((float) h / w, (float) w / h, w / 2f, h / 2f);
+        matrix.postRotate(-displayRotation, w / 2f, h / 2f);
+        texture.setTransform(matrix);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!secureInitialized() || !GateSession.isOpen()) return;
+        active = true;
+        open();
+    }
+
+    private void open() {
+        if (!active || closing || !texture.isAvailable() || !allowed() || !GateSession.isOpen())
+            return;
+        SurfaceTexture target = texture.getSurfaceTexture();
+        if (target == null) return;
+        retry = false;
+        camera.start(target);
+        buttons();
+    }
+
+    @Override
+    public void ready(Size size, int sensor, boolean flashAvailable) {
+        previewSize = size;
+        sensorOrientation = sensor;
+        hasFlash = flashAvailable;
+        streaming = true;
+        if (hasFlash && torch) camera.torch(true);
+        fit();
+        buttons();
+    }
+
+    @Override
+    public void failed(String reason) {
+        detached();
+        retry = true;
+        problem(reason);
+    }
+
+    private void capture() {
+        if (!active
+                || capturing
+                || closing
+                || !docReady
+                || pages >= DocumentStore.MAX_PAGES
+                || !GateSession.isOpen()) return;
+        if (retry) {
+            open();
+            return;
+        }
+        if (!streaming) return;
+        capturing = true;
+        overlay.reset();
+        buttons();
+        hint.setText(I18n.t("Сохраняем страницу…"));
+        camera.capture(rotation());
+    }
+
+    @Override
+    public void captured(byte[] data) {
+        if (!active || !capturing || saving || !GateSession.isOpen()) {
+            Arrays.fill(data, (byte) 0);
+            return;
+        }
+        saving = true;
+        boolean crop = detectEnabled;
+        save.execute(() -> savePage(data, crop));
+    }
+
+    private void savePage(byte[] data, boolean crop) {
+        String page = null;
+        String error = null;
+        try {
+            page = PhotoImages.save(this, data);
+            if (crop) applyEdges(page, data);
+            DocumentStore ds = new DocumentStore(this);
+            if (documentId.isEmpty()) documentId = ds.create();
+            ds.add(documentId, page);
+        } catch (Exception | OutOfMemoryError | LinkageError e) {
+            error =
+                    page == null
+                            ? I18n.t("Не удалось получить фото")
+                            : I18n.t(
+                                    "Не удалось добавить страницу. Сохранённый снимок доступен в"
+                                        + " списке документов. Проверьте свободное место.");
+        } finally {
+            Arrays.fill(data, (byte) 0);
+        }
+        String failure = error;
+        runOnUiThread(() -> saved(failure));
+    }
+
+    private void applyEdges(String page, byte[] original) {
+        // The same orientation-aware decoder is used for the normalized page.
+        // Skip a full encrypted JPEG read for the optional 720 px crop hint.
+        try {
+            Bitmap small = PhotoImages.decode(original, 720);
+            try {
+                double[] q = DocumentEdges.detect(small);
+                if (q != null) new PhotoStore(this).scan(page, ScanGeometry.json(q), "color");
+            } finally {
+                small.recycle();
+            }
+        } catch (Exception | OutOfMemoryError | LinkageError ignored) {
+            // The encrypted original can still be attached and cropped manually.
+        }
+    }
+
+    private void saved(String error) {
+        if (isDestroyed()) return;
+        capturing = false;
+        saving = false;
+        if (error != null) {
+            problem(error);
+            return;
+        }
+        pages++;
+        hint.setText(
+                I18n.t("Страница ")
+                        + pages
+                        + I18n.t(" сохранена. Снимите следующую или нажмите «Готово»."));
+        buttons();
+    }
+
+    private void finishScan() {
+        if (capturing || closing || !GateSession.isOpen()) return;
+        closing = true;
+        camera.stop();
+        buttons();
+        save.execute(
+                () -> {
+                    boolean keep = !documentId.isEmpty();
+                    try {
+                        if (newDocument && keep) {
+                            DocumentStore ds = new DocumentStore(this);
+                            if (ds.get(documentId).getJSONArray("pages").length() == 0) {
+                                ds.delete(documentId);
+                                keep = false;
+                            }
+                        }
+                    } catch (Exception ignored) {
+                        /* Never delete a document we cannot inspect. */
+                    }
+                    boolean open = keep;
+                    runOnUiThread(
+                            () -> {
+                                if (isDestroyed()) return;
+                                if (open)
+                                    setResult(RESULT_OK, new Intent().putExtra("id", documentId));
+                                finish();
+                            });
+                });
+    }
+
+    private void problem(String text) {
+        if (isFinishing() || isDestroyed()) return;
+        hint.setText(text == null ? I18n.t("Не удалось открыть сканер") : text);
+        buttons();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int r, String[] p, int[] results) {
+        super.onRequestPermissionsResult(r, p, results);
+        if (r == 41 && !deferResult(this::permissionResult)) permissionResult();
+    }
+
+    private void permissionResult() {
+        if (allowed()) open();
+        else problem(I18n.t("Разрешите камеру в настройках Android или импортируйте страницы"));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putString("id", documentId);
+        b.putBoolean("newDocument", newDocument);
+    }
+
+    private void detached() {
+        streaming = false;
+        retry = false;
+        overlay.reset();
+        if (capturing && !saving) {
+            capturing = false;
+            hint.setText(I18n.t("Съёмка прервалась. Сохранённые страницы находятся в документе."));
+        }
+        buttons();
+    }
+
+    @Override
+    protected void onVaultLocked() {
+        if (camera == null) return;
+        active = false;
+        camera.stop();
+        detached();
+    }
+
+    @Override
+    protected void onPause() {
+        onVaultLocked();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (camera != null) camera.close();
+        if (overlay != null) overlay.close();
+        save.shutdown();
+        super.onDestroy();
+    }
 }

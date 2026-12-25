@@ -75,6 +75,8 @@ public final class ScannerAndroidTests {
     static void run(String[] args) throws Exception {
         File root = new File(args[0]);
         if (Looper.myLooper() == null) Looper.prepareMainLooper();
+        CameraModeTests.run();
+        ok(true, "9 camera resolution, aspect and memory limit checks");
         Class<?> activityThread = Class.forName("android.app.ActivityThread");
         Object thread = activityThread.getMethod("systemMain").invoke(null);
         Context system = (Context) activityThread.getMethod("getSystemContext").invoke(thread);

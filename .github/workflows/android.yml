@@ -167,7 +167,7 @@ jobs:
           ram-size: 3072M
           disk-size: 8192M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           script: |
             python3 scripts/test-preview-pin.py
             python3 scripts/test-scanner-android.py --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME"
