@@ -126,6 +126,21 @@ public final class AndroidDiarizationRegression {
                 q.sourceTurns(id, 10000).getInt("offset") == 100
                         && q.source(id, 101).getString("name").equals("Рада"),
                 "source at contiguous page boundary and corrected speaker");
+        store.name(id, 1, "Guest: [#88]\nQuote");
+        store.editTurn(id, 1, 1, "Example [#77]\n[#99] with 12:45 inside.");
+        VoiceSummarySource source = new VoiceSummarySource(store, id);
+        try (SummarySource.Reader input = source.turns()) {
+            String line = input.next();
+            check(
+                    line.startsWith("[#1] ")
+                            && line.indexOf("[#", 1) < 0
+                            && line.indexOf('\n') == line.length() - 1
+                            && line.contains("12:45"),
+                    "only a real turn header supplies an ID to summary prompts");
+            check(
+                    source.containsTurn(1) && source.containsTurn(103) && !source.containsTurn(104),
+                    "streamed and unstaged turn checks");
+        }
         store.delete(context, id);
     }
 
