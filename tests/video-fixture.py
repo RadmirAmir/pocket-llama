@@ -1,6 +1,8 @@
 """Deterministic subprocess producer. No network and no user content."""
 import json,os,sys,time
 url=sys.argv[-1]
+if url.endswith('/restricted'):
+    sys.stderr.write('ERROR: POCKET_NONPUBLIC_DESTINATION private-target\n');sys.exit(1)
 if url.endswith('/bad-options'):
     sys.stderr.write('yt-dlp: error: no such option: --no-check-updates\n');sys.exit(2)
 if url.endswith('/python-fail'):

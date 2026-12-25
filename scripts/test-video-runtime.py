@@ -14,7 +14,7 @@ def run(args,**kw):return subprocess.run(list(map(str,args)),check=True,**kw)
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--apk',help='Test the video assets extracted from an actual APK, not the developer checkout.');p.add_argument('--fixture');p.add_argument('--url');p.add_argument('--expected-id');args=p.parse_args()
  json_jar=os.environ['CHAT_JSON_JAR'];build=ROOT/'build/video-runtime-tests';build.mkdir(parents=True,exist_ok=True)
- sources=[ROOT/'app/src/main/java/dev/pocketllama'/n for n in ['security/ChunkedFile.java','video/VideoUrl.java','video/VideoRuntime.java','core/RuntimeFiles.java','core/Digests.java','video/VideoDownloader.java']]
+ sources=[ROOT/'app/src/main/java/dev/pocketllama'/n for n in ['security/ChunkedFile.java','core/PublicHost.java','video/VideoUrl.java','video/VideoRuntime.java','core/RuntimeFiles.java','core/Digests.java','video/VideoDownloader.java']]
  sources+=sorted((ROOT/'tests/video-runtime-stubs').rglob('*.java'))+[ROOT/'tests/VideoHostRuntimeTests.java']
  run(['javac','--release','11','-cp',json_jar,'-d',build]+sources)
  with tempfile.TemporaryDirectory(prefix='pocket-real-loader-') as folder:

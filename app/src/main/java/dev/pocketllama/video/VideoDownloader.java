@@ -233,7 +233,7 @@ public final class VideoDownloader {
             if (start.startsWith("<!doctype html") || start.startsWith("<html"))
                 throw new IOException(
                         "Платформа или сеть вернула веб-страницу вместо аудио. Проверьте"
-                            + " доступность видео и соединение [VIDEO_AUDIO_HTTP]");
+                                + " доступность видео и соединение [VIDEO_AUDIO_HTTP]");
         } finally {
             Arrays.fill(preview, (byte) 0);
         }
@@ -273,68 +273,9 @@ public final class VideoDownloader {
                 raw = text.toString();
             }
             String value = raw.toLowerCase(Locale.ROOT);
-            String message =
-                    value.contains("no such option")
-                                    || value.contains("modulenotfounderror")
-                                    || value.contains("importerror")
-                                    || value.contains("fatal python error")
-                            ? "Не удалось запустить встроенный загрузчик. Обновите Pocket"
-                            : value.contains("drm")
-                                    ? "Ролик защищён DRM и недоступен для импорта"
-                                    : value.contains("sign in")
-                                                    || value.contains("login")
-                                                    || value.contains("private video")
-                                                    || value.contains("cookies")
-                                            ? "Платформа требует вход или ограничила доступ."
-                                                  + " Попробуйте другой публичный ролик"
-                                            : value.contains("unsupported url")
-                                                    ? "Эту ссылку yt-dlp пока не поддерживает"
-                                                    : value.contains("403")
-                                                                    || value.contains("429")
-                                                                    || value.contains("bot")
-                                                            ? "Платформа ограничила загрузку."
-                                                                  + " Повторите позже или"
-                                                                  + " попробуйте другую сеть"
-                                                            : value.contains("not available")
-                                                                            || value.contains(
-                                                                                    "unavailable")
-                                                                            || value.contains("404")
-                                                                    ? "Ролик недоступен или удалён"
-                                                                    : value.contains("timed out")
-                                                                                    || value
-                                                                                            .contains(
-                                                                                                    "network")
-                                                                                    || value
-                                                                                            .contains(
-                                                                                                    "resolve")
-                                                                            ? "Не удалось связаться"
-                                                                                  + " с платформой."
-                                                                                  + " Проверьте"
-                                                                                  + " сеть и"
-                                                                                  + " повторите"
-                                                                            : value.contains(
-                                                                                                    "js runtime")
-                                                                                            || value
-                                                                                                    .contains(
-                                                                                                            "challenge")
-                                                                                    ? "Не удалось"
-                                                                                          + " разобрать"
-                                                                                          + " защиту"
-                                                                                          + " платформы."
-                                                                                          + " Может"
-                                                                                          + " потребоваться"
-                                                                                          + " обновление"
-                                                                                          + " Pocket"
-                                                                                    : "Не удалось"
-                                                                                          + " получить"
-                                                                                          + " аудио."
-                                                                                          + " Проверьте"
-                                                                                          + " доступность"
-                                                                                          + " ссылки;"
-                                                                                          + " загрузчик"
-                                                                                          + " может"
-                                                                                          + " требовать"
-                                                                                          + " обновления";
+            if (value.contains("pocket_nonpublic_destination"))
+                return new IOException(VideoUrl.PUBLIC_LINK);
+            String message = reason(value);
             String detail = safeDetail(raw);
             return new IOException(
                     message
@@ -344,6 +285,36 @@ public final class VideoDownloader {
                             + exit
                             + "]"
                             + (detail.isEmpty() ? "" : " · " + detail));
+        }
+
+        private static String reason(String value) {
+            if (containsAny(
+                    value,
+                    "no such option",
+                    "modulenotfounderror",
+                    "importerror",
+                    "fatal python error"))
+                return "Не удалось запустить встроенный загрузчик. Обновите Pocket";
+            if (value.contains("drm")) return "Ролик защищён DRM и недоступен для импорта";
+            if (containsAny(value, "sign in", "login", "private video", "cookies"))
+                return "Платформа требует вход или ограничила доступ. Попробуйте другой публичный"
+                           + " ролик";
+            if (value.contains("unsupported url")) return "Эту ссылку yt-dlp пока не поддерживает";
+            if (containsAny(value, "403", "429", "bot"))
+                return "Платформа ограничила загрузку. Повторите позже или попробуйте другую сеть";
+            if (containsAny(value, "not available", "unavailable", "404"))
+                return "Ролик недоступен или удалён";
+            if (containsAny(value, "timed out", "network", "resolve"))
+                return "Не удалось связаться с платформой. Проверьте сеть и повторите";
+            if (containsAny(value, "js runtime", "challenge"))
+                return "Не удалось разобрать защиту платформы. Может потребоваться обновление"
+                           + " Pocket";
+            return "Не удалось получить аудио. Проверьте ссылку или обновите Pocket";
+        }
+
+        private static boolean containsAny(String text, String... terms) {
+            for (String term : terms) if (text.contains(term)) return true;
+            return false;
         }
 
         private static String safeDetail(String raw) {

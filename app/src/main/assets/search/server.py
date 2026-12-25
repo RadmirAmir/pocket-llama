@@ -146,7 +146,8 @@ def public_url(value):
                 p.username is not None or p.port == 0 or p.netloc.endswith(":")):
             return None
         host = p.hostname.lower().removesuffix(".")
-        if len(host) > 253 or "." not in host or host.endswith((".localhost", ".local", ".internal")):
+        if (len(host) > 253 or "." not in host or host == "home.arpa" or
+                host.endswith((".localhost", ".local", ".internal", ".home.arpa"))):
             return None
         labels = host.split(".")
         if any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", part) for part in labels):

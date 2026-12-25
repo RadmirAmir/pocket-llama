@@ -938,6 +938,7 @@
   "Не удалось подготовить превью": "Could not prepare preview",
   "Не удалось подготовить страницу": "Could not prepare page",
   "Не удалось подготовить фото": "Could not prepare photo",
+  "Не удалось получить аудио. Проверьте ссылку или обновите Pocket": "Could not retrieve the audio. Check the link or update Pocket",
   "Не удалось получить аудио. Проверьте доступность ссылки; загрузчик может требовать обновления": "Could not retrieve audio. Check the link; the downloader may need an update",
   "Не удалось прочитать защищённые настройки": "Could not read protected settings",
   "Не удалось прочитать разметку целой страницы": "Could not read the full-page layout",

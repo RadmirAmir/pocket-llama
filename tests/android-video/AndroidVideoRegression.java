@@ -122,10 +122,20 @@ public final class AndroidVideoRegression {
                 "runtime reuse after reopen");
         File runtimeRoot = new File(c.getNoBackupFilesDir(), "video-runtime-v1");
         String program =
-                "import sys,types\nsys.argv=['probe',sys.argv[1]]\nsource=open('"
+                "import runpy,sys,types\n"
+                        + "tool=sys.argv[1];sys.path.insert(0,tool)\n"
+                        + "path='"
                         + new File(runtimeRoot, "launcher.py").getAbsolutePath()
-                        + "').read().split('QuickJSJCP._run_js_runtime =')[0]\n"
-                        + "exec(source)\n"
+                        + "'\n"
+                        + "source=open(path).read()\n"
+                        + "if 'def public_resolver(' in source:\n"
+                        + "    scope=runpy.run_path(path)\n"
+                        + "    memory_solver=scope['memory_solver']\n"
+                        + "    assert not scope['public_address']('127.0.0.1')\n"
+                        + "    assert scope['public_address']('64:ff9b::808:808')\n"
+                        + "else:\n"
+                        // APKs through 0.16 executed yt-dlp on import.
+                        + "    exec(source.split('QuickJSJCP._run_js_runtime =')[0])\n"
                         + "print(memory_solver(types.SimpleNamespace(runtime_info=types.SimpleNamespace(path='"
                         + new File(nativeDir, "libqjs.so").getAbsolutePath()
                         + "')),'console.log(6*7)'))";
@@ -218,7 +228,7 @@ public final class AndroidVideoRegression {
                 id = UUID.randomUUID().toString();
                 db.execSQL(
                         "INSERT INTO meetings(id,title,summary,created,samples,state)"
-                            + " VALUES(?,?,?,?,?,?)",
+                                + " VALUES(?,?,?,?,?,?)",
                         new Object[] {
                             id, "Старая запись · тест", "Сохранённый конспект", 1, 32000, "done"
                         });
@@ -228,7 +238,7 @@ public final class AndroidVideoRegression {
                 for (String key : new String[] {partial, pending})
                     db.execSQL(
                             "INSERT INTO meetings(id,title,created,samples,state)"
-                                + " VALUES(?,?,?,?,?)",
+                                    + " VALUES(?,?,?,?,?)",
                             new Object[] {key, "Пауза", 2, 16000, "interrupted"});
                 db.execSQL("INSERT INTO parts(mid,idx) VALUES(?,0)", new Object[] {partial});
             }

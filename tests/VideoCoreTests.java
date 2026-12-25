@@ -53,6 +53,13 @@ public final class VideoCoreTests {
                     "http://127.0.0.1/a",
                     "https://[::1]/a",
                     "https://example.local/a",
+                    "https://example.local./a",
+                    "https://home.arpa/a",
+                    "https://player.home.arpa/a",
+                    "https://media.INTERNAL./a",
+                    "https://example.com:/a",
+                    "https://0x7f.0x1/a",
+                    "https://video.example/" + "я".repeat(1200),
                     "https://example.com:22/a",
                     "https://example.com/" + "x".repeat(5000)
                 }) reject(u);
@@ -85,6 +92,20 @@ public final class VideoCoreTests {
         check(
                 metadata.getString("title").equals("Видео · тест"),
                 "bounded JSON and concurrent stderr drain");
+        check(
+                VideoUrl.parse("Ролик https://video.example/проверка).")
+                        .equals(
+                                "https://video.example/%D0%BF%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0"),
+                "encoded path and prose punctuation");
+        try {
+            downloader.inspect("https://fixture.example/restricted", (n, t) -> {});
+            throw new AssertionError("non-public destination accepted");
+        } catch (IOException failure) {
+            check(
+                    failure.getMessage().contains("публичная ссылка")
+                            && !failure.getMessage().contains("private-target"),
+                    "local address error without network details");
+        }
         for (String type : new String[] {"multiple", "oversize", "broken"}) {
             try {
                 downloader.inspect("https://fixture.example/" + type, (n, t) -> {});
