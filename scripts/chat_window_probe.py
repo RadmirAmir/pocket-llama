@@ -97,12 +97,13 @@ class Observer:
 
 
 @contextmanager
-def session(shell):
+def session(shell, *, community=False):
     # Only the test UID is debuggable. The signed Pocket APK is unchanged.
     install()
     try:
         shell('run-as', PACKAGE, 'mkdir', '-p', 'files')
-        with subprocess.Popen(['adb', 'shell', 'am', 'instrument', '-w', '-r', COMPONENT],
+        edition = ['-e', 'edition', 'community'] if community else []
+        with subprocess.Popen(['adb', 'shell', 'am', 'instrument', '-w', '-r', *edition, COMPONENT],
                               stdout=subprocess.PIPE, text=True) as worker:
             try:
                 observer = Observer(shell, worker)

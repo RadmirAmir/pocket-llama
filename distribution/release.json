@@ -1,8 +1,10 @@
 {
-  "versionName": "0.17.1-preview.1",
-  "versionCode": 45,
+  "versionName": "4.0.0",
+  "versionCode": 46,
   "applicationId": "dev.pocketllama",
   "legacyApplicationId": "dev.pocketllama.memoryfix",
+  "githubApplicationId": "dev.pocketllama.community",
+  "githubCertificateSha256": "c1826fa2cd23482e12cf46806ce92343e768b8ee000ad9e0141e4426039e77b7",
   "publisher": {
     "name": "",
     "supportEmail": "",

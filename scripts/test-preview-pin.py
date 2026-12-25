@@ -5,9 +5,10 @@ import re
 import secrets
 import subprocess
 import time
+import sys
 import xml.etree.ElementTree as ET
 
-PACKAGE = 'dev.pocketllama.preview.mobile171'
+PACKAGE = 'dev.pocketllama.preview.ci400'
 APK = Path('app/build/outputs/apk/preview/app-preview.apk')
 
 
@@ -533,7 +534,7 @@ def chat():
     api = int(shell('getprop', 'ro.build.version.sdk'))
     if api >= 34 or (api == 29 and PACKAGE == 'dev.pocketllama.test.minapi'):
         import chat_window_probe
-        with chat_window_probe.session(shell) as observer:
+        with chat_window_probe.session(shell, community=PACKAGE == 'dev.pocketllama.community') as observer:
             exercise_chat(observer)
     else:
         exercise_chat(None)
@@ -623,9 +624,23 @@ def main():
     shell('am', 'force-stop', PACKAGE)
     launch('LockActivity')
     print('PASS: process restart requires PIN even during grace', flush=True)
+    if PACKAGE == 'dev.pocketllama.community':
+        # Reinstall identical signed bytes in the same UID. No uninstall, data wipe or downgrade.
+        shell('am', 'force-stop', PACKAGE)
+        if 'Success' not in adb('install', '-r', '--no-streaming', '--no-incremental', APK):
+            raise AssertionError('Community reinstall failed')
+        launch('LockActivity')
+        enter(pin)
+        await_activity('VoiceActivity')
+        print('PASS: retained PIN and encrypted storage after signed reinstall', flush=True)
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--community']:
+        PACKAGE = 'dev.pocketllama.community'
+        APK = Path('build/accepted/PocketLlama-4.0.0-arm64.apk')
+    elif sys.argv[1:]:
+        raise SystemExit('Use --community or run the default CI package')
     try:
         main()
     except Exception:

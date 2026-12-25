@@ -20,10 +20,10 @@ import java.nio.file.Files;
  * or modify any fields. The host exercises the real toolbar and system keyboard.
  */
 public final class ChatWindowProbe extends Instrumentation {
-    private static final String TARGET =
+    private String target =
             Build.VERSION.SDK_INT == 29
                     ? "dev.pocketllama.test.minapi"
-                    : "dev.pocketllama.preview.mobile171";
+                    : "dev.pocketllama.preview.ci400";
     private String state;
     private boolean nav, focused, selection, caret, original, replacement, skipped, tabbed;
     private int count, missing;
@@ -33,6 +33,8 @@ public final class ChatWindowProbe extends Instrumentation {
     @Override
     public void onCreate(Bundle args) {
         super.onCreate(args);
+        if (args != null && "community".equals(args.getString("edition")))
+            target = "dev.pocketllama.community";
         start();
     }
 
@@ -153,7 +155,7 @@ public final class ChatWindowProbe extends Instrumentation {
             missing++;
             return false;
         }
-        if (++count > 256 || depth > 32 || !TARGET.equals(String.valueOf(node.getPackageName())))
+        if (++count > 256 || depth > 32 || !target.equals(String.valueOf(node.getPackageName())))
             return false;
         String id = node.getViewIdResourceName();
         if (id != null) id = id.substring(id.lastIndexOf('/') + 1);

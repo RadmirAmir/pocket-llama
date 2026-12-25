@@ -6,13 +6,22 @@ val releaseInfo = JsonSlurper().parse(rootProject.file("distribution/release.jso
 val communitySurya = releaseInfo["communitySurya"] as? Map<*, *>
 val defaultSurya = channel == "personal" || (channel == "community" && communitySurya?.get("enabled") == true)
 val withSurya = providers.gradleProperty("pocket.withSurya").orElse(defaultSurya.toString()).get().toBoolean()
+// The public GitHub edition has a durable signing lineage of its own. Leave both
+// historic package IDs intact for their original signers and existing vaults.
+val githubEdition = providers.gradleProperty("pocket.githubRelease").orNull == "true"
+require(!githubEdition || channel == "community")
 val signingFile = providers.environmentVariable("POCKET_KEYSTORE").orNull
 android {
     namespace = "dev.pocketllama"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
     defaultConfig {
-        applicationId = releaseInfo[if (channel == "personal") "legacyApplicationId" else "applicationId"] as String
+        val identity = when {
+            githubEdition -> "githubApplicationId"
+            channel == "personal" -> "legacyApplicationId"
+            else -> "applicationId"
+        }
+        applicationId = releaseInfo[identity] as String
         minSdk = 29
         targetSdk = 36
         versionCode = (releaseInfo["versionCode"] as Number).toInt()
@@ -33,7 +42,7 @@ android {
         release { isMinifyEnabled = false; if (signingFile != null) signingConfig = signingConfigs.getByName("publisher") }
         create("preview") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".preview.mobile171"
+            applicationIdSuffix = ".preview.ci400"
             isDebuggable = false
             signingConfig = signingConfigs.getByName("debug")
         }
