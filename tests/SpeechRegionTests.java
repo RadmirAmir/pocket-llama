@@ -43,7 +43,56 @@ public final class SpeechRegionTests {
         comparisons += scores.length;
     }
 
+    private static void checkLevelHistory() {
+        SpeechRegions.VadLevel levels = new SpeechRegions.VadLevel();
+        float[] block = new float[512];
+        block[0] = .001f;
+        levels.adjust(block, block.length);
+        if (block[0] != .001f) throw new AssertionError("No reference yet");
+        block[1] = -.9f;
+        levels.adjust(block, block.length);
+        if (block[0] != .001f || block[1] != -.9f)
+            throw new AssertionError("Loud signal changed");
+
+        // The trailing loud sample must not enter the valid prefix or affect gain.
+        block[0] = 0;
+        for (int i = 0; i < 80; i++) {
+            levels.adjust(block, 1);
+            if (block[0] != 0) throw new AssertionError("Invented speech");
+        }
+        block[0] = -.0001f;
+        levels.adjust(block, 1);
+        if (block[0] != -.0016f || block[1] != -.9f)
+            throw new AssertionError("Bounded gain or stale tail");
+        block[0] = .01f;
+        levels.adjust(block, 1);
+        if (Math.abs(block[0] - .04f) > .000001f)
+            throw new AssertionError("Target level");
+        block[0] = .95f;
+        levels.adjust(block, 1);
+        if (block[0] != .95f) throw new AssertionError("Attack on loud voice");
+        for (int i = 0; i < 10_000; i++) {
+            block[0] = .001f;
+            levels.adjust(block, 1);
+            if (block[0] < .001f || block[0] > .016f) throw new AssertionError("Gain cap");
+        }
+        if (block[0] != .001f) throw new AssertionError("Expired reference");
+        for (int count : new int[] {-1, 0, 2, 513}) {
+            try {
+                levels.adjust(new float[1], count);
+                throw new AssertionError("Bad VAD count");
+            } catch (IllegalArgumentException expected) {
+            }
+        }
+        try {
+            levels.adjust(new float[] {Float.NaN}, 1);
+            throw new AssertionError("Nonfinite samples");
+        } catch (IllegalArgumentException expected) {
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkLevelHistory();
         Random rng = new Random(548316);
         float[] thresholds = {0, .2f, .35f, Math.nextUp(.35f), Math.nextDown(.5f), .5f, 1};
         for (int i = 0; i < 150; i++) {

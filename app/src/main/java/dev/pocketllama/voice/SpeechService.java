@@ -231,10 +231,12 @@ public final class SpeechService extends Service {
         long total = audio.samples();
         SpeechRegions regions = checkpoints.beginRegions(total);
         float[] block = new float[512];
+        SpeechRegions.VadLevel level = new SpeechRegions.VadLevel();
         try (SpeechModels.Vad vad = new SpeechModels.Vad(models)) {
             for (long pos = 0; pos < total; pos += block.length) {
                 if (pos % 16384 == 0) timedProgress("Поиск речи", pos, total, 0, 0.08);
                 int count = audio.readInto(pos, block);
+                level.adjust(block, count);
                 regions.accept(vad.probability(block, count), count);
             }
             guard();

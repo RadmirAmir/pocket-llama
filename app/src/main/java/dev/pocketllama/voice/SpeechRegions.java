@@ -8,6 +8,32 @@ public final class SpeechRegions {
     private static final int PADDING = 3840, SILENCE = 10400, MIN_SPEECH = 4000;
     private static final int BATCH = 64;
 
+    /**
+     * Per-recording level history for Silero. Adjust only the scratch block read during the
+     * VAD pass. The recognizer, speaker embeddings and playback read the original PCM.
+     * A loud voice can otherwise suppress a much quieter voice in the recurrent detector.
+     */
+    public static final class VadLevel {
+        // At 32 ms per block the two peak envelopes halve in about 0.17 s and 22 s.
+        private float recentPeak, referencePeak;
+
+        public void adjust(float[] block, int count) {
+            if (count < 1 || count > 512 || count > block.length)
+                throw new IllegalArgumentException("Invalid VAD block");
+            float peak = 0;
+            for (int i = 0; i < count; i++) peak = Math.max(peak, Math.abs(block[i]));
+            if (!Float.isFinite(peak)) throw new IllegalArgumentException("Invalid VAD samples");
+            recentPeak = Math.max(peak, recentPeak * .88f);
+            referencePeak = Math.max(peak, referencePeak * .999f);
+            // Keep the original level near either peak. Limit amplification to 24 dB
+            // and the boosted peak to 4% of full scale. Silence stays silent.
+            float target = Math.min(.04f, .20f * referencePeak);
+            if (peak == 0 || recentPeak >= target) return;
+            float gain = Math.min(16f, target / recentPeak);
+            for (int i = 0; i < count; i++) block[i] *= gain;
+        }
+    }
+
     public static final class Span {
         public final long start, end;
 

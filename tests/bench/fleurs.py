@@ -104,8 +104,11 @@ def recognize(proc, archive, batch):
         pcm = audio(archive, batch[0])
     else:
         pcm = concatenate(audio(archive, item) for item in batch)
+    return score_pcm(proc, pcm, " ".join(r["text"] for r in batch))
+
+
+def score_pcm(proc, pcm, text):
     samples = len(pcm) // 2
-    text = " ".join(r["text"] for r in batch)
     proc.stdin.write(struct.pack(">i", samples) + pcm)
     proc.stdin.flush()
     line = proc.stdout.readline().decode("utf8").rstrip("\r\n").split("\t")

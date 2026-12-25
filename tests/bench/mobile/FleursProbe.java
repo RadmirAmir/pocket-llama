@@ -46,10 +46,12 @@ public final class FleursProbe implements Transcription.Checkpoints {
                 new SpeechRegions(pcm.length, (index, batch) -> spans.addAll(batch));
         float[] block = new float[512];
         // A fresh Silero state per recording, as in SpeechService.
+        SpeechRegions.VadLevel level = new SpeechRegions.VadLevel();
         try (SpeechModels.Vad vad = new SpeechModels.Vad(dir)) {
             for (int i = 0; i < pcm.length; i += block.length) {
                 int count = Math.min(block.length, pcm.length - i);
                 System.arraycopy(pcm, i, block, 0, count);
+                level.adjust(block, count);
                 regions.accept(vad.probability(block, count), count);
             }
         }
