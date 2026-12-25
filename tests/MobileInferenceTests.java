@@ -46,7 +46,7 @@ public final class MobileInferenceTests {
     }
 
     private static void synthesis(File dir, SpeechModels.Asr asr) throws Exception {
-        for (String lang : new String[] {"ru", "en"}) {
+        for (String lang : new String[] {"ru", "en", "time", "order"}) {
             for (String voice : new String[] {"f", "m", "mine"}) {
                 byte[] bytes =
                         Files.readAllBytes(new File(dir, lang + "-" + voice + ".s16").toPath());
@@ -64,11 +64,28 @@ public final class MobileInferenceTests {
                     words.append(word.text).append(' ');
                 String text = words.toString().toLowerCase(Locale.ROOT);
                 System.out.println("Pokka -> GigaAM " + lang + "/" + voice + " " + text);
-                check(
-                        lang.equals("ru")
-                                ? text.contains("москв") || text.contains("погод")
-                                : text.contains("weather") || text.contains("london"),
-                        "Pokka round trip " + voice + lang);
+                boolean matches;
+                switch (lang) {
+                    case "ru":
+                        matches = text.contains("москв") || text.contains("погод");
+                        break;
+                    case "en":
+                        matches = text.contains("weather") || text.contains("london");
+                        break;
+                    case "time":
+                        matches =
+                                text.matches(".*\\b0?9:05\\b.*")
+                                        || text.contains("девять ноль пять");
+                        break;
+                    case "order":
+                        matches =
+                                text.matches(".*\\b0042\\b.*")
+                                        || text.contains("zero zero four two");
+                        break;
+                    default:
+                        throw new AssertionError(lang);
+                }
+                check(matches, "Pokka round trip " + voice + lang);
             }
         }
     }

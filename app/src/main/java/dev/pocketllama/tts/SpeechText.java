@@ -45,12 +45,70 @@ public final class SpeechText {
         Matcher word = WORD.matcher("");
         int start = 0;
         while (separator.find()) {
+            if (continuesAbbreviation(text, separator.start(), separator.end())) continue;
             append(parts, text.substring(start, separator.start()), summary, word);
             start = separator.end();
         }
         append(parts, text.substring(start), summary, word);
         if (parts.isEmpty()) throw new IllegalArgumentException("empty");
         return parts;
+    }
+
+    // Keep titles, year suffixes and prices together until the selected voice
+    // can read them. A hard line break is always a new item in a summary.
+    private static boolean continuesAbbreviation(String text, int stop, int next) {
+        if (stop < 2 || next >= text.length() || text.charAt(stop - 1) != '.') return false;
+        for (int i = stop; i < next; i++) if (text.charAt(i) == '\n') return false;
+        int begin = stop - 1;
+        while (begin > 0 && Character.isLetter(text.charAt(begin - 1))) {
+            if (stop - begin > 4) return false;
+            begin--;
+        }
+        if (begin == stop - 1) return false;
+        String word = text.substring(begin, stop - 1).toLowerCase(java.util.Locale.ROOT);
+        int after = text.codePointAt(next);
+        switch (word) {
+            case "тыс":
+            case "млн":
+            case "млрд":
+                return "₽$€".indexOf(after) >= 0 || Character.isLowerCase(after);
+            case "д":
+            case "кв":
+                return Character.isDigit(after);
+            case "руб":
+            case "коп":
+            case "мин":
+            case "сек":
+            case "ч":
+                return Character.isDigit(after) || Character.isLowerCase(after);
+            case "г":
+                if (begin > 1 && Character.isDigit(text.charAt(begin - 2)))
+                    return Character.isLowerCase(after);
+                return Character.isUpperCase(after) || Character.isLowerCase(after);
+            case "ул":
+            case "им":
+            case "dr":
+            case "ms":
+            case "mrs":
+            case "mr":
+            case "prof":
+                return Character.isUpperCase(after);
+            case "jan":
+            case "feb":
+            case "mar":
+            case "apr":
+            case "jun":
+            case "jul":
+            case "aug":
+            case "sep":
+            case "sept":
+            case "oct":
+            case "nov":
+            case "dec":
+                return Character.isDigit(after);
+            default:
+                return false;
+        }
     }
 
     // Avoid regex replacement for ordinary text that already uses single spaces.

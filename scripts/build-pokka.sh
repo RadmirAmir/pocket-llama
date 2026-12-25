@@ -19,11 +19,16 @@ git -C "$src" checkout --quiet --detach "$revision"
 test "$(git -C "$src" rev-parse HEAD)" = "$revision"
 mkdir -p "$src/rust/pokka-core/src/bin"
 cp native/pocket-tts.rs "$src/rust/pokka-core/src/bin/pocket-tts.rs"
+mkdir -p "$src/rust/pokka-core/src/bin/spoken"
+cp native/spoken/*.rs "$src/rust/pokka-core/src/bin/spoken/"
 ndk="$(dirname "$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name "$target""29-clang" -print -quit)")"
 test -x "$ndk/$target""29-clang"
 # The upstream AArch64 DOTPROD intrinsics require stable Rust 1.98+.
 toolchain=1.100.1
 rustup toolchain install "$toolchain" --profile minimal --target "$target"
+if [[ "$target" == "x86_64-linux-android" ]]; then
+    cargo "+$toolchain" test --locked --manifest-path "$src/rust/Cargo.toml" -p pokka-core --bin pocket-tts
+fi
 export RUSTFLAGS="-C linker=$ndk/$target""29-clang -C link-arg=-Wl,-z,max-page-size=16384"
 cargo "+$toolchain" build --locked --manifest-path "$src/rust/Cargo.toml" -p pokka-core --release --target "$target" --bin pocket-tts
 "$ndk/llvm-strip" --strip-all -o "$output" "$src/rust/target/$target/release/pocket-tts"

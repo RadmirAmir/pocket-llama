@@ -1,0 +1,434 @@
+//! Spoken expansions for short reader and summary chunks. The original text,
+//! page and citation positions and language selection all precede this step.
+mod calendar;
+mod count;
+#[cfg(test)]
+mod tests;
+mod units;
+
+use self::calendar::Ending;
+use self::count::{decimal, digits, say, Case, Gender};
+use regex::{Captures, Regex};
+use std::borrow::Cow;
+use std::sync::OnceLock;
+
+fn spans() -> &'static Regex {
+    static SPANS: OnceLock<Regex> = OnceLock::new();
+    SPANS.get_or_init(|| {
+        const PATTERN: &str = concat!(
+            r"(?i)(?P<opaque>(?:https?://|www\.)\S+|\S+@\S+)",
+            r"|(?P<address>\b(?:ул|г|д|кв)[.])",
+            r"|(?P<phone>(?:[+]7|8) *(?:[(][0-9]{3}[)]|[0-9]{3})[ -]?[0-9]{3}[ -]?[0-9]{2}[ -]?[0-9]{2})",
+            r"|(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[.][0-9]{1,2}[.][0-9]{4}|[0-9]{1,2}/[0-9]{1,2}/[0-9]{4})",
+            r"|(?P<time>[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)",
+            r"|(?P<code>[0-9]+(?:-[0-9]+){2,}|[0-9]+(?:[.][0-9]+){2,}|[0-9]+(?:/[0-9]+)+)",
+            r"|(?P<range>(?P<low>[0-9]{1,6}) *[-–—] *(?P<high>[0-9]{1,6}))",
+            r"|(?P<sign>№ *|[+−-]?)(?P<prefix>[₽$€] *)?(?P<int>[0-9]{1,3}(?: [0-9]{3})+|[0-9]+)(?:[.,](?P<frac>[0-9]+))?",
+        );
+        Regex::new(PATTERN).expect("static speech spans")
+    })
+}
+
+fn after(s: &str) -> (&str, usize) {
+    let text = s.trim_start();
+    let len = if text.starts_with("км/ч") || text.starts_with("km/h") {
+        text.chars().take(4).map(char::len_utf8).sum()
+    } else if text.starts_with('°') {
+        text.chars()
+            .take(2)
+            .take_while(|c| matches!(c, '°' | 'C' | 'С' | 'с' | 'c'))
+            .map(char::len_utf8)
+            .sum()
+    } else if text.starts_with(['%', '₽', '$', '€']) {
+        text.chars().next().map_or(0, char::len_utf8)
+    } else {
+        text.find(|c: char| !c.is_alphabetic())
+            .unwrap_or(text.len())
+    };
+    (&text[..len], s.len() - text.len() + len)
+}
+
+fn previous(left: &str) -> String {
+    left.trim_end_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '«' | '(' | '—'))
+        .rsplit(|c: char| !c.is_alphabetic())
+        .next()
+        .unwrap_or("")
+        .to_lowercase()
+}
+
+fn clock(value: &str) -> Option<String> {
+    let mut parts = value.split(':');
+    let hour = parts.next()?.parse::<u64>().ok()?;
+    if hour >= 24 {
+        return None;
+    }
+    let mut out = say(hour, Gender::M, Case::Plain);
+    for pair in parts {
+        let n = pair.parse::<u64>().ok()?;
+        if n >= 60 {
+            return None;
+        }
+        if n < 10 {
+            out.push_str(" ноль");
+        }
+        out.push(' ');
+        out.push_str(&say(n, Gender::M, Case::Plain));
+    }
+    Some(out)
+}
+
+fn calendar_value(n: usize, before: &str, next: &str, suffix: &str) -> Option<(String, bool)> {
+    if (1..=31).contains(&n) && calendar::MONTHS.contains(&next) {
+        return Some((calendar::day(n, before), false));
+    }
+    if !(1900..=2099).contains(&n) {
+        return None;
+    }
+    let ending = match next {
+        "году" => {
+            if matches!(before, "к" | "ко") {
+                Ending::To
+            } else {
+                Ending::In
+            }
+        }
+        "год" => Ending::Year,
+        "года" => Ending::Of,
+        "г" if suffix.starts_with('.') => match before {
+            "в" | "во" => Ending::In,
+            "к" | "ко" => Ending::To,
+            _ => Ending::Of,
+        },
+        _ if calendar::MONTHS.contains(&before) => {
+            return Some((format!("{} года", calendar::year(n, Ending::Of)), false));
+        }
+        _ => return None,
+    };
+    let mut out = calendar::year(n, ending);
+    if next == "г" {
+        out.push_str(if matches!(ending, Ending::Of) {
+            " года"
+        } else {
+            " году"
+        });
+        return Some((out, true));
+    }
+    Some((out, false))
+}
+
+// Consume a unit's internal period only. Retain punctuation before another sentence.
+fn period(tail: &str) -> usize {
+    if let Some(rest) = tail.strip_prefix('.') {
+        if rest.trim_start().starts_with(|c: char| {
+            c.is_ascii_digit() || c.is_lowercase() || matches!(c, '₽' | '$' | '€')
+        }) {
+            return 1;
+        }
+    }
+    0
+}
+
+fn address(key: &str, left: &str, right: &str) -> Option<String> {
+    if !right.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let word = right.trim_start();
+    let before = previous(left);
+    let word = match key.to_lowercase().as_str() {
+        "г." if word.starts_with(char::is_uppercase)
+            && !left.trim_end().ends_with(|x: char| x.is_ascii_digit()) =>
+        {
+            match before.as_str() {
+                "в" | "во" => "городе",
+                "из" | "до" => "города",
+                _ => "город",
+            }
+        }
+        "ул." if word.starts_with(char::is_uppercase) => match before.as_str() {
+            "на" => "улице",
+            "с" | "до" => "улицы",
+            _ => "улица",
+        },
+        "д." if right.trim_start().starts_with(|x: char| x.is_ascii_digit()) => "дом",
+        "кв." if right.trim_start().starts_with(|x: char| x.is_ascii_digit()) => "квартира",
+        _ => return None,
+    };
+
+    Some(word.to_owned())
+}
+
+fn telephone(value: &str) -> Option<String> {
+    let number = value
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect::<String>();
+
+    if number.len() != 11 {
+        return None;
+    }
+    let plus = if value.starts_with('+') {
+        "плюс "
+    } else {
+        ""
+    };
+    let groups = [
+        &number[..1],
+        &number[1..4],
+        &number[4..7],
+        &number[7..9],
+        &number[9..],
+    ];
+
+    Some(format!(
+        "{plus}{}",
+        groups
+            .into_iter()
+            .map(digits)
+            .collect::<Vec<_>>()
+            .join(", ")
+    ))
+}
+
+fn append_scale(out: &mut String, unit: &str, right: &str, mut skip: usize) -> usize {
+    skip += period(&right[skip..]);
+    if matches!(unit, "тыс" | "млн" | "млрд") {
+        let (suffix, width) = after(&right[skip..]);
+        if let Some((_, forms)) = units::unit(&suffix.to_lowercase()) {
+            out.push(' ');
+            out.push_str(forms[2]);
+            skip += width;
+            skip += period(&right[skip..]);
+        }
+    }
+    skip
+}
+
+fn range(c: &Captures<'_>, left: &str, right: &str) -> Option<(String, usize)> {
+    let before = previous(left);
+    let (word, skip) = after(right);
+    let next = word.to_lowercase();
+    // Expand only increasing ranges with a known unit. Room and order
+    // numbers, years, versions and hyphenated codes are not measurements.
+    if next == "г" {
+        return None;
+    }
+    let a = c.name("low")?.as_str();
+    let b = c.name("high")?.as_str();
+    let low = a.parse::<u64>().ok()?;
+    let high = b.parse::<u64>().ok()?;
+    if low >= high || a.starts_with('0') && a.len() > 1 || b.starts_with('0') {
+        return None;
+    }
+    let (gender, _) = units::unit(&next)?;
+    let case = units::case(&before);
+    let one = say(low, gender, case);
+    let two = units::value(high, None, case, &next)?;
+    let link = if before == "от" { "до" } else { "—" };
+
+    let mut phrase = format!("{one} {link} {two}");
+    let tail = append_scale(&mut phrase, &next, right, skip);
+    Some((phrase, tail))
+}
+
+fn date(value: &str, left: &str, right: &str, english: bool) -> Option<(String, usize)> {
+    if right.starts_with(char::is_alphabetic) {
+        return None;
+    }
+    let (d, m, y) = calendar::parse(value, english)?;
+    if english {
+        // The upstream reader defaults to day/month. Keep that behavior
+        // for ambiguous dates, repairing only unambiguous dates.
+        return (value.contains('/') && d > 12).then(|| (format!("{y:04}-{m:02}-{d:02}"), 0));
+    }
+
+    let (word, skip) = after(right);
+    let next = word.to_lowercase();
+    let rest = &right[skip..];
+    let mut tail = 0;
+    if next == "года" {
+        tail = skip;
+    }
+    if next == "г" && rest.starts_with('.') {
+        tail = skip + period(rest);
+    }
+    Some((calendar::date(d, m, y, &previous(left)), tail))
+}
+
+fn number(c: &Captures<'_>, left: &str, right: &str, english: bool) -> Option<(String, usize)> {
+    let raw = c.name("int")?.as_str();
+    let sign = c.name("sign")?.as_str().trim();
+    let prefix = c.name("prefix").map_or("", |s| s.as_str().trim());
+    let frac = c.name("frac").map(|s| s.as_str());
+    let is_digits = raw.starts_with('0') && raw.len() > 1;
+    let plain = raw.replace(' ', "");
+    if sign == "№" {
+        if !prefix.is_empty() || frac.is_some() || right.starts_with(char::is_alphanumeric) {
+            return None;
+        }
+        if english {
+            let value = if is_digits {
+                pokka_core::normalizer::en_digits_to_words(&plain)
+            } else {
+                plain
+            };
+            return Some((format!("number {value}"), 0));
+        }
+        let value = if is_digits || plain.len() > 12 {
+            digits(&plain)
+        } else {
+            say(plain.parse().ok()?, Gender::M, Case::Plain)
+        };
+        return Some((format!("номер {value}"), 0));
+    }
+    if english {
+        if !is_digits
+            || !prefix.is_empty()
+            || frac.is_some()
+            || !sign.is_empty()
+            || right.starts_with(char::is_alphanumeric)
+        {
+            return None;
+        }
+        return Some((pokka_core::normalizer::en_digits_to_words(&plain), 0));
+    }
+
+    let before = previous(left);
+    let (word, mut skip) = after(right);
+    let next = word.to_lowercase();
+    let rest = &right[skip..];
+
+    let attached = right.starts_with(char::is_alphabetic);
+    let unit = if prefix.is_empty() {
+        next.as_str()
+    } else {
+        prefix
+    };
+    let has_unit = units::unit(unit).is_some();
+    if attached && (!has_unit || !prefix.is_empty()) {
+        return None;
+    }
+    if right.starts_with(|c: char| matches!(c, '-' | '–' | '—'))
+        && right.chars().nth(1).is_some_and(|c| c.is_alphabetic())
+    {
+        return None;
+    }
+    let signed = match sign {
+        "-" | "−" => "минус ",
+        "+" => "плюс ",
+        _ => "",
+    };
+    if is_digits && !(next == "коп" && raw.len() <= 2)
+        || plain.len() > 12
+        || matches!(
+            before.as_str(),
+            "пин" | "код" | "пароль" | "телефон" | "индекс"
+        ) && plain.len() >= 3
+    {
+        if frac.is_some() || !prefix.is_empty() || attached {
+            return None;
+        }
+        return Some((format!("{signed}{}", digits(&plain)), 0));
+    }
+    let n = plain.parse::<u64>().ok()?;
+    let case = units::case(&before);
+    if frac.is_none() && prefix.is_empty() && sign.is_empty() {
+        if let Ok(number) = usize::try_from(n) {
+            if let Some((out, tail)) = calendar_value(number, &before, &next, rest) {
+                return Some((out, if tail { skip + period(rest) } else { 0 }));
+            }
+        }
+    }
+    // A year followed by a dot may be an abbreviation, not a measurement.
+    if next == "г" && rest.starts_with('.') && (1000..3000).contains(&n) {
+        return None;
+    }
+    let mut out = if let Some(mut value) = units::value(n, frac, case, unit) {
+        if prefix.is_empty() {
+            skip = append_scale(&mut value, unit, right, skip);
+        } else {
+            skip = 0;
+        }
+        value
+    } else {
+        skip = 0;
+        if let Some(fraction) = frac {
+            decimal(n, fraction, case)
+        } else {
+            say(n, units::gender(&next), case)
+        }
+    };
+    out.insert_str(0, signed);
+    Some((out, skip))
+}
+
+fn expand(c: &Captures<'_>, left: &str, right: &str, english: bool) -> Option<(String, usize)> {
+    if c.name("opaque").is_some() || c.name("code").is_some() {
+        return None;
+    }
+    if left.ends_with(|ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '/' | '\\'))
+        || right.starts_with(|ch: char| ch.is_ascii_digit() || matches!(ch, '_' | '/' | '\\'))
+        || right
+            .strip_prefix('.')
+            .is_some_and(|s| s.starts_with(|c: char| c.is_alphanumeric()))
+        || left
+            .strip_suffix('.')
+            .is_some_and(|s| s.ends_with(|c: char| c.is_alphanumeric()))
+    {
+        return None;
+    }
+    if let Some(key) = c.name("address") {
+        if english {
+            return None;
+        }
+        return Some((address(key.as_str(), left, right)?, 0));
+    }
+    if let Some(phone) = c.name("phone") {
+        if english || right.starts_with(char::is_alphabetic) {
+            return None;
+        }
+        return Some((telephone(phone.as_str())?, 0));
+    }
+    if c.name("range").is_some() {
+        return if english { None } else { range(c, left, right) };
+    }
+    if let Some(value) = c.name("date") {
+        return date(value.as_str(), left, right, english);
+    }
+    if let Some(t) = c.name("time") {
+        if english || right.starts_with(char::is_alphanumeric) {
+            return None;
+        }
+        return Some((clock(t.as_str())?, 0));
+    }
+
+    number(c, left, right, english)
+}
+
+/// No work on ordinary prose. Regexes operate on one bounded input phrase at
+/// a time, never across the full recording. Every replacement is local.
+pub(super) fn prepare<'a>(text: &'a str, lang: &str) -> Cow<'a, str> {
+    if !text.bytes().any(|b| b.is_ascii_digit())
+        && !(lang == "ru" && (text.contains("г.") || text.contains("ул.")))
+    {
+        return Cow::Borrowed(text);
+    }
+    let en = lang == "en";
+    let mut out = String::new();
+    let mut cursor = 0;
+    for c in spans().captures_iter(text) {
+        let m = c.get(0).expect("full match");
+        if m.start() < cursor {
+            continue;
+        }
+        if let Some((words, extra)) = expand(&c, &text[..m.start()], &text[m.end()..], en) {
+            out.push_str(&text[cursor..m.start()]);
+            out.push_str(&words);
+            cursor = m.end() + extra;
+        }
+    }
+    if cursor == 0 {
+        return Cow::Borrowed(text);
+    }
+    out.push_str(&text[cursor..]);
+    Cow::Owned(out)
+}

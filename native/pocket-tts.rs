@@ -8,9 +8,13 @@ use serde::Deserialize;
 use std::io::{self, Read, Write};
 use std::path::Path;
 
+mod spoken;
+
 #[derive(Deserialize)]
 struct Request {
     language: String,
+    #[serde(default)]
+    fallback: String,
     voice: String,
     chunks: Vec<String>,
 }
@@ -168,7 +172,7 @@ fn run() -> Result<(), String> {
     let model = PokkaModel::from_dir(&bundle, true)?;
     let mut out = io::stdout().lock();
     let mut packet = Vec::with_capacity(8 + PACKET_SAMPLES * 2);
-    let mut lang = "ru";
+    let mut lang = if input.fallback == "en" { "en" } else { "ru" };
     let mut emitted = false;
     for (index, text) in input.chunks.iter().enumerate() {
         lang = language(text, &input.language, lang);
@@ -183,7 +187,8 @@ fn run() -> Result<(), String> {
             Some(data) => (data.len() / 32, data.as_slice()),
             None => model.resolve_voice(preset, None)?,
         };
-        for (part, _) in frontend.split_text_for_tts(text, lang, variety, 110) {
+        let spoken = spoken::prepare(text, lang);
+        for (part, _) in frontend.split_text_for_tts(&spoken, lang, variety, 110) {
             if !part.chars().any(|c| c.is_alphanumeric()) { continue; }
             let ids = frontend.encode(lang, &part, variety);
             if ids.len() > 384 { return Err("tokens".into()); }

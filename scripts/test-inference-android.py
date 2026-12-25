@@ -52,11 +52,16 @@ def check_pokka(work, remote, abi):
     run('adb', 'push', bundle, remote + '/')
     run('adb', 'push', worker, remote + '/pocket-tts')
     run('adb', 'shell', 'chmod', '755', remote + '/pocket-tts')
-    sentences = ['Сегодня в Москве отличная погода.', 'The weather in London is very nice today.']
+    phrases = {
+        'ru': 'Сегодня в Москве отличная погода.',
+        'en': 'The weather in London is very nice today.',
+        'time': 'Начнём в 09:05.',
+        'order': 'Order 0042 is ready.',
+    }
     command = ['adb', 'shell', '-T', 'env', 'RAYON_NUM_THREADS=2',
                remote + '/pocket-tts', remote + '/bundle']
     for voice in ('f', 'm', 'mine'):
-        data = json.dumps(dict(voice=voice, language='auto', chunks=sentences)).encode()
+        data = json.dumps(dict(voice=voice, language='auto', chunks=list(phrases.values()))).encode()
         options = []
         if voice == 'mine':
             # Synthetic reference only. No private recordings, real speakers or exported profiles.
@@ -87,7 +92,7 @@ def check_pokka(work, remote, abi):
             options = ['personal']
         start = time.monotonic()
         output = subprocess.check_output(command + options, input=data, timeout=150)
-        pcm = [bytearray(), bytearray()]
+        pcm = [bytearray() for _ in phrases]
         pos, packets, previous = 0, 0, 0
         while True:
             part, size = struct.unpack_from('>ii', output, pos)
@@ -95,13 +100,13 @@ def check_pokka(work, remote, abi):
             if part == -1:
                 assert size == 0 and pos == len(output)
                 break
-            assert previous <= part < 2 and 0 < size <= 16384 and size % 2 == 0
+            assert previous <= part < len(phrases) and 0 < size <= 16384 and size % 2 == 0
             pcm[part].extend(output[pos:pos+size])
             pos += size
             packets += 1
             previous = part
         assert packets > 5
-        for lang, samples in zip(['ru', 'en'], pcm):
+        for lang, samples in zip(phrases, pcm, strict=True):
             assert 24000 < len(samples) < 48000 * 15
             assert max(abs(s) for s, in struct.iter_unpack('<h', samples)) > 500
             (work / f'{lang}-{voice}.s16').write_bytes(samples)

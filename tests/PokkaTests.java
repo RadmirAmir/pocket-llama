@@ -141,6 +141,27 @@ public final class PokkaTests {
 
     public static void main(String[] args) throws Exception {
         profile();
+        check(
+                SpeechText.prepare("Бюджет 42 тыс. ₽. Утвердили.", true)
+                        .equals(Arrays.asList("Бюджет 42 тыс. ₽.", "Утвердили.")));
+        check(
+                SpeechText.prepare("Платёж 15 руб. 50 коп. завтра.", false)
+                        .equals(Arrays.asList("Платёж 15 руб. 50 коп. завтра.")));
+        check(
+                SpeechText.prepare("Dr. Lee visited on Dec. 14. Next.", false)
+                        .equals(Arrays.asList("Dr. Lee visited on Dec. 14.", "Next.")));
+        check(
+                SpeechText.prepare("В 2025 г. вернулись. Сообщили 8 руб. Письменно.", true)
+                        .equals(
+                                Arrays.asList(
+                                        "В 2025 г. вернулись.", "Сообщили 8 руб.", "Письменно.")));
+        check(SpeechText.prepare("42 тыс.\nрублей", true).size() == 2);
+        check(
+                SpeechText.prepare("г. Москва, ул. Лесная, д. 7, кв. 23. Позвонить.", true)
+                        .equals(
+                                Arrays.asList(
+                                        "г. Москва, ул. Лесная, д. 7, кв. 23.", "Позвонить.")));
+        check(SpeechText.prepare("д.\n7", false).equals(Arrays.asList("д.", "7")));
         String summary =
                 "## Главное\r\n"
                         + "- **Бюджет** утвердили. [#18] [#19]\n"

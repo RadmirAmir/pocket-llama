@@ -264,6 +264,7 @@ public final class PokkaPlayer implements AutoCloseable {
                 request =
                         new JSONObject()
                                 .put("language", language)
+                                .put("fallback", I18n.language())
                                 .put("voice", voice)
                                 .put("chunks", new JSONArray(chunks))
                                 .toString()
