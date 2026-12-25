@@ -45,6 +45,13 @@ public final class VideoSummaryIntegration {
     }
 
     public static void main(String[] args) throws Exception {
+        String key =
+                new java.io.BufferedReader(
+                                new java.io.InputStreamReader(
+                                        System.in, java.nio.charset.StandardCharsets.US_ASCII))
+                        .readLine();
+        if (key == null || key.isEmpty())
+            throw new IllegalArgumentException("Missing test host key");
         Source source = new Source();
         String[] speech = {
             "Ольга: Обсуждаем ремонт городской библиотеки. Это ещё проект, а не утверждённый план.",
@@ -73,7 +80,7 @@ public final class VideoSummaryIntegration {
                 new LocalSummary(
                                 source,
                                 Integer.parseInt(args[0]),
-                                "test-voice",
+                                key,
                                 Integer.parseInt(args[2]),
                                 true,
                                 english)

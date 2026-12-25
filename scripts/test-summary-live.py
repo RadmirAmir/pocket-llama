@@ -1,62 +1,130 @@
 #!/usr/bin/env python3
-"""Run the production summary engine against a real local llama-server (same process tree).
-Needs JDK17 on PATH and a desktop org.json jar, supplied with --json-jar.
-"""
+"""Run the production summarizer on synthetic meetings or 84-turn videos using a local GGUF."""
 import argparse
-import os
+from contextlib import contextmanager, nullcontext
 import http.server
 import json
+import os
 from pathlib import Path
+import secrets
 import subprocess
-import time
 import threading
-import urllib.request
 
-ROOT=Path(__file__).resolve().parents[1]
-p=argparse.ArgumentParser();p.add_argument('--server',required=True);p.add_argument('--model',required=True);p.add_argument('--json-jar',required=True);p.add_argument('--inject-length',action='store_true',help='Force the first real model response to end at 32 tokens; exercise recovery');p.add_argument('--video-regression',action='store_true',help='Check substantive video content and citations across 84 synthetic turns');p.add_argument('--context',type=int);p.add_argument('--video-fixture',help='JSON fixture with 84 distinct speech turns; implies --video-regression');p.add_argument('--english',action='store_true',help='Verify English owner, due date and decision evidence');args=p.parse_args()
-if args.video_fixture:args.video_regression=True
-if args.english and args.video_regression:p.error('--english selects the meeting fixture')
-context=args.context or (4096 if args.video_regression else 2048)
-test_class='VideoSummaryIntegration' if args.video_regression else 'LocalSummaryIntegration'
-build=ROOT/'build/summary-live';build.mkdir(exist_ok=True,parents=True)
-sources=[ROOT/'app/src/main/java/dev/pocketllama'/s for s in ['core/Digests.java','core/SseReader.java','core/TextAttachment.java','core/HttpConnections.java','core/LoopbackHttp.java','core/GgufMetadata.java','core/GenerationProfile.java','ChatApi.java','voice/SummarySource.java','voice/MeetingEvidence.java','voice/MeetingNotes.java','voice/VideoSummaryEvidence.java','voice/LocalSummary.java']]+[ROOT/'tests'/'MeetingScenario.java',ROOT/'tests'/(test_class+'.java')]
-subprocess.run(['javac','--release','11','-encoding','UTF-8','-cp',args.json_jar,'-d',str(build),*map(str,sources)],check=True)
-with open(build/'server.log','w') as log:
-    server=subprocess.Popen([args.server,'--model',args.model,'--ctx-size',str(context),'--threads','4','--batch-size','128','--ubatch-size','32','--host','127.0.0.1','--port','18080','--parallel','1','--api-key','test-voice','--device','none','--offline','--no-webui','--jinja','--reasoning-budget','0','--no-warmup'],stdout=log,stderr=subprocess.STDOUT)
-    try:
-        for _ in range(150):
-            try:
-                req=urllib.request.Request('http://127.0.0.1:18080/health',headers={'Authorization':'Bearer test-voice'})
-                urllib.request.urlopen(req,timeout=1).read();break
-            except Exception:
-                if server.poll() is not None:raise RuntimeError('llama-server exited; inspect '+str(build/'server.log'))
-                time.sleep(.2)
-        else:raise RuntimeError('llama-server did not become ready')
-        proxy=None;calls=[]
-        if args.inject_length:
-            class Proxy(http.server.BaseHTTPRequestHandler):
-                def do_POST(self):
-                    body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-                    if self.path=='/v1/chat/completions':
-                        calls.append(body['max_tokens'])
-                        if len(calls)==1:body['max_tokens']=32
-                    request=urllib.request.Request('http://127.0.0.1:18080'+self.path,data=json.dumps(body).encode(),headers={'Authorization':'Bearer test-voice','Content-Type':'application/json'})
-                    with urllib.request.urlopen(request,timeout=180) as response:
-                        self.send_response(response.status);self.send_header('Content-Type',response.headers.get('Content-Type','application/json'));self.end_headers()
-                        while True:
-                            data=response.read(1024)
-                            if not data:break
-                            self.wfile.write(data);self.wfile.flush()
-                def log_message(self,*args):pass
-            proxy=http.server.ThreadingHTTPServer(('127.0.0.1',0),Proxy);threading.Thread(target=proxy.serve_forever,daemon=True).start()
+from model_test_host import generation_flags, peak_kib, serve
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@contextmanager
+def inject_length(client):
+    """Apply one shorter limit to the real authenticated streaming request."""
+    calls = []
+
+    class Proxy(http.server.BaseHTTPRequestHandler):
+        timeout = 15
+
+        def do_POST(self):
+            if self.path not in ("/apply-template", "/tokenize", "/v1/chat/completions"):
+                self.send_error(404)
+                return
+            self.forward(post=True)
+
+        def do_GET(self):
+            if self.path != "/v1/models":
+                self.send_error(404)
+                return
+            self.forward(post=False)
+
+        def forward(self, post):
+            auth = self.headers.get("Authorization", "")
+            if not secrets.compare_digest(auth.encode(), ("Bearer " + client.key).encode()):
+                self.send_error(403)
+                return
+            body = None
+            if post:
+                length = self.headers.get("Content-Length", "")
+                if not length.isdecimal() or not 0 < int(length) <= 8 * 1024 * 1024:
+                    self.send_error(400)
+                    return
+                body = json.loads(self.rfile.read(int(length)))
+                if self.path == "/v1/chat/completions":
+                    calls.append(body["max_tokens"])
+                    if len(calls) == 1:
+                        body["max_tokens"] = 32
+            with client.stream(self.path, body, timeout=180) as response:
+                self.send_response(response.status)
+                self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
+                self.end_headers()
+                while data := response.read1(8192):
+                    self.wfile.write(data)
+                    self.wfile.flush()
+
+        def log_message(self, *args):
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy) as proxy:
+        worker = threading.Thread(target=proxy.serve_forever, daemon=True)
+        worker.start()
         try:
-            subprocess.run(['java','-Dfile.encoding=UTF-8','-XX:-UsePerfData','-cp',str(build)+os.pathsep+args.json_jar,test_class,str(proxy.server_port if proxy else 18080),str(build/('video-summary.md' if args.video_regression else 'english-summary.md' if args.english else 'control-summary.md')),str(context)]+([args.video_fixture] if args.video_fixture else ['en'] if args.english else []),check=True,timeout=300 if args.video_regression else 180)
-            if args.inject_length:
-                if len(calls)<2:raise AssertionError('Injected real length did not exercise retry')
-                print('PASS: injected 32-token native length recovered; real inference calls='+str(len(calls)))
+            yield proxy.server_port
         finally:
-            if proxy:proxy.shutdown();proxy.server_close()
-    finally:
-        server.terminate()
-        try:server.wait(timeout=10)
-        except subprocess.TimeoutExpired:server.kill();server.wait()
+            proxy.shutdown()
+            worker.join()
+    if len(calls) < 2 or calls[0] <= 32:
+        raise AssertionError("Injected native length limit did not exercise recovery")
+    print("PASS injected 32-token cutoff recovered, real inference calls=" + str(len(calls)))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--server", required=True)
+    p.add_argument("--model", required=True)
+    p.add_argument("--json-jar", required=True)
+    p.add_argument("--inject-length", action="store_true", help="Exercise recovery after a 32-token limit")
+    p.add_argument("--video-regression", action="store_true", help="Check video content and citation support")
+    p.add_argument("--context", type=int)
+    p.add_argument("--threads", type=int, default=4)
+    p.add_argument("--batch", type=int, default=128)
+    p.add_argument("--ubatch", type=int, default=32)
+    p.add_argument("--video-fixture", help="Synthetic 84-turn JSON, implies --video-regression")
+    p.add_argument("--english", action="store_true", help="Check English meeting decisions, owners and dates")
+    p.add_argument("--out", type=Path, default=ROOT / "build/summary-live")
+    args = p.parse_args()
+    video = bool(args.video_fixture or args.video_regression)
+    if args.english and video:
+        p.error("--english selects the meeting fixture")
+    context = args.context if args.context is not None else (4096 if video else 2048)
+    if min(args.threads, args.ubatch) < 1 or args.ubatch > args.batch or context < 512:
+        p.error("invalid thread, context or batch size")
+    test_class = "VideoSummaryIntegration" if video else "LocalSummaryIntegration"
+    build = args.out
+    build.mkdir(exist_ok=True, parents=True)
+    src = ROOT / "app/src/main/java/dev/pocketllama"
+    files = [
+        "core/Digests", "core/SseReader", "core/TextAttachment", "core/HttpConnections",
+        "core/LoopbackHttp", "core/GgufMetadata", "core/GenerationProfile", "ChatApi",
+        "voice/SummarySource", "voice/MeetingEvidence", "voice/MeetingNotes",
+        "voice/VideoSummaryEvidence", "voice/LocalSummary",
+    ]
+    subprocess.run([
+        "javac", "--release", "11", "-encoding", "UTF-8", "-cp", args.json_jar, "-d", build,
+        *(src / (s + ".java") for s in files), ROOT / "tests/MeetingScenario.java",
+        ROOT / "tests" / (test_class + ".java"),
+    ], check=True)
+    flags = generation_flags(args.model, context, args.threads, args.batch, args.ubatch, summary=True)
+    result = "video-summary.md" if video else "english-summary.md" if args.english else "control-summary.md"
+    with serve(args.server, flags, build / "server.log") as (client, proc):
+        with (inject_length(client) if args.inject_length else nullcontext(client.port)) as port:
+            command = ["java", "-Dfile.encoding=UTF-8", "-XX:-UsePerfData", "-cp",
+                       str(build) + os.pathsep + args.json_jar, test_class, str(port), build / result, str(context)]
+            if args.video_fixture:
+                command.append(args.video_fixture)
+            elif args.english:
+                command.append("en")
+            subprocess.run(command, input=(client.key + "\n").encode("ascii"), check=True,
+                           timeout=600 if video else 300)
+            print("Server peak RSS KiB", peak_kib(proc))
+
+
+if __name__ == "__main__":
+    main()

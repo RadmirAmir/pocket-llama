@@ -1,0 +1,230 @@
+[
+  {
+    "id": "move-ru",
+    "system": "Отвечай по-русски по данному тексту. Дай только запрошенный ответ, кратко и без пояснений.",
+    "prompt": "Встреча с заводом была назначена на 8 июня в Омске. Её перенесли на 13 июня в Тулу. Назови новый город и дату.",
+    "must": [
+      "тул",
+      "13",
+      "июн"
+    ],
+    "avoid": [
+      "омск",
+      "\\b8\\b"
+    ]
+  },
+  {
+    "id": "move-en",
+    "system": "Answer in English using only the supplied text. Give only the requested answer. Keep it short.",
+    "prompt": "The meeting was set for June 8 in Leeds. It moved to York on June 13. Give the new place and date.",
+    "must": [
+      "york",
+      "13",
+      "jun"
+    ],
+    "avoid": [
+      "leeds",
+      "\\b8\\b"
+    ]
+  },
+  {
+    "id": "invoice-ru",
+    "system": "Отвечай по-русски по данному тексту. Дай только запрошенный ответ, кратко и без пояснений.",
+    "prompt": "Скан накладной. Заказ 3701 — 10850 рублей. Заказ 3710 — 18500 рублей. Доставка оплачена отдельно. Сколько стоит заказ 3710? Напиши только число.",
+    "must": [
+      "^18500$"
+    ],
+    "avoid": []
+  },
+  {
+    "id": "invoice-en",
+    "system": "Answer in English using only the supplied text. Give only the requested answer. Keep it short.",
+    "prompt": "OCR export. Order 3701 costs 10850 euros. Order 3710 costs 18500 euros. Shipping was paid separately. What is the price for order 3701? Return digits only.",
+    "must": [
+      "^10850$"
+    ],
+    "avoid": []
+  },
+  {
+    "id": "task-ru",
+    "system": "Отвечай по-русски по данному тексту. Дай только запрошенный ответ, кратко и без пояснений.",
+    "prompt": "Диктофон. Илья отправит договор в четверг. Света проверит фотографии к среде. Отправку фотографий пока не согласовали. Укажи только имя человека и срок проверки фотографий.",
+    "must": [
+      "свет",
+      "сред"
+    ],
+    "avoid": [
+      "иль",
+      "четв"
+    ]
+  },
+  {
+    "id": "task-en",
+    "system": "Answer in English using only the supplied text. Give only the requested answer. Keep it short.",
+    "prompt": "Voice memo. Noah will send the contract on Thursday. Eva will check the photos by Wednesday. Sending photos is still undecided. Name only the person and day for checking photos.",
+    "must": [
+      "eva",
+      "wed"
+    ],
+    "avoid": [
+      "noah",
+      "thur"
+    ]
+  },
+  {
+    "id": "absent-ru",
+    "system": "Отвечай по-русски по данному тексту. Дай только запрошенный ответ, кратко и без пояснений.",
+    "prompt": "Утвердили цену 7800 рублей. Срок оплаты не обсуждали. Когда нужно оплатить счёт? Если данных нет, напиши ровно «не указано».",
+    "must": [
+      "^не указано[.!]?$"
+    ],
+    "avoid": []
+  },
+  {
+    "id": "absent-en",
+    "system": "Answer in English using only the supplied text. Give only the requested answer. Keep it short.",
+    "prompt": "The agreed cost is 7800 dollars. No due date was discussed. When is payment due? Reply exactly “not specified” if unknown.",
+    "must": [
+      "^not specified[.!]?$"
+    ],
+    "avoid": []
+  },
+  {
+    "id": "translation-ru",
+    "system": "Отвечай по-русски по данному тексту. Дай только запрошенный ответ, кратко и без пояснений.",
+    "prompt": "Из англоязычной записи. The venue moved from the library to the museum. Doors open at 16:30. Где теперь мероприятие и во сколько открываются двери?",
+    "must": [
+      "музе",
+      "16[:.]30"
+    ],
+    "avoid": [
+      "библиот"
+    ]
+  },
+  {
+    "id": "translation-en",
+    "system": "Answer in English using only the supplied text. Give only the requested answer. Keep it short.",
+    "prompt": "Из русской записи. Мероприятие перенесли из музея в библиотеку. Начало в 15:45. In one sentence, where is the event now and at what time?",
+    "must": [
+      "library",
+      "15[:.]45|3[:.]45"
+    ],
+    "avoid": [
+      "museum"
+    ]
+  },
+  {
+    "id": "sum-ru",
+    "system": "Отвечай по-русски по данному тексту. Дай только запрошенный ответ, кратко и без пояснений.",
+    "prompt": "Видеолекция. На первом этапе ушло 42 листа. На втором этапе потребовалось на 9 листов меньше, чем на первом. Сколько листов ушло на два этапа? Только число.",
+    "must": [
+      "^75$"
+    ],
+    "avoid": []
+  },
+  {
+    "id": "sum-en",
+    "system": "Answer in English using only the supplied text. Give only the requested answer. Keep it short.",
+    "prompt": "Video transcript. The first stage needed 42 sheets. The next stage needed 9 fewer than the first. How many sheets were used in total? Digits only.",
+    "must": [
+      "^75$"
+    ],
+    "avoid": []
+  },
+  {
+    "id": "evidence-ru",
+    "system": "Отвечай по-русски по данному тексту. Дай только запрошенный ответ, кратко и без пояснений.",
+    "prompt": "[S1] На встрече предложили изменить бюджет до 48 тысяч. [S2] Решение после голосования — оставить бюджет 42 тысячи. Укажи окончательную сумму цифрами в рублях и номер источника в квадратных скобках.",
+    "must": [
+      "42[\\s\\u00a0]?000",
+      "\\[s2\\]"
+    ],
+    "avoid": [
+      "48",
+      "\\[s1\\]"
+    ]
+  },
+  {
+    "id": "evidence-en",
+    "system": "Answer in English using only the supplied text. Give only the requested answer. Keep it short.",
+    "prompt": "[S1] The proposal was to spend 48 thousand. [S2] The vote confirmed the existing budget of 42 thousand. Give the final amount in digits and the supporting source in square brackets.",
+    "must": [
+      "42[\\s,]?000",
+      "\\[s2\\]"
+    ],
+    "avoid": [
+      "48",
+      "\\[s1\\]"
+    ]
+  },
+  {
+    "id": "correction-ru",
+    "system": "Отвечай по-русски по данному тексту. Дай только запрошенный ответ, кратко и без пояснений.",
+    "prompt": "Расшифровка. Павел говорит, что встреча в кабинете 41. Анна уточняет, что это старая информация. Павел проверяет бронь и подтверждает кабинет 14 на пятом этаже. Куда идти? Назови кабинет и этаж.",
+    "must": [
+      "\\b14\\b",
+      "5|пят"
+    ],
+    "avoid": [
+      "41"
+    ]
+  },
+  {
+    "id": "correction-en",
+    "system": "Answer in English using only the supplied text. Give only the requested answer. Keep it short.",
+    "prompt": "Recording. Paul says room 41. Anna says that is out of date. Paul checks the reservation and confirms room 14 on the fifth floor. Where should we go? Include room and floor.",
+    "must": [
+      "\\b14\\b",
+      "5|fifth"
+    ],
+    "avoid": [
+      "41"
+    ]
+  },
+  {
+    "id": "action-ru",
+    "system": "Отвечай по-русски по данному тексту. Дай только запрошенный ответ, кратко и без пояснений.",
+    "prompt": "Запись. «Я Оля. Хотели заказать 70 папок. Вместо этого завтра я привезу 25 блокнотов. Саша возьмёт ручки сегодня». Кто завтра что привезёт? Ответь одной короткой фразой с количеством.",
+    "must": [
+      "оля|ольг",
+      "25",
+      "блокнот"
+    ],
+    "avoid": [
+      "70",
+      "саш"
+    ]
+  },
+  {
+    "id": "action-en",
+    "system": "Answer in English using only the supplied text. Give only the requested answer. Keep it short.",
+    "prompt": "Recording. “This is Mia. We planned to order 70 folders. Instead I will bring 25 notebooks tomorrow. Ben is getting pens today.” Who brings what tomorrow? Include the quantity in one short sentence.",
+    "must": [
+      "mia",
+      "25",
+      "notebook"
+    ],
+    "avoid": [
+      "70",
+      "ben\\b"
+    ]
+  },
+  {
+    "id": "time-ru",
+    "system": "Отвечай по-русски по данному тексту. Дай только запрошенный ответ, кратко и без пояснений.",
+    "prompt": "Доставка прибыла в 11:20, выезд был в 09:50 того же дня. Сколько минут заняла дорога? Только число.",
+    "must": [
+      "^90$"
+    ],
+    "avoid": []
+  },
+  {
+    "id": "time-en",
+    "system": "Answer in English using only the supplied text. Give only the requested answer. Keep it short.",
+    "prompt": "A shipment arrived at 11:20 after leaving at 09:50 on the same day. How many minutes did the trip take? Digits only.",
+    "must": [
+      "^90$"
+    ],
+    "avoid": []
+  }
+]

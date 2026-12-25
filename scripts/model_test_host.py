@@ -66,13 +66,32 @@ class Loopback:
             self.port = sock.getsockname()[1]
 
     def request(self, route, data=None, timeout=90):
+        with self.stream(route, data, timeout) as reply:
+            return json.load(reply)
+
+    def stream(self, route, data=None, timeout=90):
         req = urllib.request.Request(
             "http://127.0.0.1:" + str(self.port) + route,
             data=None if data is None else json.dumps(data).encode(),
             headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key},
         )
-        with self.http.open(req, timeout=timeout) as reply:
-            return json.load(reply)
+        return self.http.open(req, timeout=timeout)
+
+
+def generation_flags(path, context, threads, batch, microbatch, summary=False):
+    """Mirror the portable CPU path in ServerCommand for host-side inference."""
+    flags = [
+        "--model", str(path), "--alias", "mobile-llama", "--ctx-size", str(context), "--parallel", "1",
+        "--kv-unified-per-slot", str(context), "--threads", str(threads), "--threads-batch", str(threads),
+        "--batch-size", str(batch), "--ubatch-size", str(microbatch),
+        "--cache-ram", "0", "--no-cache-idle-slots", "--ctx-checkpoints", "1",
+        "--cache-type-k", "f16", "--cache-type-v", "f16", "--flash-attn", "auto",
+        "--load-mode", "mmap", "--no-slots", "--metrics", "--jinja", "--fit", "off",
+        "--log-colors", "off", "--log-verbosity", "2",
+    ]
+    if summary:
+        flags.extend(["--reasoning-budget", "0"])
+    return flags
 
 
 @contextmanager
