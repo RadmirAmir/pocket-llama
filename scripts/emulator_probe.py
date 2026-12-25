@@ -77,7 +77,7 @@ def observe(package, activity, tag, success, timeout, requires_focus):
     raise AssertionError(package + ' did not finish')
 
 
-def exercise(package, activity, build, tag, success, *, timeout=200, requires_focus=False):
+def exercise(package, activity, build, tag, success, *, timeout=200, requires_focus=False, restart=None):
     if (not package.startswith('dev.pocketllama.test.')
             or adb('shell', 'getprop', 'ro.product.cpu.abi') != 'x86_64'
             or not any(adb('shell', 'getprop', key) == '1' for key in ('ro.kernel.qemu', 'ro.boot.qemu'))):
@@ -90,5 +90,9 @@ def exercise(package, activity, build, tag, success, *, timeout=200, requires_fo
         try:
             foreground(package, activity)
             observe(package, activity, tag, success, timeout, requires_focus)
+            if restart:
+                run('adb', 'shell', 'am', 'force-stop', package)
+                foreground(package, activity)
+                observe(package, activity, tag, restart, timeout, requires_focus)
         finally:
             run('adb', 'uninstall', package)

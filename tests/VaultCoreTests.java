@@ -193,6 +193,29 @@ public final class VaultCoreTests {
                     Arrays.equals(bytes(f), new byte[] {1, 2, 3, 4, 5}),
                     "odd-length legacy temporary data preserved encrypted");
         }
+        File interrupted = dir.resolve("interrupted.pkb").toFile();
+        File staged = dir.resolve("interrupted.pkb.pending").toFile();
+        Files.write(staged.toPath(), new byte[] {42, 17});
+        VaultMigration.migrateStream(raw, interrupted, key, false);
+        check(
+                !staged.exists() && raw.exists(),
+                "resume interrupted migration, original still present");
+        try (ChunkedFile f = new ChunkedFile(interrupted, false, key)) {
+            check(
+                    Arrays.equals(bytes(f), Files.readAllBytes(raw.toPath())),
+                    "resumed bytes intact");
+        }
+        byte[] previous = Files.readAllBytes(interrupted.toPath());
+        Files.write(raw.toPath(), new byte[] {1, 2, 3, 4, 6});
+        fails(
+                () -> VaultMigration.migrateStream(raw, interrupted, key, false),
+                "same length changed source");
+        check(
+                Arrays.equals(previous, Files.readAllBytes(interrupted.toPath())) && raw.exists(),
+                "changed source leaves both files intact");
+        File broken = dir.resolve("bad-wav.pka").toFile();
+        fails(() -> VaultMigration.migrateStream(raw, broken, key, true), "truncated WAV");
+        check(!broken.exists() && raw.exists(), "truncated WAV never published");
         byte[] hash =
                 PinCrypto.derive(
                         "987654".toCharArray(),
@@ -222,7 +245,9 @@ public final class VaultCoreTests {
         long lockedEpoch = GateSession.epoch();
         GateSession.unlock();
         check(
-                GateSession.accepts(GateSession.epoch()) && !GateSession.accepts(lockedEpoch) && !GateSession.accepts(epoch),
+                GateSession.accepts(GateSession.epoch())
+                        && !GateSession.accepts(lockedEpoch)
+                        && !GateSession.accepts(epoch),
                 "only explicit fresh authorization reopens session");
         GateSession.lock();
         System.out.println("VaultCoreTests: " + checks + " checks passed");

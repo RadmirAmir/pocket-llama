@@ -6,7 +6,8 @@ directory. With --apk, yt-dlp, launcher and runtime ID come from that exact APK;
 the pinned x86_64 CPython/QuickJS are used for the emulator ABI. Never opens the installed Pocket's data. Requires SDK36, JDK17 and adb.
 """
 from pathlib import Path
-import argparse,hashlib,http.server,io,json,os,posixpath,shutil,stat,subprocess,threading,urllib.request,uuid,zipfile
+from security_probe import emulator_sqlcipher, storage_jars
+import argparse,hashlib,http.server,io,os,posixpath,shutil,stat,subprocess,threading,uuid,zipfile
 ROOT=Path(__file__).resolve().parents[1]
 def run(args,**kw):return subprocess.run(list(map(str,args)),check=True,**kw)
 def main():
@@ -17,7 +18,7 @@ def main():
   d=build/name
   if d.exists():shutil.rmtree(d)
   d.mkdir()
- jars=[ROOT/'app/libs'/n for n in ['sqlcipher-android-4.19.1.jar','androidx-sqlite-2.7.0.jar','kotlin-stdlib-2.2.10.jar']]
+ jars=storage_jars()
  source=ROOT/'app/src/main/java/dev/pocketllama'
  files=[source/n for n in ['I18n.java','core/SpeechLanguage.java','notes/NoteStore.java','notes/NoteText.java','security/ChunkedFile.java','security/DatabaseSettings.java','voice/SpeechRecognizer.java','voice/VoiceStore.java','voice/VoiceState.java','voice/PcmFile.java','voice/SincResampler.java','voice/AudioImporter.java','video/VideoUrl.java','video/VideoRuntime.java','core/RuntimeFiles.java','video/VideoDownloader.java','video/EncryptedMediaSource.java']]+sorted((ROOT/'tests/android-video').glob('*.java'))
  files += [source/n for n in ['ConfigStore.java','security/EncryptedPreferences.java','core/ServerConfig.java','core/ModelFingerprint.java','core/Digests.java']]
@@ -31,10 +32,7 @@ def main():
  if args.compile_only:
   print('Android video regression compiled');return
  native=build/'native';native.mkdir(exist_ok=True)
- artifact=json.loads((ROOT/'security-runtime.lock.json').read_text())['artifacts'][0];aar=build/'sqlcipher.aar'
- if not aar.exists():urllib.request.urlretrieve(artifact['url'],aar)
- if hashlib.sha256(aar.read_bytes()).hexdigest()!=artifact['sha256']:raise ValueError('SQLCipher checksum')
- with zipfile.ZipFile(aar) as z:(native/'libsqlcipher.so').write_bytes(z.read('jni/x86_64/libsqlcipher.so'))
+ (native/'libsqlcipher.so').write_bytes(emulator_sqlcipher())
  runtime=ROOT/'.cache/video/ytdl.aar'
  with zipfile.ZipFile(runtime) as z:
   for name in ['libpython.so','libqjs.so']:(native/name).write_bytes(z.read('jni/x86_64/'+name))
