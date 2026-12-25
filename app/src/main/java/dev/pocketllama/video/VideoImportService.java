@@ -33,13 +33,12 @@ public final class VideoImportService extends Service {
   if(Vault.root(this).getUsableSpace()<64L*1024*1024)throw new IOException("На телефоне осталось слишком мало места. Освободите память и повторите");
  }
  private void progress(String detail,double fraction)throws Exception{guard();long now=SystemClock.elapsedRealtime();if(now-lastProgress<800)return;lastProgress=now;store.state(id,"downloading",detail,fraction);getSystemService(NotificationManager.class).notify(6,VoiceNotifications.build(this,detail,VideoImportService.class,CANCEL));}
- private ModelLease lease()throws Exception{long until=SystemClock.elapsedRealtime()+30000;while(true){guard();try{return new ModelLease(getFilesDir());}catch(IOException e){if(SystemClock.elapsedRealtime()>until)throw e;Thread.sleep(100);}}}
  private void run(){boolean began=false,recognize=false;try {
   if(dev.pocketllama.photo.PhotoStore.busy(this))throw new IOException("Сначала завершите OCR фото");
   JSONObject job=store.get(id);String url=VideoUrl.parse(job.optString("video_url"));store.startJob(id,"downloading");began=true;
   wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,getPackageName()+":video");wake.acquire(6*60*60*1000L);
   startService(new Intent(this,InferenceService.class).setAction(InferenceService.STOP));
-  try(ModelLease lease=lease()){
+  try(ModelLease lease=ModelLease.await(getFilesDir(),this::guard)){
    guard();File original=media(this,id),audio=VoiceStore.audio(this,id);
    if(!audio.isFile()){
     if(!original.isFile()||!job.optString("video_stage").equals("downloaded")){

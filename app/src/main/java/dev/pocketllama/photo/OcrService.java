@@ -93,7 +93,7 @@ public final class OcrService extends Service {
                             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":ocr");
             wake.acquire(DOCUMENT_TIMEOUT + 60000);
             startService(new Intent(this, InferenceService.class).setAction(InferenceService.STOP));
-            try (ModelLease lease = awaitLease()) {
+            try (ModelLease lease = ModelLease.await(getFilesDir(), this::check)) {
                 processDocument(document);
             }
         } catch (Throwable failure) {
@@ -356,19 +356,6 @@ public final class OcrService extends Service {
         }
         documents.progress(id, "processing", message, fraction, phase, phaseStartedAt);
         getSystemService(NotificationManager.class).notify(7, notification(message));
-    }
-
-    private ModelLease awaitLease() throws Exception {
-        long until = SystemClock.elapsedRealtime() + 30000;
-        while (true) {
-            check();
-            try {
-                return new ModelLease(getFilesDir());
-            } catch (IOException e) {
-                if (SystemClock.elapsedRealtime() > until) throw e;
-                Thread.sleep(100);
-            }
-        }
     }
 
     private static final long DOCUMENT_TIMEOUT = TimeUnit.HOURS.toMillis(2);

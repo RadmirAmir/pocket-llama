@@ -93,7 +93,7 @@ public final class SpeechService extends Service {
         wake.acquire(TimeUnit.HOURS.toMillis(6));
         try {
             startService(new Intent(this, InferenceService.class).setAction(InferenceService.STOP));
-            try (ModelLease lease = awaitLease()) {
+            try (ModelLease lease = ModelLease.await(getFilesDir(), this::guard)) {
                 guard();
                 JSONObject job = store.recognitionJob(id);
                 if (!VoiceStore.CURRENT_ASR.equals(job.getString("asr_engine")))
@@ -183,19 +183,6 @@ public final class SpeechService extends Service {
                     "done",
                     "Расшифровка готова. Нажмите «Создать конспект», чтобы продолжить.",
                     1);
-        }
-    }
-
-    private ModelLease awaitLease() throws Exception {
-        long until = SystemClock.elapsedRealtime() + 30000;
-        while (true) {
-            guard();
-            try {
-                return new ModelLease(getFilesDir());
-            } catch (IOException e) {
-                if (SystemClock.elapsedRealtime() > until) throw e;
-                Thread.sleep(100);
-            }
         }
     }
 
