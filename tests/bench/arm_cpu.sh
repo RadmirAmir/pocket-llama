@@ -24,6 +24,29 @@ compare_chat() {
         grep -F "$label" "$log"
     done
 }
+compare_replies() {
+    python3 - "$out" "$1" <<'PY'
+from pathlib import Path
+import json
+import sys
+root = Path(sys.argv[1])
+tier = sys.argv[2]
+replies = 0
+for model in ("fast", "balanced"):
+    for run in (1, 2):
+        def trial(kind):
+            path = root / f"answers-{tier}-{kind}" / f"{model}-{run}.json"
+            sample = json.loads(path.read_text(encoding="utf8"))
+            if sample["weights"] != kind or sample["seed"] != 41 + run:
+                raise ValueError("Trial mismatch")
+            return [(r["task"], r["answer"], r["finish"]) for r in sample["answers"]]
+        original, current = trial("retain"), trial("mmap")
+        if len(original) != 20 or original != current:
+            raise ValueError(f"Repacked results changed for {tier}, {model}, {run}")
+        replies += len(original)
+print("PASS", tier, replies, "replies identical with or without mapped-page advice")
+PY
+}
 case "$1" in
   models)
     python3 scripts/prepare-test-deps.py
@@ -80,6 +103,7 @@ for tier in ("fast", "balanced"):
     fetch(pin["url"], Path(sys.argv[1]) / pin["name"], pin["sha256"], pin["bytes"], timeout=300)
 PY
     bash scripts/bootstrap.sh
+    python3 scripts/apply-native-patches.py
     c++ -O2 -march=armv8-a -std=c++17 native/cpu_dispatch.cpp -o "$out/pocket-cpu"
     build_worker generic armv8-a
     export POCKET_LLAMA_CPU_MODE=generic
@@ -104,18 +128,20 @@ PY
     build_worker dot armv8.2-a+fp16+dotprod
     "$out/pocket-cpu" --version > "$out/dot-version.log" 2>&1
     if grep -F 'Pocket Llama CPU: fast (FP16 + DOTPROD)' "$out/dot-version.log"; then
-        for weights in mmap no-repack read; do
+        for weights in retain mmap no-repack read; do
             compare_chat "answers-dot-$weights" 'Pocket Llama CPU: fast (FP16 + DOTPROD)' "$weights"
         done
+        compare_replies "dot"
     else
         echo 'DOTPROD unavailable on this ARM runner'
     fi
     build_worker fast armv8.2-a+fp16+dotprod+i8mm
     "$out/pocket-cpu" --version > "$out/fast-version.log" 2>&1
     if grep -F 'Pocket Llama CPU: fast (FP16 + DOTPROD + I8MM)' "$out/fast-version.log"; then
-        for weights in mmap no-repack read; do
+        for weights in retain mmap no-repack read; do
             compare_chat "answers-fast-$weights" 'Pocket Llama CPU: fast (FP16 + DOTPROD + I8MM)' "$weights"
         done
+        compare_replies "fast"
     else
         echo 'I8MM unavailable on this ARM runner'
     fi

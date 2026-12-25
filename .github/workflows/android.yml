@@ -56,6 +56,8 @@ jobs:
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror tests/CpuFeaturesTests.cpp -o build/cpu-features
           build/cpu-features
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror tests/MappedWeightsTests.cpp -o build/mapped-weights
+          build/mapped-weights
       - name: Core and distribution checks
         env:
           CHAT_JSON_JAR: ${{ github.workspace }}/build/test-deps/json.jar

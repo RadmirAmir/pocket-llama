@@ -132,14 +132,18 @@ def main():
     p.add_argument("--out", type=Path, default=ROOT / "build/bench/chat")
     p.add_argument("--jar", type=Path, default=ROOT / "build/test-deps/json.jar")
     p.add_argument("--names", nargs="+", choices=list(pins), default=list(pins))
-    p.add_argument("--weights", choices=("mmap", "no-repack", "read"), default="mmap",
-                   help="Default mmap, mmap without repacking, or read weights into memory")
+    p.add_argument("--weights", choices=("mmap", "retain", "no-repack", "read"), default="mmap",
+                   help="Default mmap, keep mapped repack pages (bench only), no repack, or direct read")
     p.add_argument("--trials", type=int, default=3)
     p.add_argument("--replay", action="store_true", help="Re-score local responses, preserve original files")
     p.add_argument("--threads", type=int, default=4)
     p.add_argument("--batch", type=int, default=256)
     p.add_argument("--ubatch", type=int, default=64)
     args = p.parse_args()
+    if args.weights == "retain":
+        os.environ["POCKET_BENCH_KEEP_PAGES"] = "1"
+    else:
+        os.environ.pop("POCKET_BENCH_KEEP_PAGES", None)
     if min(args.trials, args.threads, args.ubatch) < 1 or args.ubatch > args.batch:
         p.error("invalid trial, thread or batch size")
     args.out.mkdir(parents=True, exist_ok=True)

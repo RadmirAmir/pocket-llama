@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Apply the small Pocket Llama patch to the exact source pinned by llama.lock."""
+"""Apply small Pocket Llama patches to the exact source pinned by llama.lock."""
 from pathlib import Path
 import hashlib
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'vendor/llama.cpp/ggml/src/ggml-vulkan/ggml-vulkan.cpp'
+VENDOR = ROOT / 'vendor/llama.cpp'
+SOURCE = VENDOR / 'ggml/src/ggml-vulkan/ggml-vulkan.cpp'
 BASE_SHA256 = 'bd955848588c8669e020a9a451ecdd3e431b851f54205384ce895774145449cf'
 BEFORE = '    const bool use_subgroups = device->subgroup_arithmetic;\n'
 AFTER = '''    // Pocket Llama: select upstream's shared-memory DMMV shaders for Android
@@ -16,19 +17,55 @@ AFTER = '''    // Pocket Llama: select upstream's shared-memory DMMV shaders for
     }
 '''
 
+LOADER_SHA256 = '7975d83406627e405d36876472495c6111696e70db66c65a629d6213ec54fc04'
+INCLUDE = '#include "llama-model-loader.h"\n'
+ADVICE = '''#if defined(POCKET_RELEASE_REPACKED)
+#include "mapped_weights.h"
+#endif
+'''
+COPY = '                ggml_backend_tensor_set(cur, data, 0, n_size);\n'
+RELEASE = '''#if defined(POCKET_RELEASE_REPACKED)
+                // Never advise a direct tensor, anonymous data, a locked mapping,
+                // a lazy buffer, a pending validation read or a GPU transfer.
+                if (use_mmap && !lmlocks && !check_tensors && !lazy.has(cur) &&
+                    cur->buffer && std::strcmp(ggml_backend_buffer_name(cur->buffer), "CPU_REPACK") == 0) {
+                    pocket::release_repacked_source(data, n_size);
+                }
+#endif
+'''
+
+
+def patched(path, digest, changes):
+    """Accept either the exact upstream source or our exact complete patch."""
+    source = path.read_bytes()
+    plain = source
+    for before, after in changes:
+        if plain.count(after.encode()) == 1:
+            plain = plain.replace(after.encode(), before.encode(), 1)
+    if hashlib.sha256(plain).hexdigest() != digest:
+        raise RuntimeError(f'{path.name} differs from pinned upstream')
+    result = plain
+    for before, after in changes:
+        if result.count(before.encode()) != 1:
+            raise RuntimeError(f'Non-unique patch site in {path.name}')
+        result = result.replace(before.encode(), after.encode(), 1)
+    if source not in (plain, result):
+        raise RuntimeError(f'Incomplete patch in {path.name}')
+    return result if source == plain else None
+
+
 def main():
-    source = SOURCE.read_bytes()
-    before, after = BEFORE.encode(), AFTER.encode()
-    if source.count(after) == 1:
-        original = source.replace(after, before, 1)
-        if hashlib.sha256(original).hexdigest() != BASE_SHA256:
-            raise RuntimeError('Patched Vulkan source differs from pinned upstream')
-        print('Pocket Llama Vulkan patch already applied')
-        return
-    if hashlib.sha256(source).hexdigest() != BASE_SHA256 or source.count(before) != 1:
-        raise RuntimeError('Vulkan source differs from pinned upstream; refusing to patch')
-    SOURCE.write_bytes(source.replace(before, after, 1))
-    print('Applied Pocket Llama DMMV shared-memory selection patch')
+    # Validate all source pins before writing anything.
+    loader = VENDOR / 'src/llama-model-loader.cpp'
+    updates = {
+        SOURCE: patched(SOURCE, BASE_SHA256, [(BEFORE, AFTER)]),
+        loader: patched(loader, LOADER_SHA256, [(INCLUDE, INCLUDE + ADVICE), (COPY, COPY + RELEASE)]),
+    }
+    for path, data in updates.items():
+        if data is not None:
+            path.write_bytes(data)
+        print('Verified Pocket Llama patch for', path.name)
+
 
 if __name__ == '__main__':
     main()
