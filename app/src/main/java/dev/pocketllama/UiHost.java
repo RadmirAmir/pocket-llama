@@ -40,6 +40,7 @@ public final class UiHost {
                             "theme.js",
                             "i18n.js",
                             "chat.html",
+                            "chat.js",
                             "chat.css",
                             "fonts/Manrope.ttf"));
 

@@ -80,6 +80,7 @@ jobs:
           node scripts/test-studio-ui.cjs
           node scripts/test-diarization-ui.cjs
           node scripts/test-chat-ui.cjs
+          node tests/bench/chat_stream.cjs
           node scripts/test-tts-ui.cjs
           node scripts/test-scanner-ui.cjs
           node scripts/test-translations.cjs
