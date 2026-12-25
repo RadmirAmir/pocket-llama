@@ -170,3 +170,82 @@ python3 tests/bench/retrieval.py "${local_args[@]}" --holdout "${old[@]}"
 ```
 
 Set `$XQUAD` to the directory containing `xquad.en.json` and `xquad.ru.json` from the [pinned revision](https://github.com/google-deepmind/xquad/tree/7d30520c717524000f0d9d2f9c10a069acd9d285). The second pass reuses vectors and lexical matches to isolate ranking. The reports count each language direction separately. Remove the chat `--names fast balanced` filter only when the other six weights are available. For the meeting fixture omit `--video-fixture`. Repeat with `--english`, `--inject-length` or [the English video](../fixtures/video-summary-en-84.json) in a fresh output directory. See [the results](../../docs/MOBILE-MODELS-0.17.md) for interpretation.
+
+## 0.17.1 reader, English receipts and meetings
+
+Run the commands below with Bash, the host dependencies above, and an empty output directory for each comparison. Use the same four-thread CPU server and 2048-token context across the meeting runs. Reports use Java wall time around selection with an already running server. They exclude loading the GGUF and transcribing audio. On the host, the highlights probe reads the input from memory. SQLite, encryption, audio decoding, Android services and WebView rendering are outside the timer.
+
+### Reader and receipts
+
+Use the ARM64 host reader job above or two identically built binaries for your CPU, one from [0.17.0](https://github.com/RadmirAmir/pocket-llama/tree/96d3fed1b7ae83c9ece45af2fe65bf8e5d9cd876) and one from this checkout. Give `--reference` and `--current` the actual `pocket-tts` executables. The reader tests require the pinned `pokka` bundle, speech assets, ORT jar and Java 21, plus the Java compiler on PATH. `--profiles` recreates the same five seconds of stock speech and enrolls a synthetic voice in memory. Keep the scratch directory private. Never supply personal audio or an enrolled profile.
+
+```bash
+rt=(--reference "$OLD_TTS" --current "$NEW_TTS" --pokka "$bundle"
+    --speech "$SPEECH" --ort build/ort.jar --java21 "$JAVA21"
+    --out build/bench/reader-171)
+python3 tests/bench/spoken.py "${rt[@]}" --codes
+for mode in stock profiles; do
+  more=()
+  if [[ $mode == profiles ]]; then more=(--profiles); fi
+  python3 tests/bench/spoken.py "${rt[@]}" --codes --holdout "${more[@]}"
+  python3 tests/bench/spoken.py "${rt[@]}" --codes --repeated "${more[@]}"
+  python3 tests/bench/spoken.py "${rt[@]}" --holdout "${more[@]}"
+done
+
+python3 tests/bench/spoken_forms.py "${reader[@]}" --reference-worker "$OLD_FORMS" \
+  --lang en --part 99 --shard "$EN99"
+
+python3 tests/bench/ocr.py --ort build/ort.jar --java21 "$JAVA21" \
+  --names mobile english --receipts full --sroie-file "$SROIE" \
+  --mobile "$OCR171" --out build/bench/receipts-171
+```
+
+`OLD_FORMS` and `reader` refer to the two `spoken_forms` binaries built as above. Repeat for both languages and both shards. [Code fixtures](spoken-codes.json) measure the digits in order. Keep development, holdout and repeat results separate. Long runs influenced the final grouping rule. Count an ASR homophone as an error. Check the current and reference PCM files byte for byte for the independent date and amount controls. The two receipt modes share the detector and geometry. `OCR171` must contain all six files in the app’s OCR manifest. On SROIE the amount check only searches the recognized text. It cannot identify the correct field.
+
+### Meeting data
+
+Use Python 3.11+, PyArrow, the pinned JSON jar from `scripts/prepare-test-deps.py` and a JDK. Keep these two [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) source trees separate. Preserve the folder names, file names, bytes and original license notices. The scripts verify the required files locally by hash.
+
+- [Veche-Bench by artem-tish](https://huggingface.co/datasets/artem-tish/veche-bench/tree/a0ab08d6887b64995d076b475a87310953a51138) supplies Russian role-play meetings. Put `data_raw/<meeting>/annotations.json` and `data_raw/<meeting>/<meeting>.json` under `VECHE` for all nine folders. This probe uses text only.
+- [Meeting Notes Extractive v1 by Jvachier](https://huggingface.co/datasets/Jvachier/meeting-notes-extractive-v1/tree/74d1a4c0e6594e6f53db4b5c878d15ffdfdbed44) supplies English sentence labels. Put `data/ami/sentences/test.parquet` and `data/synthetic/sentences/test.parquet` under `NOTES`. The AMI subset derives from the [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/). Keep its sparse labels separate from generated dialogue.
+
+```bash
+data=(--veche "$VECHE" --notes "$NOTES")
+chat=(--server "$SERVER" --models "$MODELS" --context 2048)
+python3 tests/bench/meetings.py "${data[@]}" "${chat[@]}" --name balanced \
+  --engine "$CHECKOUT_0170" --out build/bench/before
+for size in sample full; do
+  more=()
+  if [[ $size == full ]]; then more=(--long); fi
+  python3 tests/bench/meetings.py "${data[@]}" "${more[@]}" \
+    --name highlights --out "build/bench/$size-quick"
+  python3 tests/bench/meetings.py "${data[@]}" "${chat[@]}" "${more[@]}" \
+    --name balanced --out "build/bench/$size-qwen2b"
+  python3 tests/bench/meetings.py "${data[@]}" "${chat[@]}" "${more[@]}" \
+    --name fast --family ru --out "build/bench/$size-qwen08b"
+done
+```
+
+`CHECKOUT_0170` must be a trusted source checkout of the tag above. The runner compiles and executes Java from it. For `highlights`, the JVM runs with `-Xmx32m` and needs neither weights nor a server. For generation use the pinned server and the exact filenames in [chat-candidates.json](chat-candidates.json). Keep each corpus separate with `--family ru`, `--family ami` or `--family en`. Both source trees are still validated.
+
+The default selection takes up to two disjoint 20-turn windows per Russian meeting near aligned assignment evidence, 20 AMI windows near an annotation when possible, and 30 middle windows from synthetic English meetings. SHA-256 sorting fixes the choice and order. `--long` uses full transcripts from nine Russian, two AMI and eight synthetic meetings. These overlap the short test. The script escapes literal citation markers and collapses whitespace. For Russian it lowercases, maps ё to е and looks for a whole contiguous sequence shared by a turn and the annotation, with the shorter side at least five words. For English, labels attach to individual sentences. A label can mark context or a reply.
+
+`verbatim` counts bullets whose text, after whitespace and NFC normalization and removal of the link, task fields and a terminal truncation mark, occurs in a cited turn. `tasksHits` and `decisionsHits` count labeled turn numbers cited in that section. `Anywhere` also counts matches in the overview and other sections. `hardNegativeLinks` counts marked distractors cited as tasks or decisions. These counts cannot certify that an action was agreed, that the speaker is correct, or that a useful paraphrase was wrong. The report stores source hashes and aggregates. The working directory contains a temporary copy of the public text.
+
+### Optional Russian specialist
+
+The [vdovich Russian meeting model](https://huggingface.co/vdovich/Qwen3.5-0.8B-russian-summary/tree/1b76b50c8e894a4ebe28d60fe75b1c26a9fe2e94) provides MLX weights under Apache 2.0. Copy its six pinned `bf16/` files to `BF16`. Use NumPy and the converters from the [same llama.cpp revision as the server](https://github.com/ggml-org/llama.cpp/tree/1b70350c92563449576bcbbf552994b1d1ed847d). The conversion restores the HF names, 18 convolution axes and 61 normalization offsets for this specific text model. No remote Python code is required from the model repository.
+
+```bash
+out=build/bench/ru-meeting
+python3 tests/bench/prepare_ru_meeting.py "$BF16" "$out/hf"
+python3 "$LLAMA_CPP/convert_hf_to_gguf.py" --no-mtp --outtype bf16 \
+  --outfile "$out/ru08-bf16.gguf" --model-name RussianSummary08 "$out/hf"
+llama-quantize "$out/ru08-bf16.gguf" "$out/ru08-q5.gguf" Q5_K_M 2
+python3 tests/bench/meetings.py "${data[@]}" --family ru --name ru-meeting \
+  --server "$SERVER" --models "$out" --out "$out/sample"
+python3 tests/bench/meetings.py "${data[@]}" --family ru --name ru-meeting \
+  --server "$SERVER" --models "$out" --long --out "$out/long"
+```
+
+The output directory `hf` must be new. The test requires the exact converted bytes recorded in [meetings.py](meetings.py). Converter, serializer or CPU differences may affect the hash. Investigate any mismatch before using a different build. The app has no automatic download for this derivative. The experiment holds Pocket's citation contract fixed. The author's free-form prompts and summary-quality evaluation are different tasks. See the [0.17.1 results](../../docs/MOBILE-UPDATE-0.17.1.md).

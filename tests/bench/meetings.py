@@ -24,6 +24,12 @@ from model_test_host import generation_flags, peak_kib, serve, verify_model  # n
 
 # See README for the two dataset revisions and CC BY 4.0 attribution.
 RU = "ce020ace625af9f94ce3a4fa400631ae258695bc8988c76f9a4e7d475543b6fa"
+# A local experimental conversion. This is never a download in the app's catalog.
+RU_MEETING = {
+    "name": "ru08-q5.gguf",
+    "bytes": 577998368,
+    "sha256": "9dc58e505572125a1fed2a57b02fec34627cfb9d445fe3bd9599eb79c65723f9",
+}
 EN = {
     "ami": "4230c8f9922ba036813e8d34f36d82d858ded387e30a4af75e39df91d3f49fef",
     "synthetic": "a1065b1c056c4b449c5536512fd75a2afb7d13a4a2a691bc7e02fe8de5549964",
@@ -163,6 +169,7 @@ def score(rows, summary, family):
         result[role + "Cited"] = len(selected[role])
         result[role + "Gold"] = len(gold)
         result[role + "Hits"] = len(gold & selected[role])
+        result[role + "Anywhere"] = len(gold & set().union(*selected.values()))
         result["hardNegativeLinks"] += sum(rows[i-1]["negative"] for i in selected[role])
     return result
 
@@ -190,7 +197,7 @@ def run(args, cases):
     if not highlights:
         if args.server is None or args.models is None:
             raise ValueError("Provide --server and --models for a model-backed run")
-        arch = read(HERE / "chat-candidates.json")[args.name]
+        arch = RU_MEETING if args.name == "ru-meeting" else read(HERE / "chat-candidates.json")[args.name]
         model = args.models / arch["name"]
         verify_model(model, arch)
     jar_sha = read(ROOT / "distribution/test-deps.lock.json")["json"]["sha256"]
@@ -256,12 +263,19 @@ def main():
     parser.add_argument("--engine", type=Path, default=ROOT, help="Trusted source checkout")
     parser.add_argument("--server", type=Path)
     parser.add_argument("--models", type=Path)
-    parser.add_argument("--name", choices=("fast", "balanced", "quality", "highlights"), default="balanced")
+    parser.add_argument("--name", choices=("fast", "balanced", "quality", "highlights", "ru-meeting"),
+                        default="balanced")
+    parser.add_argument("--family", choices=("ru", "ami", "en"), help="Score only one corpus")
     parser.add_argument("--context", type=int, choices=(2048, 4096), default=2048)
     parser.add_argument("--jar", type=Path, default=ROOT / "build/test-deps/json.jar")
     parser.add_argument("--out", type=Path, default=ROOT / "build/bench/meetings")
     args = parser.parse_args()
-    run(args, fixtures(args.veche, args.notes, args.long))
+    cases = fixtures(args.veche, args.notes, args.long)
+    if args.family:
+        cases = {name: rows for name, rows in cases.items() if name.startswith(args.family + "-")}
+    if not cases:
+        raise ValueError("No matching examples")
+    run(args, cases)
 
 
 if __name__ == "__main__":
