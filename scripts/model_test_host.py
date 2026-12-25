@@ -3,11 +3,13 @@
 from contextlib import contextmanager
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import secrets
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -20,6 +22,34 @@ def verify_model(path, pin):
     with path.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != pin["sha256"]:
             raise ValueError("Unexpected fixture checksum for " + path.name)
+
+
+def peak_kib(proc):
+    if sys.platform == "win32":
+        try:
+            import psutil
+        except ImportError:
+            return None
+        return psutil.Process(proc.pid).memory_info().peak_wset // 1024
+    if sys.platform.startswith("linux"):
+        # getrusage(RUSAGE_CHILDREN) reports the largest of all completed children.
+        # Query this child while it is alive so the trial order cannot affect the peak.
+        for line in Path(f"/proc/{proc.pid}/status").read_text(encoding="ascii", errors="replace").splitlines():
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1])
+    return None
+
+
+def embed(client, pin, text):
+    ids = client.request("/tokenize", {
+        "content": text, "add_special": True, "parse_special": False
+    })["tokens"]
+    assert 0 < len(ids) <= pin["context"]
+    response = client.request("/v1/embeddings", {"input": ids, "encoding_format": "float"})
+    vector = response["data"][0]["embedding"]
+    assert len(vector) == pin["dimensions"] and all(math.isfinite(v) for v in vector)
+    assert abs(sum(v * v for v in vector) - 1) < 1e-4
+    return vector
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

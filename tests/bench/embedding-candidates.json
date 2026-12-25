@@ -1,0 +1,28 @@
+{
+  "e5": {
+    "dimensions": 384,
+    "pooling": "mean",
+    "context": 512,
+    "queryPrefix": "query: ",
+    "documentPrefix": "passage: {title}\n",
+    "repository": "janusz-bit/multilingual-e5-small-gguf",
+    "revision": "57c0a8f1481a66ca991375e4f87311c9e4bd0cc5",
+    "license": "mit",
+    "name": "multilingual-e5-small-q8_0.gguf",
+    "sha256": "3a98dd889ee152d923991c60df2fad21e39f7441a5ee302a0a050d5137993b60",
+    "bytes": 132440544
+  },
+  "g97": {
+    "dimensions": 384,
+    "pooling": "cls",
+    "context": 2048,
+    "queryPrefix": "",
+    "documentPrefix": "{title}\n",
+    "repository": "xnohat/granite-embedding-97m-multilingual-r2-GGUF",
+    "revision": "99b777f85dce56624a6ac84ef51385425d61e193",
+    "license": "apache-2.0",
+    "name": "granite-embedding-97M-multilingual-r2-Q8_0.gguf",
+    "sha256": "25155b89638e501ac33495fa278d551d7545e1e2f62722a499bba1f064c080f2",
+    "bytes": 115061088
+  }
+}
