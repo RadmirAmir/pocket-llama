@@ -42,19 +42,35 @@ public final class SpeechText {
         }
         ArrayList<String> parts = new ArrayList<>();
         Matcher separator = SEPARATOR.matcher(text);
+        Matcher word = WORD.matcher("");
         int start = 0;
         while (separator.find()) {
-            append(parts, text.substring(start, separator.start()), summary);
+            append(parts, text.substring(start, separator.start()), summary, word);
             start = separator.end();
         }
-        append(parts, text.substring(start), summary);
+        append(parts, text.substring(start), summary, word);
         if (parts.isEmpty()) throw new IllegalArgumentException("empty");
         return parts;
     }
 
-    private static void append(List<String> parts, String raw, boolean summary) {
-        String phrase = SPACE.matcher(raw).replaceAll(" ").trim();
-        Matcher word = WORD.matcher(phrase);
+    // Avoid regex replacement for ordinary text that already uses single spaces.
+    private static String spaces(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == ' ') {
+                if (i == 0 || text.charAt(i - 1) != ' ') continue;
+            } else if (c != '\t'
+                    && (c < 0xA0 || Character.getType(c) != Character.SPACE_SEPARATOR)) {
+                continue;
+            }
+            return SPACE.matcher(text).replaceAll(" ").trim();
+        }
+        return text.trim();
+    }
+
+    private static void append(List<String> parts, String raw, boolean summary, Matcher word) {
+        String phrase = spaces(raw);
+        word.reset(phrase);
         // Walk the original phrase once. Both looking for a word boundary and
         // allocating a substring must be bounded even without a single space.
         int start = 0;

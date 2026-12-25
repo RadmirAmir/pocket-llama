@@ -35,6 +35,8 @@ public final class ScanXlsx {
     /** Only one worksheet's cells and merging ranges are needed at a time. */
     static void stream(OutputStream out, Tables tables) throws Exception {
         try (ZipOutputStream z = new ZipOutputStream(out)) {
+            // Favor latency when exporting large, highly repetitive worksheet XML.
+            z.setLevel(Deflater.BEST_SPEED);
             Workbook workbook = new Workbook(z);
             tables.forEach(workbook::add);
             workbook.finish();

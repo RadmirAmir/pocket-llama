@@ -143,8 +143,8 @@ public final class PokkaTests {
         profile();
         String summary =
                 "## Главное\r\n"
-                    + "- **Бюджет** утвердили. [#18] [#19]\n"
-                    + "1. Read [the notes](https://example.org).";
+                        + "- **Бюджет** утвердили. [#18] [#19]\n"
+                        + "1. Read [the notes](https://example.org).";
         check(
                 SpeechText.prepare(summary, true)
                         .equals(Arrays.asList("Главное.", "Бюджет утвердили.", "Read the notes.")));
@@ -152,6 +152,16 @@ public final class PokkaTests {
                 SpeechText.prepare("Привет!\nHello world.", false)
                         .equals(Arrays.asList("Привет!", "Hello world.")));
         check(SpeechText.prepare("Сумма 12.50 [#11]", false).get(0).equals("Сумма 12.50 [#11]"));
+        for (String spaces :
+                Arrays.asList(" ", "  ", "\t", "\u00a0", "\u202f", " \t \u2002\u3000")) {
+            String sentence = " Один" + spaces + "two!\n🌕\n 42" + spaces + "числа ";
+            check(
+                    SpeechText.prepare(sentence, false)
+                            .equals(Arrays.asList("Один two!", "42 числа")));
+            check(
+                    SpeechText.prepare(sentence, true)
+                            .equals(Arrays.asList("Один two!", "42 числа.")));
+        }
         String placeholders =
                 "Встреча в пять.\n## Решения\nНе зафиксировано.\n\n## Tasks\nNot recorded.\n";
         check(SpeechText.prepare(placeholders, true).equals(Arrays.asList("Встреча в пять.")));
