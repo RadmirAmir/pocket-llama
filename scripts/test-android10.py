@@ -52,12 +52,18 @@ def main():
         try:
             pid, code = pin.first_launch()
             pin.open_reader_and_back()
+            pin.chat()
             pin.assert_healthy(pid)
             pin.shell('am', 'force-stop', PACKAGE)
             pin.launch('LockActivity')
             pin.enter(code)
             pin.await_activity('VoiceActivity')
             pin.open_reader_and_back()
+            pin.tap(pin.find('chat after cold start', pin.matches('navChat', 'Chat', 'Чат')))
+            pin.await_activity('ChatActivity')
+            pin.chat_editor('chat42x')
+            pin.chat_back()
+            print('PASS API 29 saved draft after process death and PIN entry', flush=True)
             pin.assert_healthy(pin.shell('pidof', PACKAGE))
             print('PASS API 29 launcher, PIN, WebView, legacy Back and encrypted cold reopen', flush=True)
         except Exception:

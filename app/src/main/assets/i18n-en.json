@@ -581,6 +581,7 @@
   "Настройки модели": "Model settings",
   "Напишите сообщение…": "Write a message…",
   "Сообщение": "Message",
+  "Ввод сообщения": "Message composer",
   "Короткое размышление перед ответом": "Brief reasoning before the answer",
   "Сначала завершите запись или обработку": "Finish recording or processing first",
   "Изображения пока недоступны. В настройках выберите vision-модель и совместимый mmproj, затем запустите API.": "Images are not available yet. Choose a vision model and compatible mmproj in Settings, then start the API.",

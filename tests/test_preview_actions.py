@@ -11,6 +11,28 @@ spec.loader.exec_module(probe)
 
 
 class PreviewActions(unittest.TestCase):
+    def test_editor_must_show_the_saved_draft(self):
+        view = {'package': probe.PACKAGE, 'class': 'android.view.View', 'resource-id': 'composer'}
+        editor = dict(view, **{'class': 'android.widget.EditText', 'resource-id': 'input',
+                             'enabled': 'true', 'text': 'chat42x'})
+        with patch.object(probe, 'snapshot', side_effect=([view], [editor])) as snapshots, \
+                patch('time.sleep'):
+            self.assertEqual(probe.chat_editor('chat42x'), editor)
+            self.assertEqual([c.kwargs for c in snapshots.call_args_list],
+                             [{'compressed': False}, {'compressed': True}])
+        for item, reason in (
+            (view, 'Missing chat editor'),
+            (dict(editor, package='other'), 'Missing chat editor'),
+            (dict(editor, enabled='false'), 'never enabled'),
+            (dict(editor, text='chat42'), 'differs'),
+        ):
+            with patch.object(probe, 'snapshot', return_value=[item]), patch('time.sleep'), \
+                    patch.object(probe, 'trace_back') as trace, patch.object(probe, 'shell') as shell:
+                with self.assertRaisesRegex(AssertionError, reason):
+                    probe.chat_editor('chat42x')
+                trace.assert_called_once()
+                shell.assert_not_called()
+
     def test_camera_positions(self):
         self.assertTrue(probe.camera_separated('[32,66][700,520]', '[20,660][760,770]', False))
         self.assertTrue(probe.camera_separated('[10,80][500,410]', '[510,260][740,390]', True))

@@ -140,9 +140,10 @@ def enter(pin):
     tap_widget('Button')
 
 
-def snapshot():
+def snapshot(compressed=False):
+    options = ['--compressed'] if compressed else []
     for attempt in range(4):
-        xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+        xml = adb('exec-out', 'uiautomator', 'dump', *options, '/dev/tty')
         if '<hierarchy' in xml and '</hierarchy>' in xml:
             root = ET.fromstring(xml[xml.index('<hierarchy'):xml.index('</hierarchy>')+12])
             return [n.attrib for n in root.iter('node')]
@@ -434,19 +435,45 @@ def chat_back():
     raise AssertionError('Chat did not take focus with a closed keyboard')
 
 
+def chat_editor(expected=None):
+    # A WebView can present its landmarks before it exposes the virtual form
+    # controls. Inspect both accessibility trees and distinguish a missing editor
+    # from an editor with the wrong draft. Never type over a failed assertion.
+    seen = False
+    enabled = False
+    for attempt in range(8):
+        nodes = [n for n in snapshot(compressed=attempt % 2 == 1) if n.get('package') == PACKAGE]
+        for n in nodes:
+            if not n.get('class', '').endswith('EditText') or strings(n)[0] not in ('input', ''):
+                continue
+            seen = True
+            if n.get('enabled') != 'true':
+                continue
+            enabled = True
+            if expected is None or any(expected in s for s in strings(n)):
+                return n
+        time.sleep(.35)
+    trace_back()
+    if enabled:
+        raise AssertionError('Chat draft differs from the saved text')
+    if seen:
+        raise AssertionError('Chat editor never enabled')
+    print('Chat landmarks', [strings(n)[0] for n in nodes if strings(n)[0] in (
+        'app', 'back', 'feed', 'composer', 'input', 'send', 'tools')], flush=True)
+    raise AssertionError('Missing chat editor in the Android accessibility hierarchy')
+
+
 def chat():
     open_chat = matches('navChat', 'Chat', 'Чат')
-    editable = lambda n: (n.get('class', '').endswith('EditText') and
-                           n.get('enabled') == 'true' and n.get('package') == PACKAGE)
     tap(find('chat tab', open_chat))
     await_activity('ChatActivity')
-    tap(find('chat draft', editable))
+    tap(chat_editor())
     shell('input', 'text', 'chat42')
     shell('input', 'keyevent', 'KEYCODE_HOME')
     time.sleep(2)
     launch('ChatActivity')
-    draft = lambda n: editable(n) and any('chat42' in s for s in strings(n))
-    find('resumed chat draft', draft)
+    draft = 'chat42'
+    chat_editor(draft)
     # The keyboard may own the first Back. Use the app button first, then
     # check the system handler without a keyboard after a fresh reopen.
     tap(find('chat back', matches('back', 'Back to recordings', 'Назад к записям')))
@@ -454,13 +481,13 @@ def chat():
     for iteration in range(3):
         tap(find('chat tab after Back', open_chat))
         await_activity('ChatActivity')
-        saved = find('saved chat draft', draft)
+        saved = chat_editor(draft)
         if iteration == 1:
             tap(saved)
             shell('input', 'keyevent', 'KEYCODE_MOVE_END')
             shell('input', 'text', 'x')
-            draft = lambda n: editable(n) and any('chat42x' in s for s in strings(n))
-            find('updated draft', draft)
+            draft = 'chat42x'
+            chat_editor(draft)
         chat_back()
         print('PASS chat system Back on reopen', iteration + 1, flush=True)
     print('PASS installed chat, encrypted draft, Home, toolbar and system Back', flush=True)
