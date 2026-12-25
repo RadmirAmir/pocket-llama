@@ -14,6 +14,7 @@ import android.widget.FrameLayout;
 import dev.pocketllama.*;
 import dev.pocketllama.core.*;
 import dev.pocketllama.photo.PhotoStore;
+import dev.pocketllama.security.AudioSource;
 import dev.pocketllama.security.GateSession;
 import dev.pocketllama.security.Vault;
 import dev.pocketllama.tts.PokkaPlayer;
@@ -110,6 +111,12 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 new RecordingPlayer(
                         this,
                         io,
+                        recording ->
+                                new AudioSource(
+                                        new PcmFile(
+                                                VoiceStore.audio(this, recording),
+                                                false,
+                                                Vault.key(this))),
                         new RecordingPlayer.Listener() {
                             public boolean visible() {
                                 return VoiceActivity.this.visible();
@@ -820,7 +827,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 .setMessage(
                         I18n.t(
                                 "Файл будет сохранён без шифрования Pocket в выбранную вами папку."
-                                    + " Доступ к этой копии зависит от места сохранения."))
+                                        + " Доступ к этой копии зависит от места сохранения."))
                 .setNegativeButton(I18n.t("Отмена"), null)
                 .setPositiveButton(
                         I18n.t("Выбрать папку"),
@@ -914,7 +921,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                     throw new IOException(
                             I18n.t(
                                     "Доступ к микрофону выключен. Разрешите его в настройках"
-                                        + " Android, чтобы записать голос."));
+                                            + " Android, чтобы записать голос."));
                 if (!req.isEmpty())
                     main.post(
                             () -> {

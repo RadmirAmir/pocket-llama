@@ -23,6 +23,7 @@ public final class PokkaPlaybackActivity extends Activity {
     private static final String TAG = "PocketAudioTest";
     private final Handler main = new Handler(Looper.getMainLooper());
     private PokkaPlayer player;
+    private dev.pocketllama.voice.RecordingPlaybackTest recording;
     private VoiceProfiles profiles;
     private VoiceEnrollment enrollment;
     private boolean began, paused, resumed, secondPart, top;
@@ -76,7 +77,10 @@ public final class PokkaPlaybackActivity extends Activity {
                     if (began || !top || !hasWindowFocus() || isDestroyed()) return;
                     began = true;
                     Log.i(TAG, "Top activity and window ready for playback");
-                    send(1, "start");
+                    recording =
+                            new dev.pocketllama.voice.RecordingPlaybackTest(
+                                    this, () -> send(1, "start"));
+                    recording.start();
                 });
     }
 
@@ -92,7 +96,7 @@ public final class PokkaPlaybackActivity extends Activity {
                                 "text",
                                 ticket == 1
                                         ? "- Сегодня в Москве отличная погода. [#18]\n"
-                                              + "- The sky is clear. [#19]"
+                                                + "- The sky is clear. [#19]"
                                         : "Проверка остановки воспроизведения. Вторая фраза.");
                 if (ticket >= 3) args.put("voice", "mine").put("text", "У нас всё получилось.");
                 if (ticket == 3) args.put("audition", 7);
@@ -210,7 +214,7 @@ public final class PokkaPlaybackActivity extends Activity {
                             Log.i(
                                     TAG,
                                     "PASS offline Android AudioTrack, pause, speed, resume, drain,"
-                                        + " cancel, lock");
+                                            + " cancel, lock");
                         } catch (Exception invalid) {
                             Log.e(TAG, "FAIL wrong rejection");
                         }
@@ -247,6 +251,7 @@ public final class PokkaPlaybackActivity extends Activity {
     @Override
     public void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        if (recording != null) recording.close();
         if (player != null) player.close();
         if (enrollment != null) enrollment.close();
         super.onDestroy();

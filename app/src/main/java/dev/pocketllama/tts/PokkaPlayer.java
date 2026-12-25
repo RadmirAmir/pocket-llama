@@ -3,13 +3,13 @@ package dev.pocketllama.tts;
 import android.app.ActivityManager;
 import android.content.*;
 import android.media.*;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 
 import dev.pocketllama.I18n;
+import dev.pocketllama.audio.SpeechFocus;
 import dev.pocketllama.security.GateSession;
 
 import org.json.JSONArray;
@@ -29,37 +29,18 @@ public final class PokkaPlayer implements AutoCloseable {
     }
 
     private static final int VOICE_RATE = 24000, RECORDING_RATE = 16000;
-    private static final AudioAttributes ATTRIBUTES =
-            new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)
-                    .build();
 
     private final Context context;
     private final VoiceProfiles profiles;
-    private final AudioManager manager;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private volatile Session current;
-    private final BroadcastReceiver noisy =
-            new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context context, Intent intent) {
-                    stop();
-                }
-            };
 
     public PokkaPlayer(Context app, VoiceProfiles profiles, Listener listener) {
         context = app.getApplicationContext();
         this.profiles = profiles;
-        manager = context.getSystemService(AudioManager.class);
         this.listener = listener;
-        IntentFilter filter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
-        if (Build.VERSION.SDK_INT >= 33)
-            context.registerReceiver(noisy, filter, Context.RECEIVER_NOT_EXPORTED);
-        else context.registerReceiver(noisy, filter);
     }
 
     private static float speed(JSONObject args) {
@@ -144,12 +125,11 @@ public final class PokkaPlayer implements AutoCloseable {
     public void close() {
         stop();
         executor.shutdownNow();
-        context.unregisterReceiver(noisy);
     }
 
     private final class Session {
         final long ticket, epoch = GateSession.epoch();
-        final AudioFocusRequest focus;
+        final SpeechFocus focus;
         final int sampleRate;
         volatile float rate;
         volatile boolean paused;
@@ -167,29 +147,27 @@ public final class PokkaPlayer implements AutoCloseable {
             this.rate = rate;
             this.sampleRate = sampleRate;
             focus =
-                    new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                            .setAudioAttributes(ATTRIBUTES)
-                            .setWillPauseWhenDucked(true)
-                            .setOnAudioFocusChangeListener(
-                                    change -> {
-                                        if (current != this || change >= 0) return;
-                                        if (change == AudioManager.AUDIOFOCUS_LOSS || part == 0)
-                                            stop();
-                                        else pause();
-                                    },
-                                    main)
-                            .build();
+                    new SpeechFocus(
+                            context,
+                            () -> {
+                                if (current != this) return;
+                                if (part == 0) stop();
+                                else pause();
+                            },
+                            () -> {
+                                if (current == this) stop();
+                            });
         }
 
         boolean requestFocus() {
-            return manager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            return focus.acquire();
         }
 
         void pause() {
             if (part == 0 || paused) return;
             paused = true;
             main.removeCallbacks(watch);
-            manager.abandonAudioFocusRequest(focus);
+            focus.close();
             notifyState("paused", "");
         }
 
@@ -229,7 +207,7 @@ public final class PokkaPlayer implements AutoCloseable {
                 controls.notifyAll();
             }
             main.removeCallbacks(watch);
-            manager.abandonAudioFocusRequest(focus);
+            focus.close();
             Process child = process;
             // Process pipe cleanup can wait on a read or write. Never do this on the UI thread.
             if (child != null && child.isAlive())
@@ -384,7 +362,7 @@ public final class PokkaPlayer implements AutoCloseable {
                 if (min < 0) throw new IOException();
                 track =
                         new AudioTrack.Builder()
-                                .setAudioAttributes(ATTRIBUTES)
+                                .setAudioAttributes(SpeechFocus.ATTRIBUTES)
                                 .setAudioFormat(
                                         new AudioFormat.Builder()
                                                 .setSampleRate(sampleRate)
