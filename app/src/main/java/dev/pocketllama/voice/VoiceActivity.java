@@ -710,15 +710,19 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
 
     private byte[] voiceSample(String id, long offset) throws Exception {
         GateSession.requireOpen();
+        byte[] bytes = null;
         try (PcmFile file = new PcmFile(VoiceStore.audio(this, id), false, Vault.key(this))) {
             long frames = file.samples();
             if (frames < 3L * PcmFile.RATE) throw new IOException();
             int samples = (int) Math.min(frames, 5L * PcmFile.RATE);
             long start = Math.max(0, Math.min(frames - samples, offset * PcmFile.RATE / 1000));
-            byte[] bytes = new byte[2 * samples];
+            bytes = new byte[2 * samples];
             if (file.readBytes(start * 2, bytes, 0, bytes.length) != bytes.length)
                 throw new EOFException();
             return bytes;
+        } catch (Exception | Error failure) {
+            if (bytes != null) java.util.Arrays.fill(bytes, (byte) 0);
+            throw failure;
         }
     }
 

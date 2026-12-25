@@ -1,19 +1,27 @@
 package dev.pocketllama.tts;
 
 import dev.pocketllama.photo.EncryptedFiles;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.util.Arrays;
+
 import javax.crypto.SecretKey;
 
 /** One encrypted voice template. An audition is volatile until explicitly accepted. */
 public final class VoiceProfiles {
-    public interface KeySource { SecretKey get() throws Exception; }
+    public interface KeySource {
+        SecretKey get() throws Exception;
+    }
+
     private static final String NAME = "pokka-voice-v1.bin";
     static final int MAX_BYTES = 8 + 63 * 32 * 4;
+    // A previous activity can still be finishing a write. Keep disk work off
+    // the instance monitor used by discard() on pause and vault lock.
+    private static final Object WRITES = new Object();
     private final File target;
     private final KeySource keys;
     private byte[] candidate;
@@ -23,7 +31,10 @@ public final class VoiceProfiles {
         target = new File(vault, NAME);
         this.keys = keys;
     }
-    public boolean available() { return target.isFile(); }
+
+    public boolean available() {
+        return target.isFile();
+    }
 
     static void verify(byte[] data) throws IOException {
         if (data.length < 8 || data.length > MAX_BYTES) throw new IOException();
@@ -36,6 +47,7 @@ public final class VoiceProfiles {
     }
 
     synchronized void stage(long id, byte[] data) throws IOException {
+        if (id <= 0) throw new IOException();
         verify(data);
         discard();
         candidateId = id;
@@ -43,7 +55,7 @@ public final class VoiceProfiles {
     }
 
     public synchronized void discard() {
-        if (candidate != null) Arrays.fill(candidate,(byte)0);
+        if (candidate != null) Arrays.fill(candidate, (byte) 0);
         candidate = null;
         candidateId = 0;
     }
@@ -55,26 +67,47 @@ public final class VoiceProfiles {
 
     byte[] read(long audition) throws Exception {
         if (audition != 0) return pending(audition);
-        byte[] data = EncryptedFiles.read(target, keys.get(), "vault/"+NAME, MAX_BYTES);
-        try { verify(data); return data; }
-        catch (IOException invalid) { Arrays.fill(data,(byte)0); throw invalid; }
+        byte[] data = EncryptedFiles.read(target, keys.get(), "vault/" + NAME, MAX_BYTES);
+        try {
+            verify(data);
+            return data;
+        } catch (IOException invalid) {
+            Arrays.fill(data, (byte) 0);
+            throw invalid;
+        }
     }
 
     public void accept(long id) throws Exception {
-        byte[] data = pending(id);
+        byte[] selected;
+        byte[] copy;
+        synchronized (this) {
+            copy = pending(id);
+            selected = candidate;
+        }
         try {
             SecretKey key = keys.get();
-            synchronized (this) {
-                if (candidate == null || candidateId != id) throw new IOException();
-                EncryptedFiles.write(target, key, "vault/"+NAME, data);
-                discard();
+            synchronized (WRITES) {
+                try (EncryptedFiles.PendingWrite pending =
+                        EncryptedFiles.prepare(target, key, "vault/" + NAME, copy)) {
+                    synchronized (this) {
+                        // Every stage creates a new array, even if the same ticket is reused.
+                        if (candidate != selected) throw new IOException();
+                        pending.commit();
+                        discard();
+                    }
+                }
             }
-        } finally { Arrays.fill(data,(byte)0); }
+        } finally {
+            Arrays.fill(copy, (byte) 0);
+        }
     }
 
-    public synchronized void delete() throws IOException {
+    public void delete() throws IOException {
         discard();
-        Files.deleteIfExists(new File(target.getParentFile(), target.getName()+".tmp").toPath());
-        Files.deleteIfExists(target.toPath());
+        synchronized (WRITES) {
+            Files.deleteIfExists(
+                    new File(target.getParentFile(), target.getName() + ".tmp").toPath());
+            Files.deleteIfExists(target.toPath());
+        }
     }
 }
