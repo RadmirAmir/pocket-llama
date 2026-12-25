@@ -507,6 +507,7 @@
     var sk = [
       meeting.summary || '',
       meeting.summaryNeedsUpdate,
+      meeting.summaryPending,
       meeting.asr_done,
       meeting.state,
       meeting.turnCount
@@ -697,7 +698,8 @@
     speech.showSummary(m.summary && !busyState(m.state) ? m : null);
     host.replaceChildren();
     if (m.summary) {
-      if (m.summaryNeedsUpdate && !busyState(m.state)) {
+      var previous = m.state === 'summarizing' || m.summaryPending;
+      if (!previous && m.summaryNeedsUpdate && !busyState(m.state)) {
         var update = el('div', 'inline-hint');
         update.append(
           el(
@@ -719,7 +721,11 @@
       var label = el('div', 'summary-label');
       label.append(
         icon('spark'),
-        el('span', '', m.video_url ? _t('Главное из видео') : _t('Главное из разговора'))
+        el(
+          'span',
+          '',
+          previous ? _t('Предыдущий конспект') : m.video_url ? _t('Главное из видео') : _t('Главное из разговора')
+        )
       );
       host.append(label);
       var prose = el('div', 'summary-prose');

@@ -400,7 +400,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 getReadableDatabase()
                         .rawQuery(
                                 "SELECT video_url,video_stage,video_duration FROM meetings WHERE"
-                                    + " id=?",
+                                        + " id=?",
                                 new String[] {id})) {
             if (!c.moveToFirst()) throw new IllegalArgumentException("Запись не найдена");
             return row(c);
@@ -491,10 +491,66 @@ public final class VoiceStore extends SQLiteOpenHelper {
         return speakers(id).get(n);
     }
 
+    // The previous summary and its signature stay paired until a new job succeeds.
+    // Non-negative passes store notes, content-addressed checkpoints start at -2.
+    private static final int PENDING_SUMMARY = -1;
+
+    public boolean summaryPending(String id) {
+        return note(id, PENDING_SUMMARY, 0) != null;
+    }
+
+    public void prepareSummary(String id, String signature, boolean restart) throws Exception {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            JSONObject row = get(id);
+            if (!"summarizing".equals(row.optString("state")))
+                throw new IOException("Задача прервана");
+            String pending = note(id, PENDING_SUMMARY, 0);
+            // Old builds keyed checkpoints on the meeting row. Accept them on
+            // the first resume, then pin this run independently of the displayed text.
+            String current = pending == null ? row.optString("summary_key") : pending;
+            if (restart || !signature.equals(current))
+                db.delete("notes", "mid=?", new String[] {id});
+            note(id, PENDING_SUMMARY, 0, signature);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public void publishSummary(String id, String signature, String result) throws Exception {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (!signature.equals(note(id, PENDING_SUMMARY, 0))
+                    || result == null
+                    || result.trim().isEmpty()) throw new IOException("Задача прервана");
+            ContentValues values = new ContentValues();
+            values.put("summary", result);
+            values.put("summary_key", signature);
+            values.put("state", "done");
+            values.put("progress", 1);
+            values.put("heartbeat", System.currentTimeMillis());
+            values.put(
+                    "detail", "Конспект готов. Ссылки [#] ведут к номерам реплик в расшифровке.");
+            if (db.update("meetings", values, "id=? AND state='summarizing'", new String[] {id})
+                    != 1) throw new IOException("Задача прервана");
+            db.delete(
+                    "notes",
+                    "mid=? AND pass=? AND idx=0",
+                    new String[] {id, Integer.toString(PENDING_SUMMARY)});
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     public void clearSummary(String id) {
         getWritableDatabase().delete("notes", "mid=?", new String[] {id});
         ContentValues v = new ContentValues();
         v.put("summary", "");
+        v.put("summary_key", "");
         update(id, v);
     }
 
@@ -829,8 +885,9 @@ public final class VoiceStore extends SQLiteOpenHelper {
         v.put("pass", pass);
         v.put("idx", idx);
         v.put("text", text);
-        getWritableDatabase()
-                .insertWithOnConflict("notes", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+        if (getWritableDatabase()
+                        .insertWithOnConflict("notes", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+                < 0) throw new IllegalStateException("Не удалось выполнить действие");
     }
 
     public Cursor notes(String id, int pass) {

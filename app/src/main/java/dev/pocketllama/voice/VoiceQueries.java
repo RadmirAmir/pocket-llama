@@ -40,6 +40,11 @@ public final class VoiceQueries {
         job.remove("summary_key");
         job.put("summaryTag", summary.length() + ":" + summary.hashCode());
         job.put("has_summary", !summary.isEmpty());
+        job.put(
+                "summaryPending",
+                !summary.isEmpty()
+                        && "interrupted".equals(job.optString("state"))
+                        && store.summaryPending(id));
         job.put("turnCount", countTurns(id, ""));
         job.put("hasParts", job.optInt("asr_done") == 0 && store.hasParts(id));
         if (detail) job.put("names", store.speakers(id).json());

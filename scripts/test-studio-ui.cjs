@@ -47,7 +47,7 @@ function fixture(){const now=new Date('2026-10-15T12:40:00').getTime();return {i
    if(action==='name'){q.meeting.names[a.speaker]=a.name;turns.filter(t=>t.speaker===a.speaker).forEach(t=>t.name=a.name);q.meeting.summary='';q.meeting.summaryTag='named';}
    if(action==='delete')q.empty=true;
    if(action==='process'){q.meeting.state='processing';q.meeting.progress=.35;q.meeting.detail='Распознаём речь';q.meeting.summary='';q.meeting.asr_done=0;}
-   if(action==='summarize'){q.meeting.state='summarizing';q.meeting.summary='';q.meeting.progress=.45;}
+   if(action==='summarize'){q.meeting.state='summarizing';q.meeting.progress=.45;}
    if(action==='record'){q.recording=true;q.paused=false;value={id};}
    if(action==='pauseRecord')q.paused=!q.paused;
    if(action==='stopRecord'){q.recording=false;q.meeting.state='ready';q.meeting.summary='';q.meeting.turnCount=0;q.meeting.asr_done=0;}
@@ -114,7 +114,14 @@ function fixture(){const now=new Date('2026-10-15T12:40:00').getTime();return {i
 
   await page.locator('.source-ref').first().click();await page.locator('.turn[data-index="66"]').waitFor();check(await page.locator('#sheet').isHidden()&&await page.locator('.turn[data-index="66"] .turn-text').innerText()==='До согласования точную дату называть рано.','reported citation opens the actual numbered transcript turn');
   await page.locator('#summaryTab').click();const priorAsr=await page.evaluate(()=>qa.calls.filter(c=>c.action==='process').length);await page.getByRole('button',{name:'Обновить итоги',exact:true}).click();await page.waitForFunction(()=>qa.meeting.state==='summarizing'&&qa.calls.some(c=>c.action==='summarize'&&c.args.restart===true));check(await page.evaluate(()=>qa.calls.filter(c=>c.action==='process').length)===priorAsr,'update reuses the transcript without rerunning ASR');
-  await page.evaluate(()=>{qa.sourcePage={offset:100,total:184,turns:[{index:166,start:166000,end:167000,speaker:1,name:'Автор',text:'Конкретный вывод на второй странице расшифровки.'}]};Object.assign(qa.meeting,{summary:'## Кратко\n- Конкретный вывод со второй страницы. [#166]',summaryTag:'second-page',state:'done',summaryNeedsUpdate:false,turnCount:184});window.StudioEvents({type:'resume',data:{}})});
+  await page.getByText('Предыдущий конспект',{exact:true}).waitFor();
+  check((await page.locator('#summaryContent').innerText()).includes('Фрагмент про Пескова'),'the existing summary is readable during replacement');
+  await page.evaluate(()=>{Object.assign(qa.meeting,{state:'interrupted',summaryPending:true,detail:'Конспект остановлен. Промежуточные заметки сохранены.'});window.StudioEvents({type:'resume',data:{}})});
+  await page.getByRole('button',{name:'Продолжить конспект',exact:true}).waitFor();
+  check(await page.locator('#summaryContent .source-ref').count()===2 && await page.getByRole('button',{name:'Обновить итоги',exact:true}).count()===0,'cancel preserves citations and offers resume without forcing a restart');
+  await page.getByRole('button',{name:'Продолжить конспект',exact:true}).click();
+  await page.waitForFunction(()=>qa.meeting.state==='summarizing'&&qa.calls.filter(c=>c.action==='summarize').slice(-1)[0].args.restart===false);
+  await page.evaluate(()=>{qa.meeting.summaryPending=false;qa.sourcePage={offset:100,total:184,turns:[{index:166,start:166000,end:167000,speaker:1,name:'Автор',text:'Конкретный вывод на второй странице расшифровки.'}]};Object.assign(qa.meeting,{summary:'## Кратко\n- Конкретный вывод со второй страницы. [#166]',summaryTag:'second-page',state:'done',summaryNeedsUpdate:false,turnCount:184});window.StudioEvents({type:'resume',data:{}})});
   await page.locator('#summaryTab').click();await page.getByRole('button',{name:'Открыть реплику 166',exact:true}).click();await page.locator('.turn[data-index="166"]').waitFor();
   const beforeRefresh=await page.evaluate(()=>qa.calls.filter(c=>c.action==='turns'&&c.args.offset===100).length);await page.evaluate(()=>window.StudioEvents({type:'resume',data:{}}));await page.waitForFunction(n=>qa.calls.filter(c=>c.action==='turns'&&c.args.offset===100).length>n,beforeRefresh);check(await page.locator('.turn[data-index="166"]').isVisible(),'source page survives metadata refresh without returning to the first 100 turns');
   await page.locator('#summaryTab').click();await page.getByRole('button',{name:'Создать заново',exact:true}).click();await page.waitForFunction(()=>qa.meeting.state==='summarizing'&&qa.calls.some(c=>c.action==='summarize'&&c.args.restart===true));check(true,'existing poor summaries can be regenerated directly from the summary');

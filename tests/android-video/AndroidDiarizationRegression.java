@@ -17,6 +17,55 @@ public final class AndroidDiarizationRegression {
         System.out.println("OK " + label);
     }
 
+    private static void checkSummaryCommit(Context context, VoiceStore store) throws Exception {
+        String id = store.create("Synthetic rerun", false, 0);
+        ContentValues before = new ContentValues();
+        before.put("summary", "Old text [#1]");
+        before.put("summary_key", "old");
+        before.put("state", "done");
+        store.update(id, before);
+        store.note(id, 0, 0, "legacy");
+        store.startJob(id, "summarizing");
+        store.prepareSummary(id, "old", false);
+        check("legacy".equals(store.note(id, 0, 0)), "legacy checkpoint retained");
+        store.prepareSummary(id, "new", false);
+        check(
+                store.note(id, 0, 0) == null && store.summaryPending(id),
+                "new signature clears only old work");
+        store.note(id, 0, 0, "part");
+        store.state(id, "interrupted", "cancel", 0);
+        VoiceQueries q = new VoiceQueries(store, "test");
+        check(
+                q.meeting(id, true).getBoolean("summaryPending")
+                        && store.get(id).getString("summary").startsWith("Old")
+                        && store.get(id).getString("summary_key").equals("old"),
+                "cancel preserved prior text and signature");
+        store.startJob(id, "summarizing");
+        store.prepareSummary(id, "new", false);
+        check("part".equals(store.note(id, 0, 0)), "new work survives resume");
+        try {
+            store.publishSummary(id, "old", "stale");
+            throw new AssertionError("stale summary accepted");
+        } catch (IOException expected) {
+        }
+        check(
+                store.get(id).getString("summary").startsWith("Old") && store.summaryPending(id),
+                "stale publication rolled back");
+        store.prepareSummary(id, "new", true);
+        check(
+                store.note(id, 0, 0) == null
+                        && store.get(id).getString("summary").startsWith("Old"),
+                "restart kept accepted summary");
+        store.publishSummary(id, "new", "New text [#2]");
+        check(
+                !store.summaryPending(id)
+                        && store.get(id).getString("summary").equals("New text [#2]")
+                        && store.get(id).getString("summary_key").equals("new")
+                        && store.get(id).getString("state").equals("done"),
+                "publish text and key together");
+        store.delete(context, id);
+    }
+
     private static void checkProjections(Context context, VoiceStore store) throws Exception {
         String id = store.create("Резюме моста", true, 0);
         store.getWritableDatabase().beginTransaction();
@@ -160,8 +209,8 @@ public final class AndroidDiarizationRegression {
         store.getWritableDatabase()
                 .execSQL(
                         "CREATE TRIGGER qa_interrupt_finish BEFORE UPDATE OF asr_done ON meetings"
-                            + " WHEN NEW.asr_done=1 BEGIN SELECT RAISE(ABORT, 'simulated"
-                            + " interruption'); END");
+                                + " WHEN NEW.asr_done=1 BEGIN SELECT RAISE(ABORT, 'simulated"
+                                + " interruption'); END");
         boolean failed = false;
         try {
             store.finishRecognition(id);
@@ -193,6 +242,7 @@ public final class AndroidDiarizationRegression {
     public static void run(Context context) throws Exception {
         try (VoiceStore store = new VoiceStore(context)) {
             checkProjections(context, store);
+            checkSummaryCommit(context, store);
             checkWorkBatches(context, store);
             String id = store.create("Speaker regression", true, 0);
             check(
