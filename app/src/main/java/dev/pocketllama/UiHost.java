@@ -139,7 +139,8 @@ public final class UiHost {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(false);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        s.setSaveFormData(false);
+        web.setImportantForContentCapture(
+                View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
         web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         s.setTextZoom(Math.round(100 * a.getResources().getConfiguration().fontScale));
         s.setAllowFileAccess(false);

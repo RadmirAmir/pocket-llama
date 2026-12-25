@@ -86,6 +86,8 @@ public final class LockActivity extends BackActivity {
         input.setSaveEnabled(false);
         input.setLongClickable(false);
         input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        input.setImportantForContentCapture(
+                View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
         input.setImeOptions(
                 EditorInfo.IME_ACTION_DONE
                         | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
@@ -112,9 +114,9 @@ public final class LockActivity extends BackActivity {
         privacy.setText(
                 I18n.t(
                         "Код остаётся на телефоне. Сбросить забытый код с сохранением записей"
-                            + " нельзя.\n\n"
-                            + "После включения защиты прежние записи будут перенесены"
-                            + " автоматически. Не удаляйте приложение."));
+                                + " нельзя.\n\n"
+                                + "После включения защиты прежние записи будут перенесены"
+                                + " автоматически. Не удаляйте приложение."));
         privacy.setTextSize(12);
         privacy.setTextColor(Color.rgb(90, 98, 89));
         privacy.setPadding(0, dp(26), 0, 0);
@@ -211,7 +213,7 @@ public final class LockActivity extends BackActivity {
                             hint.setText(
                                     I18n.t(
                                             "Неверный код. После повторных ошибок включается"
-                                                + " задержка."));
+                                                    + " задержка."));
                         });
                 return;
             }
@@ -245,8 +247,8 @@ public final class LockActivity extends BackActivity {
                                         ? I18n.status(failure.getMessage())
                                         : I18n.t(
                                                 "Не удалось открыть защиту. Данные сохранены."
-                                                    + " Повторите попытку; не удаляйте"
-                                                    + " приложение."));
+                                                        + " Повторите попытку; не удаляйте"
+                                                        + " приложение."));
                     });
         }
     }

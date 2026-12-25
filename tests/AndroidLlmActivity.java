@@ -3,6 +3,7 @@ package dev.pocketllama;
 import android.app.Activity;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.security.NetworkSecurityPolicy;
 import android.util.Log;
 
 import dev.pocketllama.core.ModelFingerprint;
@@ -47,6 +48,13 @@ public final class AndroidLlmActivity extends Activity {
     }
 
     private void check() throws Exception {
+        NetworkSecurityPolicy policy = NetworkSecurityPolicy.getInstance();
+        if (!policy.isCleartextTrafficPermitted("127.0.0.1")
+                || policy.isCleartextTrafficPermitted("example.org")
+                || policy.isCleartextTrafficPermitted("192.0.2.1")
+                || policy.isCleartextTrafficPermitted("sub.127.0.0.1"))
+            throw new AssertionError("HTTP policy");
+        Log.i(TAG, "PASS Android cleartext policy restricted to the IPv4 loopback worker");
         System.loadLibrary("sqlcipher");
         VaultMigration.run(this, step -> {});
         ConfigStore store = new ConfigStore(this);

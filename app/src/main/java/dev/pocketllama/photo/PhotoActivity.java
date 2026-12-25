@@ -52,13 +52,9 @@ public final class PhotoActivity extends dev.pocketllama.security.SecureActivity
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         UiHost.attach(this, root, web, url -> previews.serve(url, destroyed ? null : store));
-        web.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
         web.getSettings().setSupportZoom(true);
         web.getSettings().setBuiltInZoomControls(true);
         web.getSettings().setDisplayZoomControls(false);
-        web.getSettings().setSaveFormData(false);
-        web.setImportantForAutofill(
-                android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         web.addJavascriptInterface(new Bridge(), "Photos");
         io.execute(this::initialize);
         web.loadUrl(UiHost.ORIGIN + "photos.html");

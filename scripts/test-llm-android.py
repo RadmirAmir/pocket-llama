@@ -44,7 +44,7 @@ def build(tmp):
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <application android:extractNativeLibs="true" android:debuggable="true"
-        android:allowBackup="false" android:usesCleartextTraffic="true">
+        android:allowBackup="false" android:networkSecurityConfig="@xml/network_security_config">
         <activity android:name="{ACTIVITY}" android:exported="true"/>
     </application>
     </manifest>''', encoding='utf-8')
@@ -56,7 +56,9 @@ def build(tmp):
     run('java', '-cp', TOOLS / 'lib/d8.jar', 'com.android.tools.r8.D8', '--release', '--min-api', '29',
         '--lib', ANDROID, '--output', tmp, *sorted(classes.rglob('*.class')), *jars)
     base = tmp / 'base.apk'
-    run(TOOLS / 'aapt2', 'link', '--manifest', manifest, '-I', ANDROID, '-o', base)
+    resources = tmp / 'resources.zip'
+    run(TOOLS / 'aapt2', 'compile', '--dir', ROOT / 'app/src/main/res', '-o', resources)
+    run(TOOLS / 'aapt2', 'link', '--manifest', manifest, '-I', ANDROID, '-o', base, resources)
     with zipfile.ZipFile(base, 'a', compression=zipfile.ZIP_DEFLATED) as apk:
         for dex in sorted(tmp.glob('classes*.dex')):
             apk.write(dex, dex.name)

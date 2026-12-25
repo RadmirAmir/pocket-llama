@@ -146,7 +146,12 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk"
           "$tools/aapt2" dump badging "$apk" > build/preview-badging.txt
-          grep -F "package: name='dev.pocketllama.preview.mobile17'" build/preview-badging.txt
+          grep -F "package: name='dev.pocketllama.preview.mobile17' versionCode='44' versionName='0.17.0-preview.1'" build/preview-badging.txt
+          "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > build/preview-manifest.txt
+          grep -E ':allowBackup\([^)]+\)=false' build/preview-manifest.txt
+          grep -F ':dataExtractionRules(' build/preview-manifest.txt
+          grep -F ':networkSecurityConfig(' build/preview-manifest.txt
+          if grep -E ':usesCleartextTraffic\([^)]+\)=true' build/preview-manifest.txt; then exit 1; fi
           grep -F "application-label:'Pocket Llama 17'" build/preview-badging.txt
           if grep -q '^application-debuggable' build/preview-badging.txt; then exit 1; fi
           python3 scripts/check-mobile-apk.py "$apk"
