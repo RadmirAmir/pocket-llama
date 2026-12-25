@@ -136,6 +136,9 @@ def main():
         if assets.is_dir():
             module.video_bundle.validate_assets(assets, video)
             package_assets(z, assets)
+    # Validate the completed central directory. On Windows the writer can
+    # retain platform separators until a newly added file is read back.
+    with zipfile.ZipFile(unsigned) as z:
         module.video_bundle.validate_archive(z, video)
         module.search_bundle.validate_archive(z, search)
     aligned = build / 'aligned.apk'
@@ -147,6 +150,9 @@ def main():
     run(java, '-jar', tools / 'lib/apksigner.jar', 'sign', '--ks', keystore, '--ks-key-alias', args.key_alias,
         '--ks-pass', 'pass:android' if args.debug_key else 'env:POCKET_STORE_PASSWORD', '--key-pass', 'pass:android' if args.debug_key else 'env:POCKET_KEY_PASSWORD', '--out', staged_output, aligned)
     run(java, '-jar', tools / 'lib/apksigner.jar', 'verify', '--verbose', staged_output)
+    from app_assets import verify
+    with zipfile.ZipFile(staged_output) as archive:
+        verify(ROOT, archive, args.channel)
     os.replace(staged_output, output)
     run(aapt, 'dump', 'badging', output)
     print('Built:', output)

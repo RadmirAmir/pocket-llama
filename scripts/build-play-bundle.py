@@ -7,6 +7,7 @@ files. Model packs remain standard install-time Play AI packs.
 from pathlib import Path
 import argparse,json,os,shutil,subprocess,zipfile
 import search_bundle
+from app_assets import verify
 from pokka_assets import packaged_name
 ROOT=Path(__file__).resolve().parents[1]
 def main():
@@ -36,6 +37,7 @@ def main():
  tool=Path(a.bundletool).resolve()
  subprocess.run([java,'-jar',str(tool),'build-bundle','--modules='+','.join(str(x) for x in modules),'--output='+str(unsigned),'--overwrite'],check=True)
  subprocess.run([java,'-jar',str(tool),'validate','--bundle='+str(unsigned)],check=True)
+ with zipfile.ZipFile(unsigned) as archive:verify(ROOT,archive,'play',bundle=True)
  staged=unsigned
  if a.sign:
   required=['POCKET_KEYSTORE','POCKET_KEY_ALIAS','POCKET_STORE_PASSWORD','POCKET_KEY_PASSWORD']

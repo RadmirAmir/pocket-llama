@@ -6,6 +6,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 import video_bundle
 import search_bundle
 from pokka_assets import packaged_name
+from app_assets import STATIC
 ROOT=Path(__file__).resolve().parents[1]
 def checked(path,size,sha):
  if not path.is_file() or path.stat().st_size!=size:raise SystemExit('Missing or incomplete asset: '+str(path.relative_to(ROOT)))
@@ -42,7 +43,7 @@ def prepare(channel,with_surya=None,bundle_surya=None):
  assets=ROOT/'app/src/main/assets'
  video=video_bundle.inventory(ROOT)
  search=search_bundle.inventory(ROOT)
- allowed={'video':set(video_bundle.ASSETS),'search':set(search_bundle.ASSETS),'rag':{'model.json'}}
+ allowed={'video':set(video_bundle.ASSETS),'search':set(search_bundle.ASSETS)}
  if json.loads((assets/'rag/model.json').read_text())!=json.loads((ROOT/'rag-model.lock.json').read_text()):raise SystemExit('Embedding model metadata does not match its reviewed pin')
  diar=json.loads((ROOT/'diarization.lock.json').read_text())
  if json.loads((assets/'diarization/manifest.json').read_text())!={'engine':diar['engine'],'files':[diar['model']]}:raise SystemExit('Diarization metadata does not match its reviewed pin')
@@ -57,15 +58,15 @@ def prepare(channel,with_surya=None,bundle_surya=None):
  stage=ROOT/'build/distribution'/channel
  if stage.exists():shutil.rmtree(stage)
  common=stage/'assets';common.mkdir(parents=True)
- for p in sorted(assets.rglob('*')):
-  if not p.is_file():continue
-  rel=p.relative_to(assets)
-  if any(part.startswith('.') for part in rel.parts):continue
-  if rel.parts[0] in allowed and rel.name not in allowed[rel.parts[0]]:continue
-  if rel.parts[0]=='surya':continue  # Only explicitly staged GGUF files may be bundled.
-  if rel.parts[0] in ('moonshine','pokka'):continue  # TTS is staged only from the verified allowlist.
-  if channel=='play' and rel.parts[0] in ['speech','ocr','diarization','surya']:continue
-  copy(p,common/rel)
+ # Never package an editor backup, recording, Python cache or partial download.
+ for name in sorted(STATIC):
+  source=assets/name
+  if not source.is_file() or source.resolve()!=source.absolute():raise SystemExit('Missing or linked app asset: '+name)
+  copy(source,common/name)
+ for group,names in allowed.items():
+  if channel=='play' and group in ('speech','ocr','diarization'):continue
+  for name in sorted(names):
+   if (assets/group/name).is_file():copy(assets/group/name,common/group/name)
  for p in (ROOT/'notices').glob('*.txt'):copy(p,common/'notices'/p.name)
  runtime={'channel':channel,'suryaEnabled':with_surya,'catalogUrl':config['publisher']['catalogUrl'],'reportingUrl':config['publisher']['reportingUrl'],'privacyPolicyUrl':config['publisher']['privacyPolicyUrl'],'supportEmail':config['publisher']['supportEmail']}
  (common/'distribution.json').write_text(json.dumps(runtime,ensure_ascii=False,indent=2)+'\n')
@@ -76,8 +77,8 @@ def prepare(channel,with_surya=None,bundle_surya=None):
    if pack.exists():shutil.rmtree(pack)
   for group,pack_name in [('speech','speech_pack'),('diarization','speech_pack'),('ocr','ocr_pack')]:
    pack=ROOT/pack_name/'src/main/assets'
-   for p in (assets/group).rglob('*'):
-    if p.is_file() and p.name in allowed[group]:copy(p,pack/group/p.relative_to(assets/group))
+   for name in sorted(allowed[group]):
+    if (assets/group/name).is_file():copy(assets/group/name,pack/group/name)
    packs[pack_name]=sum(p.stat().st_size for p in pack.rglob('*') if p.is_file())
  if with_surya and bundle_surya:
   if channel=='play':

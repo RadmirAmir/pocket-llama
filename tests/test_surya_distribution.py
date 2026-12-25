@@ -31,7 +31,15 @@ class SuryaDistributionTests(unittest.TestCase):
             (root / 'notices').mkdir()
             (root / 'notices/Surya-community.txt').write_text('Main model terms')
             assets = root / 'app/src/main/assets'
-            (assets / 'rag').mkdir(parents=True)
+            for name in delivery.STATIC:
+                target = assets / name
+                target.parent.mkdir(exist_ok=True, parents=True)
+                target.write_bytes((ROOT / 'app/src/main/assets' / name).read_bytes())
+            (assets / 'private-note.txt').write_text('do not package')
+            (assets / 'local-only.js').write_text('do not package')
+            (assets / 'recording.wav').write_bytes(b'example')
+            (assets / 'fonts/draft.txt').write_bytes(b'example')
+            (assets / 'rag').mkdir(parents=True, exist_ok=True)
             (assets / 'rag/model.json').write_bytes((ROOT / 'app/src/main/assets/rag/model.json').read_bytes())
             (root / 'rag-model.lock.json').write_bytes((ROOT / 'rag-model.lock.json').read_bytes())
             (root / 'pokka.lock.json').write_text(json.dumps({'revision': 'fixture', 'files': [
@@ -48,6 +56,8 @@ class SuryaDistributionTests(unittest.TestCase):
                 (assets / group).mkdir(parents=True)
                 (assets / group / 'manifest.json').write_text('{"files": []}')
             (assets / 'moonshine/encoder.ort').write_bytes(b'obsolete speech model')
+            (assets / 'speech/unrelated').mkdir()
+            (assets / 'speech/unrelated/manifest.json').write_text('do not package')
             (root / 'diarization.lock.json').write_bytes((ROOT / 'diarization.lock.json').read_bytes())
             (assets / 'diarization/manifest.json').write_bytes((ROOT / 'app/src/main/assets/diarization/manifest.json').read_bytes())
             (assets / 'surya').mkdir()
@@ -64,6 +74,11 @@ class SuryaDistributionTests(unittest.TestCase):
                     stage = delivery.prepare(channel)
                     names = [p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()]
                     self.assertFalse(any('/moonshine/' in name for name in names))
+                    for extra in ('private-note.txt', 'recording.wav', 'local-only.js', 'fonts/draft.txt',
+                                  'speech/unrelated/manifest.json'):
+                        self.assertNotIn('assets/' + extra, names)
+                        self.assertFalse((root / 'speech_pack/src/main/assets' / extra).exists())
+                    self.assertTrue(all('assets/' + name in names for name in delivery.STATIC))
                     voices = (root / 'speech_pack/src/main/assets' if channel == 'play' else stage / 'assets') / 'pokka'
                     self.assertEqual((voices / 'voices/presets/ru.safetensors').read_bytes(), b'test')
                     self.assertFalse((voices / 'voices/presets/stale.safetensors').exists())

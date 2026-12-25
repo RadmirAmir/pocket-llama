@@ -1,0 +1,87 @@
+"""One inventory for staging local assets and validating final APK/AAB contents."""
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+
+from arm64_pages import check_native_pages
+from pokka_assets import packaged_name
+
+# Also tested against the actual documents and the in-process HTTPS allowlist.
+WEB = frozenset("""
+    chat.html chat.css chat.js
+    notes.html notes.css notes.js
+    photos.html photos.css photos.js
+    studio.html studio.css studio.js studio-settings.js recording-player.js
+    speech.css speech.js voice-profile.js
+    native-rpc.js refresh.js i18n.js theme.js design.css fonts/Manrope.ttf
+""".split())
+
+STATIC = WEB | {
+    'fonts/OFL-Manrope.txt', 'i18n-en.json', 'rag/model.json',
+    'model-catalog/catalog.signed.json', 'model-catalog/public-key.txt',
+}
+PACK = {'speech': 'speech_pack', 'diarization': 'speech_pack', 'pokka': 'speech_pack', 'ocr': 'ocr_pack'}
+
+
+def _equal(archive, name, source):
+    if archive.getinfo(name).file_size != len(source) or archive.read(name) != source:
+        raise ValueError('Stale asset: ' + name)
+
+
+def verify_static(root, archive, base=''):
+    assets = root / 'app/src/main/assets'
+    prefix = base + 'assets/'
+    expected = {name for name in STATIC if '/' not in name} | {'distribution.json'}
+    actual = {name[len(prefix):] for name in archive.namelist()
+              if name.startswith(prefix) and '/' not in name[len(prefix):]}
+    if actual != expected:
+        raise ValueError(f'Unexpected or missing top-level assets: {sorted(actual ^ expected)}')
+    for name in sorted(STATIC | {'video/launcher.py', 'search/server.py'}):
+        _equal(archive, prefix + name, (assets / name).read_bytes())
+    for notice in sorted((root / 'notices').glob('*.txt')):
+        _equal(archive, prefix + 'notices/' + notice.name, notice.read_bytes())
+
+
+def verify_models(root, archive, *, bundle=False):
+    files = 0
+    for group, pack in PACK.items():
+        module = pack + '/' if bundle else ''
+        prefix = f'{module}assets/{group}/'
+        source = root / ('pokka.lock.json' if group == 'pokka'
+                         else 'app/src/main/assets/' + group + '/manifest.json')
+        manifest = source.read_bytes()
+        _equal(archive, prefix + 'manifest.json', manifest)
+        expected = {prefix + 'manifest.json'}
+        for item in json.loads(manifest)['files']:
+            name = prefix + (packaged_name(item['name']) if group == 'pokka' else item['name'])
+            if name in expected or archive.getinfo(name).file_size != item['bytes']:
+                raise ValueError('Duplicate or incomplete model: ' + name)
+            with archive.open(name) as stream:
+                if hashlib.file_digest(stream, 'sha256').hexdigest() != item['sha256']:
+                    raise ValueError('Model checksum: ' + name)
+            expected.add(name)
+            files += 1
+        actual = {name for name in archive.namelist() if not name.endswith('/') and
+                  (name.startswith(f'assets/{group}/') or f'/assets/{group}/' in name)}
+        if actual != expected:
+            raise ValueError(f'Unexpected or misplaced {group} models: {sorted(actual ^ expected)}')
+    return files
+
+
+def verify(root, archive, channel, *, bundle=False):
+    names = Counter(archive.namelist())
+    if any(n != 1 for n in names.values()):
+        raise ValueError('Duplicate ZIP entries')
+    base = 'base/' if bundle else ''
+    metadata = json.loads(archive.read(base + 'assets/distribution.json'))
+    if metadata['channel'] != channel:
+        raise ValueError('Incorrect distribution channel')
+    if any('assets/moonshine/' in name or '/libmoonshine' in name or
+           name.endswith(('/tokens.tsv', '/gigaam.int8.onnx')) for name in names):
+        raise ValueError('Retired speech package')
+    verify_static(Path(root), archive, base)
+    models = verify_models(Path(root), archive, bundle=bundle)
+    native = check_native_pages(archive, base)
+    print('Verified packaged screens and offline model files:', len(WEB), models)
+    return {'modelsVerified': models, 'arm64Libraries': native, 'channel': channel}

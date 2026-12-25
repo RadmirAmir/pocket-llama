@@ -5,6 +5,7 @@ import argparse,hashlib,json,re,struct,subprocess,zipfile,sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import video_bundle
 import search_bundle
+from app_assets import verify
 ROOT=Path(__file__).resolve().parents[1]
 def digest(stream):
  h=hashlib.sha256()
@@ -32,11 +33,8 @@ def models(archive,prefix,personal,personal_compact=False):
   if prefix=='apk':
    assert not any(b'Ldev/pocketllama/photo/SuryaDetector;' in z.read(n) for n in names if n.endswith('.dex')),'Retired detector class in DEX'
   expected=[]
-  assert not any('assets/moonshine/' in n or '/libmoonshine' in n for n in names),'Obsolete speech package'
-  for group in ['speech','ocr']:
-   module='' if prefix=='apk' else group+'_pack/'
-   for item in json.loads((ROOT/'app/src/main/assets'/group/'manifest.json').read_text())['files']:
-    expected.append((module+'assets/'+group+'/'+item['name'],item['bytes'],item['sha256']))
+  expected_channel='personal' if personal else ('community' if prefix=='apk' else 'play')
+  report=verify(ROOT,z,expected_channel,bundle=prefix=='bundle')
   if with_surya:
    scanner=json.loads((ROOT/'scanner-runtime.lock.json').read_text())
    if personal_compact or not personal:assert not any(n.startswith('assets/surya/bundled/') for n in names),'Unexpected bundled Surya in compact update'
@@ -47,15 +45,13 @@ def models(archive,prefix,personal,personal_compact=False):
    assert names.count(name)==1 and z.getinfo(name).file_size==size,name
    with z.open(name) as source:assert digest(source)==sha,'Model checksum: '+name
   assert meta['suryaEnabled']==with_surya
-  for asset in ['native-rpc.js','notes.html','notes.css','notes.js','theme.js','design.css','studio.html','studio.css','studio.js','photos.js','photos.html','photos.css','chat.html','chat.js','chat.css','rag/model.json','i18n.js','i18n-en.json','model-catalog/catalog.signed.json','model-catalog/public-key.txt']:
-   assert z.read(('' if prefix=='apk' else 'base/')+'assets/'+asset)==(ROOT/'app/src/main/assets'/asset).read_bytes(),'Stale app asset: '+asset
   for name in ['Gemma.txt','Gemma-terms.txt','Gemma-prohibited-uses.txt']:
    assert z.read(('' if prefix=='apk' else 'base/')+'assets/notices/'+name)==(ROOT/'notices'/name).read_bytes(),'Missing embedding terms: '+name
   assert not any(n.startswith(('assets/rag/','base/assets/rag/')) and n.endswith('.gguf') for n in names),'Embedding weights must remain a separate download'
   if with_surya:
    for name in ['Surya-community.txt','Surya-weights.txt']:
     assert z.read(('' if prefix=='apk' else 'base/')+'assets/notices/'+name)==(ROOT/'notices'/name).read_bytes(),'Missing or stale model terms: '+name
-  return {'modelsVerified':len(expected),'videoFilesVerified':video_count,'searchFilesVerified':search_count,'channel':meta['channel'],'suryaBundled':bool(personal and not personal_compact),'bytes':Path(archive).stat().st_size}
+  return {**report,'modelsVerified':report['modelsVerified']+len(expected),'videoFilesVerified':video_count,'searchFilesVerified':search_count,'channel':meta['channel'],'suryaBundled':bool(personal and not personal_compact),'bytes':Path(archive).stat().st_size}
 def certificate(java,signer,path):
  result=subprocess.check_output([java,'-jar',str(signer),'verify','--print-certs',str(path)],text=True)
  return re.search(r'Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]+)',result).group(1).lower()

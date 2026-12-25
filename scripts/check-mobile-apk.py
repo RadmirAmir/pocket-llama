@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import sys
 import zipfile
-from pokka_assets import packaged_name
+from app_assets import verify
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,22 +43,7 @@ def check(apk):
         with archive.open(worker) as binary:
             header = binary.read(20)
             assert header[:6] == b'\x7fELF\x02\x01' and header[16:20] == b'\x03\x00\xb7\x00', 'Android ARM64 PIE required'
-        ui = ROOT / 'app/src/main/assets'
-        screens = {p.name for p in ui.iterdir() if p.is_file() and p.suffix in {'.js', '.html', '.css'}}
-        packaged = {n[7:] for n in names if n.startswith('assets/') and n.count('/') == 1 and
-                    n.endswith(('.js', '.html', '.css'))}
-        assert screens == packaged, sorted(screens ^ packaged)
-        for asset in sorted(screens | {'i18n-en.json'}):
-            assert archive.read('assets/' + asset) == (ui / asset).read_bytes(), asset
-        for group in ('speech', 'ocr', 'diarization', 'pokka'):
-            folder = 'assets/' + group + '/'
-            manifest = (ROOT / 'pokka.lock.json' if group == 'pokka' else ROOT / 'app/src/main' / folder / 'manifest.json').read_bytes()
-            assert archive.read(folder + 'manifest.json') == manifest
-            for item in json.loads(manifest)['files']:
-                name = folder + (packaged_name(item['name']) if group == 'pokka' else item['name'])
-                assert names.count(name) == 1 and archive.getinfo(name).file_size == item['bytes'], name
-                with archive.open(name) as stream:
-                    assert digest(stream) == item['sha256'], name
+        verify(ROOT, archive, 'community')
     apk.with_suffix('.apk.sha256').write_text(checksum + '  ' + apk.name + '\n')
     print('PASS: both CPU profiles, dispatcher, ARM64 Pokka, GigaAM v4 DEX, all local screens and offline model digests')
 

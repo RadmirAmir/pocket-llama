@@ -33,6 +33,7 @@ jobs:
         run: |
           python3 tests/test_pinned_download.py
           python3 tests/test_preview_actions.py
+          python3 tests/test_app_assets.py
       - name: Prepare host test dependency
         run: python3 scripts/prepare-test-deps.py
       - name: Verify the portable ARM CPU dispatcher
@@ -150,6 +151,7 @@ jobs:
           apk=app/build/outputs/apk/preview/app-preview.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/aapt2" dump badging "$apk" > build/preview-badging.txt
           grep -F "package: name='dev.pocketllama.preview.mobile17' versionCode='44' versionName='0.17.0-preview.1'" build/preview-badging.txt
           "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > build/preview-manifest.txt
