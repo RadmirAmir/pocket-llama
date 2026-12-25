@@ -236,9 +236,9 @@ public final class LocalSummary {
         instruction +=
                 english
                         ? " Use short phrases. JSON only, no introduction. brief must not be empty."
-                              + " Keep source references. Leave empty sections as []."
+                                + " Keep source references. Leave empty sections as []."
                         : " Короткие фразы. Только JSON без предисловий. brief не пустой. Не теряй"
-                              + " ссылки, пустые разделы оставь [].";
+                                + " ссылки, пустые разделы оставь [].";
         return new JSONArray()
                 .put(
                         new JSONObject()
@@ -292,7 +292,7 @@ public final class LocalSummary {
     }
 
     private boolean fits(String source, boolean finalPass) throws Exception {
-        return (!video || source.length() <= (long) context * 6)
+        return source.length() <= (long) context * 6
                 && tokens(source, finalPass, false) + reserve() + MARGIN <= context;
     }
 
@@ -371,7 +371,7 @@ public final class LocalSummary {
         if (budget.remaining-- <= 0)
             throw new IOException(
                     "Модель не укладывается в короткий ответ. Завершённые части сохранены"
-                        + " [SUMMARY_LIMIT]");
+                            + " [SUMMARY_LIMIT]");
         ChatApi api = new ChatApi(port, key, 180000);
         active = api;
         StringBuilder text = new StringBuilder();
@@ -488,16 +488,16 @@ public final class LocalSummary {
             if (thinkingOnly)
                 throw new IOException(
                         "Модель продолжает reasoning при отключённых размышлениях. Завершённые"
-                            + " части сохранены [SUMMARY_REASONING]");
+                                + " части сохранены [SUMMARY_REASONING]");
             if (depth >= 2 || budget.remaining < 3)
                 throw new IOException(
                         "Модель не завершает даже короткие заметки. Завершённые части сохранены"
-                            + " [SUMMARY_LIMIT]");
+                                + " [SUMMARY_LIMIT]");
             String[] halves = split(source);
             if (halves == null)
                 throw new IOException(
                         "Модель не завершает короткий фрагмент. Завершённые части сохранены"
-                            + " [SUMMARY_LIMIT]");
+                                + " [SUMMARY_LIMIT]");
             progress.update(phase + " · обрабатываем меньшими фрагментами");
             String left = generate(halves[0], false, progress, budget, depth + 1, true);
             String right = generate(halves[1], false, progress, budget, depth + 1, true);
@@ -507,7 +507,7 @@ public final class LocalSummary {
             if (depth >= 2 || budget.remaining < 1)
                 throw new IOException(
                         "Модель недостаточно сжимает заметки. Завершённые части сохранены"
-                            + " [SUMMARY_COMPRESSION]");
+                                + " [SUMMARY_COMPRESSION]");
             result = generate(result, false, progress, budget, depth + 1, true);
         }
         check();
@@ -590,15 +590,53 @@ public final class LocalSummary {
     private final class Chunks {
         final StringBuilder text = new StringBuilder();
         int count;
+        private final StringBuilder pending = new StringBuilder();
+        private final int[] ends = new int[16];
+        private int buffered;
 
-        void add(String line, Progress progress, int depth) throws Exception {
+        // Tokenize a bounded run of short turns in one pair of HTTP calls. Bisect
+        // only at real turn boundaries if the entire prefix does not fit.
+        void offer(String line, Progress progress) throws Exception {
+            check();
+            if (buffered > 0 && pending.length() + line.length() > context) flush(progress);
+            if (line.length() >= context) {
+                add(line, progress, 0);
+                return;
+            }
+            pending.append(line);
+            ends[buffered++] = pending.length();
+            if (buffered == ends.length) flush(progress);
+        }
+
+        void flush(Progress progress) throws Exception {
+            if (buffered == 0) return;
+            accept(0, buffered, progress);
+            pending.setLength(0);
+            buffered = 0;
+        }
+
+        private void accept(int begin, int end, Progress progress) throws Exception {
+            int offset = begin == 0 ? 0 : ends[begin - 1];
+            String sample = pending.substring(offset, ends[end - 1]);
+            if (end - begin == 1) {
+                add(sample, progress, 0);
+            } else if (fits(text + sample, false)) {
+                text.append(sample);
+            } else {
+                int middle = (begin + end) >>> 1;
+                accept(begin, middle, progress);
+                accept(middle, end, progress);
+            }
+        }
+
+        private void add(String line, Progress progress, int depth) throws Exception {
             check();
             if (fits(text + line, false)) {
                 text.append(line);
                 return;
             }
             if (text.length() > 0) {
-                map(0, count++, text.toString(), progress);
+                count = map(0, count, text.toString(), progress);
                 text.setLength(0);
             }
             if (fits(line, false)) {
@@ -619,60 +657,62 @@ public final class LocalSummary {
         Chunks chunks = new Chunks();
         try (SummarySource.Reader reader = store.turns()) {
             String line;
-            while ((line = reader.next()) != null) chunks.add(line, progress, 0);
+            while ((line = reader.next()) != null) chunks.offer(line, progress);
+            chunks.flush(progress);
         }
         if (chunks.count == 0 && chunks.text.length() > 0 && fits(chunks.text.toString(), true)) {
             report(progress, video ? "Итоговый конспект…" : "Итоговый протокол…");
             return generate(chunks.text.toString(), true, progress);
         }
-        if (chunks.text.length() > 0) map(0, chunks.count++, chunks.text.toString(), progress);
+        if (chunks.text.length() > 0)
+            chunks.count = map(0, chunks.count, chunks.text.toString(), progress);
         if (chunks.count == 0) throw new IOException("В записи пока нет распознанной речи");
+        int expected = chunks.count;
         for (int pass = 0; pass < 12; pass++) {
             check();
             StringBuilder group = new StringBuilder();
             int next = 0, total = 0;
             try (SummarySource.Reader notes = store.notes(pass)) {
                 String item;
-                while ((item = notes.next()) != null) {
+                // Older runs may have more groups than the current prompt. Restrict
+                // the cursor to the dense prefix written in this pass.
+                while (total < expected && (item = notes.next()) != null) {
                     String text = item + "\n";
                     total++;
                     if (!fits(group + text, true)) {
                         if (group.length() == 0)
                             throw new IOException(
                                     "Промежуточный конспект слишком велик для контекста");
-                        map(pass + 1, next++, group.toString(), progress);
+                        next = map(pass + 1, next, group.toString(), progress);
                         group.setLength(0);
                     }
                     group.append(text);
                 }
             }
+            if (total != expected) throw new IOException("Задача прервана");
             if (next == 0) {
                 report(progress, video ? "Итоговый конспект…" : "Итоговый протокол…");
                 return generate(group.toString(), true, progress);
             }
-            if (group.length() > 0) map(pass + 1, next++, group.toString(), progress);
+            if (group.length() > 0) next = map(pass + 1, next, group.toString(), progress);
+            expected = next;
             if (next >= total)
                 throw new IOException(
                         "Модель недостаточно сжимает текст. Завершённые части сохранены"
-                            + " [SUMMARY_COMPRESSION]");
+                                + " [SUMMARY_COMPRESSION]");
         }
         throw new IOException(
                 "Достигнут предел проходов суммаризации; промежуточные заметки сохранены");
     }
 
-    private void map(int pass, int index, String text, Progress progress) throws Exception {
-        if (video && evidence(text).isEmpty()) return;
+    private int map(int pass, int index, String text, Progress progress) throws Exception {
+        if (video && evidence(text).isEmpty()) return index;
         check();
-        String saved = store.note(pass, index);
-        if (saved != null) {
-            if (!video) return;
-            try {
-                evidence(text).validate(saved, false, english);
-                return;
-            } catch (VideoSummaryEvidence.Invalid ignored) {
-            }
-        }
+        // A position alone cannot authenticate the source group. generate() looks
+        // up its content key, checks the full digest and validates citations.
         report(progress, "Конспект · проход " + (pass + 1) + ", часть " + (index + 1));
-        store.note(pass, index, generate(text, false, progress));
+        String current = generate(text, false, progress);
+        if (!current.equals(store.note(pass, index))) store.note(pass, index, current);
+        return index + 1;
     }
 }
