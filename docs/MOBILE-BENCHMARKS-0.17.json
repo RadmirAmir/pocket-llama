@@ -1,0 +1,176 @@
+{
+  "reference": "914af3392469da539f3d823266204ecdf5ce03f8",
+  "method": "tests/bench/host_compare.py",
+  "jvm": [
+    "-XX:-UsePerfData",
+    "-XX:ActiveProcessorCount=4",
+    "-Xms256m",
+    "-Xmx1024m",
+    "-Dfile.encoding=UTF-8"
+  ],
+  "columns": [
+    "referenceMedianNs",
+    "currentMedianNs",
+    "referenceThreadBytes",
+    "currentThreadBytes"
+  ],
+  "checks": {
+    "generatedHtmlFragmentsMatched": 5000,
+    "windowsXlsxBytes": [
+      23026,
+      23189
+    ],
+    "windowsOcrFingerprints": {
+      "reference": {
+        "ocr-38-rows": "fffffffe6638bae8",
+        "ocr-8-SINGLE": "114c83dd499c5124",
+        "ocr-8-BATCH": "114c83dd499c5124"
+      },
+      "current": {
+        "ocr-38-rows": "11e07ae9b",
+        "ocr-8-SINGLE": "5d813a5f1831bf31",
+        "ocr-8-BATCH": "5d813a5f1831bf31"
+      }
+    },
+    "tiltedFormCountsBothHosts": {
+      "reference": {
+        "exact": 5,
+        "orderedIgnoringSpaces": 7
+      },
+      "current": {
+        "exact": 21,
+        "orderedIgnoringSpaces": 21
+      }
+    }
+  },
+  "hosts": {
+    "windows": {
+      "applicationSource": "4b38eca68ed0881a348db9c15e4e209c3535a768",
+      "arch": "x86_64",
+      "trialsPerTree": 5,
+      "conditions": "Shared Windows machine. Background work overlapped part of the run.",
+      "medians": {
+        "html-30-tables": [3156100, 1279450, 5591000, 479832],
+        "html-spaces": [86056300, 241100, 74144, 61616],
+        "html-body": [680750, 602249, 345424, 273080],
+        "gallery": [99036801, 61629100, 21742096, 4674424],
+        "gallery-search": [87099400, 55472799, 21662368, 4695816],
+        "gallery-detail": [4886966, 3969933, 950552, 386488],
+        "silero-step": [132072, 109951, 6432, 544],
+        "gigaam-input-12s": [6071650, 5200450, 307016, 0],
+        "campplus-input-1.6s": [1515975, 1191625, 50632, 0],
+        "gigaam-frontend-init": [376650, 160000, 120680, 36920],
+        "ocr-raster-aligned": [70358200, 3051300, 0, 0],
+        "ocr-raster-scaled": [71738099, 34756400, 0, 20528],
+        "ocr-line-320": [612152, 584320, 0, 0],
+        "ocr-empty-map": [2069699, 1327800, 6144144, 185752],
+        "ocr-38-rows": [17962500, 9279600, 10186976, 191512],
+        "ocr-perforated": [118811800, 9257900, 35520376, 192104],
+        "ocr-8-SINGLE": [502162200, 286037601, 8286768, 163520],
+        "ocr-8-BATCH": [841950099, 312560100, 8278304, 157352],
+        "sse-4000": [1777600, 1254899, 4890184, 873600],
+        "ocr-upload-1MiB": [15173700, 1760801, 10402568, 14056],
+        "ocr-upload-6MiB": [86414301, 6678800, 69210256, 14056],
+        "rag.rank4096": [7707900, 6129301, 13336296, 480568],
+        "rag.hash": [93909, 6638, 28664, 6288],
+        "pcm-index-15min": [7760200, 2338550, 124008, 17592],
+        "pcm-read-2048-frames": [47951300, 39595300, 10991384, 2464328],
+        "pcm-read-3x12s": [30722500, 23103001, 6266344, 3808904],
+        "resample-16000": [472075, 89625, 71296, 96],
+        "resample-48000": [2547675, 1296925, 71296, 920],
+        "resample-44100": [2594475, 1632925, 71296, 71296],
+        "resample-8000": [2496825, 1546524, 71296, 71296],
+        "resample-96000": [2759825, 1460650, 71296, 920],
+        "tts-65535-long-token": [6733400, 4403300, 25962928, 220048],
+        "tts-mixed-summary": [6723500, 3679249, 3869792, 924848],
+        "tts-reader": [867666, 553233, 848736, 48328],
+        "pdf-4x90": [34038500, 20762499, 33859168, 4852136],
+        "xlsx-5000": [9876000, 6793099, 10715352, 403896],
+        "surya-130-blocks": [33688600, 8957099, 31580728, 1978664],
+        "surya-guard-spaces": [298628799, 277801, 69456, 78688]
+      }
+    },
+    "linux": {
+      "applicationSource": "7f362a95afe1bc2bb4069cdcd381bf9c42ebcc58",
+      "job": "https://github.com/RadmirAmir/pocket-llama/actions/runs/51814004965/job/160185318693",
+      "arch": "Neoverse-N2 aarch64, 4 vCPU",
+      "trialsPerTree": 3,
+      "medians": {
+        "silero-step": [192716, 153404, 6432, 544],
+        "gigaam-input-12s": [9168643, 7845174, 307016, 0],
+        "campplus-input-1.6s": [1917753, 1504289, 50632, 0],
+        "gigaam-frontend-init": [785801, 192368, 120680, 36920],
+        "ocr-raster-aligned": [27653256, 3172820, 0, 0],
+        "ocr-raster-scaled": [27574703, 14950859, 0, 20528],
+        "ocr-line-320": [315493, 289653, 0, 0],
+        "ocr-empty-map": [2467759, 1544429, 6144144, 185752],
+        "ocr-38-rows": [18776068, 6483161, 10186976, 191512],
+        "ocr-perforated": [146170709, 10550712, 35520376, 192104],
+        "ocr-8-SINGLE": [430943140, 397485343, 8286768, 163520],
+        "ocr-8-BATCH": [414129027, 410311176, 8278304, 157352],
+        "sse-4000": [2492252, 1248534, 4599824, 873528],
+        "ocr-upload-1MiB": [12726119, 1218072, 10402536, 13912],
+        "ocr-upload-6MiB": [58398095, 6398846, 69210224, 13912],
+        "rag.rank4096": [8490089, 3129486, 13101096, 255104],
+        "rag.hash": [107861, 6285, 27304, 6464],
+        "pcm-index-15min": [1417112, 742952, 123144, 16728],
+        "pcm-read-2048-frames": [33952934, 30299726, 10961416, 2434360],
+        "pcm-read-3x12s": [18713985, 18219569, 6248360, 3790920],
+        "resample-16000": [224830, 87516, 71296, 96],
+        "resample-48000": [1885722, 992815, 71296, 920],
+        "resample-44100": [1903703, 1168006, 71296, 71296],
+        "resample-8000": [1514178, 1076334, 71296, 71296],
+        "resample-96000": [2304191, 1132435, 71296, 920],
+        "tts-65535-long-token": [6365423, 4336271, 25965096, 220104],
+        "tts-mixed-summary": [4310712, 2705336, 3552568, 776552],
+        "tts-reader": [653196, 451416, 793864, 48344],
+        "pdf-4x90": [22305576, 9010723, 31644432, 2649208],
+        "xlsx-5000": [6982235, 3566605, 9861200, 406704],
+        "html-30-tables": [4695286, 1685647, 5583848, 477176],
+        "html-spaces": [130415905, 326485, 73984, 61616],
+        "html-body": [881973, 880907, 325800, 273080],
+        "surya-130-blocks": [27799094, 7732821, 35609392, 2042008],
+        "surya-guard-spaces": [45565745, 294798, 69456, 78688]
+      },
+      "chat": {
+        "method": "tests/bench/arm_cpu.sh",
+        "trials": 2,
+        "tasksPerTrial": 20,
+        "aggregation": "Arithmetic mean of two trial summaries. Strict score is the sum.",
+        "columns": [
+          "command",
+          "model",
+          "loadSeconds",
+          "firstTextMs",
+          "requestMs",
+          "tokensPerSecond",
+          "peakChildRssMiB",
+          "warmAnonMiB",
+          "warmFileMiB",
+          "swapKiB",
+          "strictOutOf40"
+        ],
+        "results": [
+          ["answers", "fast", 0.63, 1374.61, 1666.94, 30.23, 762.01, 165.41, 596.6, 0, 19],
+          ["answers", "balanced", 0.85, 3571.52, 4081.96, 13.75, 1601.19, 164.64, 1436.54, 0, 28],
+          ["answers-dot-retain", "fast", 1.23, 448.35, 632.56, 42.2, 1342.75, 746.26, 596.5, 0, 20],
+          ["answers-dot-retain", "balanced", 2.24, 1059.38, 1450.91, 19.35, 3018.36, 1581.79, 1436.57, 0, 27],
+          ["answers-dot-mmap", "fast", 1.23, 449.02, 609.53, 42.97, 914.9, 746.26, 77.46, 0, 20],
+          ["answers-dot-mmap", "balanced", 2.24, 1057.86, 1442.16, 19.54, 1996.01, 1581.79, 97.11, 0, 27],
+          ["answers-dot-no-repack", "fast", 0.62, 912.48, 1138.37, 38.01, 761.69, 165.42, 596.28, 0, 20],
+          ["answers-dot-no-repack", "balanced", 0.83, 2336.52, 2806.16, 17.83, 1601.23, 164.65, 1436.58, 0, 28],
+          ["answers-dot-read", "fast", 1.63, 445.96, 617.69, 41.82, 965.77, 954.39, 11.38, 0, 20],
+          ["answers-dot-read", "balanced", 3.04, 1055.51, 1455.86, 19.43, 2004.66, 1991.78, 12.88, 0, 27],
+          ["answers-fast-retain", "fast", 1.13, 414.77, 598.29, 39.35, 1342.87, 746.26, 596.61, 0, 21],
+          ["answers-fast-retain", "balanced", 1.83, 971.8, 1372.6, 18.61, 3018.4, 1581.78, 1436.61, 0, 27],
+          ["answers-fast-mmap", "fast", 1.23, 416, 599.16, 39.25, 914.5, 746.26, 77.11, 0, 21],
+          ["answers-fast-mmap", "balanced", 1.83, 971.26, 1370.64, 18.52, 1996.21, 1581.79, 97.01, 0, 27],
+          ["answers-fast-no-repack", "fast", 0.62, 887.86, 1122.66, 37.19, 762, 165.41, 596.58, 0, 20],
+          ["answers-fast-no-repack", "balanced", 0.83, 2286.53, 2687.21, 17.67, 1601.36, 164.66, 1436.7, 0, 27],
+          ["answers-fast-read", "fast", 1.43, 412.77, 596.97, 39.82, 965.73, 954.39, 11.34, 0, 21],
+          ["answers-fast-read", "balanced", 2.63, 968.76, 1367.13, 18.65, 2004.69, 1991.78, 12.91, 0, 27]
+        ]
+      }
+    }
+  }
+}
