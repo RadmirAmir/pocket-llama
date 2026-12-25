@@ -26,7 +26,7 @@ public final class DocumentStore {
     }
 
     public DocumentStore(Context c) throws Exception {
-        this(c, "surya");
+        this(c, "paddle");
     }
 
     public DocumentStore(Context c, String engine) throws Exception {

@@ -153,7 +153,7 @@ public final class OcrService extends Service {
 
     private void processDocument(JSONObject document) throws Exception {
         boolean details = "details".equals(document.optString("task"));
-        String chosen = details ? "surya" : document.optString("engine", "surya");
+        String chosen = details ? "surya" : document.optString("engine", "paddle");
         if ("surya".equals(chosen)) {
             File model = prepareSurya();
             check();
@@ -337,7 +337,7 @@ public final class OcrService extends Service {
         store.progress(
                 pageId,
                 "done",
-                "Paddle: текст готов. Разметка и структура таблиц доступны в Surya.",
+                "Текст распознан. Сверьте важные цифры со снимком.",
                 1,
                 lines,
                 true);

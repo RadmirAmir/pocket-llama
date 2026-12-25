@@ -1639,5 +1639,10 @@
   "RAM всего ": "Total RAM ",
   "; доступно сейчас ": " · currently available ",
   "Доступно после резерва ": "Available after reserve ",
-  "; лимит RSS ": " · RSS limit "
+  "; лимит RSS ": " · RSS limit ",
+  "Ручные исправления будут заменены только на обрабатываемых страницах. Готовые страницы выбранного режима сохранятся.": "Manual edits will be replaced only on pages processed in this pass. Completed pages in the selected mode will be kept.",
+  "Текст распознан. Сверьте важные цифры со снимком.": "Text recognized. Check important numbers against the image.",
+  "На этой странице нет сохранённой разметки.": "No layout has been saved for this page.",
+  "Распознать ещё раз": "Recognize again",
+  "Markdown · текст": "Markdown · text"
 }

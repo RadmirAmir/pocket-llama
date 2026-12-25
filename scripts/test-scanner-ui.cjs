@@ -125,7 +125,7 @@ fs.mkdirSync(out, { recursive: true });
         return {
           document: doc,
           pages: pages.map((p) => ({ ...p, text: undefined, lines: undefined, analysis: undefined })),
-          model: { ready: q.modelReady }
+          model: { ready: q.modelReady, available: q.available }
         };
       }
       window.Photos = {
@@ -570,6 +570,53 @@ fs.mkdirSync(out, { recursive: true });
     'English consent action translated'
   );
   await page.locator('#dismiss').click();
+  await page.evaluate(() => {
+    qa.available = false;
+    delete qa.doc.engine;
+    qa.doc.state = 'ready';
+    qa.pages.forEach((p) => {
+      p.engine = 'paddle';
+      delete p.analysis;
+      p.updated++;
+    });
+    window.PhotoEvents({ type: 'resume', data: {} });
+  });
+  await page.waitForFunction(
+    () => document.querySelector('#engine').value === 'paddle' && document.querySelector('#layoutTab').hidden
+  );
+  check(
+    (await page.locator('#recognize').textContent()) === 'Recognize document',
+    'offline scanner is available on first use without a model download'
+  );
+  check(
+    (await page.locator('#tablesTab').isHidden()) &&
+      (await page.locator('#engine option[value=surya]').isDisabled()),
+    'no unavailable table or layout actions'
+  );
+  await page.locator('#textTab').focus();
+  await page.keyboard.press('End');
+  check(
+    await page
+      .locator('#imageTab')
+      .evaluate((n) => n.getAttribute('aria-selected') === 'true' && document.activeElement === n),
+    'keyboard skips unavailable tabs'
+  );
+  await page.locator('#export').click();
+  check(
+    (await page.locator('[data-format=xlsx]').isHidden()) &&
+      !(await page.locator('[data-format=md]').textContent()).includes('tables'),
+    'no empty workbook in the text-only scanner'
+  );
+  await page.locator('#cancelExport').click();
+  const licenses = await page.evaluate(() => qa.calls.filter((c) => c.action === 'suryaTerms').length);
+  await page.locator('#recognize').click();
+  await page.locator('#cancel').waitFor();
+  check(
+    !(await page.locator('#dialog').isVisible()) &&
+      licenses === (await page.evaluate(() => qa.calls.filter((c) => c.action === 'suryaTerms').length)),
+    'Paddle starts directly on device'
+  );
+  await checkAccessibility(page, 'offline scanner');
   check(errors.length === 0, 'JS errors: ' + errors.join(';'));
   console.log('Scanner UI: ' + count + ' checks passed');
   await browser.close();

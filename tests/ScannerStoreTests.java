@@ -56,6 +56,10 @@ public final class ScannerStoreTests {
                 p1 = photos.create(image, new byte[] {1}, 1000, 1400),
                 p2 = photos.create(image, new byte[] {2}, 1000, 1400),
                 p3 = photos.create(image, new byte[] {3}, 1000, 1400);
+        ok(docs.get(id).getString("engine").equals("paddle"),"first scan uses the offline engine");
+        docs.engine(id,"surya");
+        ok(new DocumentStore(c).get(id).getString("engine").equals("surya"),"stored layout choice survives reopening");
+        docs.engine(id,"paddle");
         docs.add(id, p1);
         docs.add(id, p2);
         docs.add(id, p3);

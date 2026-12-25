@@ -63,7 +63,7 @@ public final class PhotoActivity extends dev.pocketllama.security.SecureActivity
     private void initialize() {
         try {
             store = new PhotoStore(this);
-            docs = new DocumentStore(this, DistributionConfig.surya(this) ? "surya" : "paddle");
+            docs = new DocumentStore(this);
             jobs = new ScanJobs(this, store, docs);
             store.recover();
         } catch (Exception e) {

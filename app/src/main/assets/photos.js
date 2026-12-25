@@ -267,7 +267,16 @@
       suryaOption.hidden = model.available === false;
       suryaOption.disabled = model.available === false;
     }
-    $('engine').value = doc.engine || (model.available === false ? 'paddle' : 'surya');
+    // On builds without the optional layout engine, avoid offering actions
+    // that cannot produce a result. Retain access to any saved layout pages.
+    const structure = model.available !== false || rows.some((p) => p.engine === 'surya');
+    $('layoutTab').hidden = $('tablesTab').hidden = !structure;
+    document.querySelector('[data-format="xlsx"]').hidden = !structure;
+    document.querySelector('[data-format="md"]').textContent = structure
+      ? _t('Markdown · текст и таблицы')
+      : _t('Markdown · текст');
+    if ($(tab + 'Tab').hidden) setTab('text');
+    $('engine').value = doc.engine || 'paddle';
     $('engine').disabled = work;
     $('modelNote').textContent =
       $('engine').value === 'surya'
@@ -293,8 +302,8 @@
           ? _t('Продолжить уточнение таблиц')
           : _t('Продолжить распознавание')
         : doc.state === 'done'
-          ? _t('Распознать заново')
-          : model.ready || doc.engine === 'paddle'
+          ? _t('Распознать ещё раз')
+          : model.ready || doc.engine !== 'surya'
             ? _t('Распознать документ')
             : model.bundled
               ? _t('Подготовить OCR и распознать')
@@ -564,7 +573,8 @@
         blocks.some(function (b) {
           return b.label === 'Table';
         });
-    $('refine').hidden = !eligible;
+    $('refine').hidden = !eligible || model.available === false;
+    $('refineNote').hidden = model.available === false;
     $('refine').disabled = working() || !!(a && a.geometryComplete);
     $('refine').textContent =
       a && a.geometryComplete ? _t('Сетки таблиц готовы') : _t('Уточнить сетки таблиц');
@@ -581,7 +591,10 @@
         return b.tableStructure && b.tableStructure.length;
       });
     if (!a) {
-      $('layoutNote').textContent = _t('Разметка и порядок чтения появятся после распознавания в Surya.');
+      $('layoutNote').textContent =
+        model.available === false
+          ? _t('На этой странице нет сохранённой разметки.')
+          : _t('Разметка и порядок чтения появятся после распознавания в Surya.');
       return;
     }
     $('layoutNote').textContent =
@@ -698,7 +711,7 @@
         el(
           'p',
           'ocr-empty',
-          page.analysis
+          page.analysis || model.available === false
             ? _t('На этой странице пока нет распознанных таблиц.')
             : _t('Выберите Surya и распознайте документ. Таблицы появятся здесь.')
         )
@@ -852,8 +865,9 @@
     };
   });
   document.querySelector('.tabs').onkeydown = function (e) {
-    const i = tabs.indexOf(tab);
-    const count = tabs.length;
+    const visible = tabs.filter((t) => !$(t + 'Tab').hidden);
+    const i = visible.indexOf(tab);
+    const count = visible.length;
     let next;
     if (e.key === 'Home') next = 0;
     else if (e.key === 'End') next = count - 1;
@@ -861,7 +875,7 @@
     else if (e.key === 'ArrowLeft') next = (i - 1 + count) % count;
     else return;
     e.preventDefault();
-    setTab(tabs[next]);
+    setTab(visible[next]);
     $(tab + 'Tab').focus();
   };
   $('engine').onchange = function () {
@@ -879,7 +893,7 @@
       start = function () {
         mutate('process', { restart: restart, replaceEdited: edited });
       };
-    if ((refining || doc.engine !== 'paddle') && !model.ready) suryaSetup(start, refining);
+    if ((refining || doc.engine === 'surya') && !model.ready) suryaSetup(start, refining);
     else if (restart)
       dialog(
         _t('Распознать документ заново?'),
@@ -893,7 +907,7 @@
       dialog(
         _t('Продолжить с заменой правок?'),
         _t(
-          'Ручные исправления обрабатываемых страниц будут заменены результатом Surya. Готовые страницы того же режима сохранятся.'
+          'Ручные исправления будут заменены только на обрабатываемых страницах. Готовые страницы выбранного режима сохранятся.'
         ),
         null,
         null,
