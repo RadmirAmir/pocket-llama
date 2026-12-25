@@ -35,6 +35,7 @@ jobs:
           python3 tests/test_preview_actions.py
           python3 tests/test_app_assets.py
           python3 tests/test_source_package.py
+          python3 -m unittest discover -s tests -p 'test_release_*.py'
       - name: Compare recording pages, speaker counts and searches to the full-query reference
         run: python3 tests/bench/voice_library_sql.py
       - name: Prepare host test dependency
