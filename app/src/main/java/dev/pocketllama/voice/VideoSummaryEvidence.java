@@ -48,11 +48,12 @@ final class VideoSummaryEvidence {
     private final List<Excerpt> excerpts = new ArrayList<>();
 
     private static final class Excerpt {
-        final String text;
+        final String text, speaker;
         final LinkedHashSet<Integer> refs;
 
-        Excerpt(String text, Collection<Integer> refs) {
+        Excerpt(String text, String speaker, Collection<Integer> refs) {
             this.text = text;
+            this.speaker = speaker;
             this.refs = new LinkedHashSet<>(refs);
         }
 
@@ -145,29 +146,29 @@ final class VideoSummaryEvidence {
 
     private void append(String text, Collection<Integer> refs) {
         text = plain(text);
-        String content = SPEAKER.matcher(text).replaceFirst("");
+        Matcher label = SPEAKER.matcher(text);
+        String speaker = label.find() ? label.group() : "";
+        String content = text.substring(speaker.length());
         if (content.isEmpty() || TOPIC.matcher(content).find() || !WORD.matcher(content).find())
             return;
         for (Excerpt old : excerpts) if (old.text.equalsIgnoreCase(text)) return;
         if (!excerpts.isEmpty()) {
             Excerpt previous = excerpts.get(excerpts.size() - 1);
-            Matcher a = SPEAKER.matcher(previous.text), b = SPEAKER.matcher(text);
-            String before = a.find() ? a.group() : "", after = b.find() ? b.group() : "";
             // Neighboring excerpts in a reduction are not necessarily adjacent
             // in the recording. Carry an unfinished sentence across real turns only.
-            if (before.equals(after)
+            if (previous.speaker.equals(speaker)
                     && Collections.max(previous.refs) + 1 == Collections.min(refs)
                     && !SENTENCE_END.matcher(previous.text).find()) {
-                String joined = previous.text + " " + text.substring(after.length());
+                String joined = previous.text + " " + content;
                 if (joined.length() <= MAX_CHARS) {
                     LinkedHashSet<Integer> both = new LinkedHashSet<>(previous.refs);
                     both.addAll(refs);
-                    excerpts.set(excerpts.size() - 1, new Excerpt(joined, both));
+                    excerpts.set(excerpts.size() - 1, new Excerpt(joined, speaker, both));
                     return;
                 }
             }
         }
-        excerpts.add(new Excerpt(text, refs));
+        excerpts.add(new Excerpt(text, speaker, refs));
     }
 
     static int limit(boolean finalPass, boolean compact) {
@@ -200,6 +201,17 @@ final class VideoSummaryEvidence {
         // notes instead would give a short final chunk as much weight as a long one.
         bins.removeIf(List::isEmpty);
         return bins;
+    }
+
+    // A repeated name can use up a significant part of a small context.
+    // Only factor it out of the ranking prompt. Rendered and cached excerpts
+    // still contain the complete original attribution for every statement.
+    private String commonSpeaker(List<Integer> group) {
+        if (group.size() < 2) return "";
+        String speaker = excerpts.get(group.get(0) - 1).speaker;
+        if (speaker.isEmpty()) return "";
+        for (int i : group) if (!speaker.equals(excerpts.get(i - 1).speaker)) return "";
+        return speaker;
     }
 
     JSONArray messages(boolean english, boolean finalPass, boolean compact, boolean repair)
@@ -241,8 +253,16 @@ final class VideoSummaryEvidence {
         List<List<Integer>> groups = groups(finalPass, compact);
         for (int group = 0; group < groups.size(); group++) {
             data.append(english ? "Group " : "Группа ").append(group + 1).append(":\n");
-            for (int i : groups.get(group))
-                data.append(i).append(". ").append(excerpts.get(i - 1).text).append('\n');
+            List<Integer> members = groups.get(group);
+            String common = commonSpeaker(members);
+            if (!common.isEmpty()) data.append(common.trim()).append('\n');
+            for (int i : members) {
+                String line = excerpts.get(i - 1).text;
+                data.append(i)
+                        .append(". ")
+                        .append(line, common.length(), line.length())
+                        .append('\n');
+            }
         }
         data.append("</SPEECH>");
         return new JSONArray()

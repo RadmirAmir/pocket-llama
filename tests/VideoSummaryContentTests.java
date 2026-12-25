@@ -129,6 +129,14 @@ public final class VideoSummaryContentTests {
         int first = weighted ? 48 : 24;
         String a = requests.get(0).getJSONArray("messages").getJSONObject(1).getString("content");
         String b = requests.get(1).getJSONArray("messages").getJSONObject(1).getString("content");
+        check(
+                a.split("Reporter:", -1).length - 1 == 6,
+                "shared attribution appears once per group");
+        for (String line : summary.split("\n"))
+            if (line.startsWith("- "))
+                check(
+                        line.startsWith("- Reporter: Evidence item "),
+                        "display the full speaker on every selected quote");
         for (int i = 1; i <= 49; i++) {
             String needle = "Evidence item " + i + ".";
             check(
@@ -406,6 +414,25 @@ public final class VideoSummaryContentTests {
                     LocalSummary.VERSION.equals("summary-v3-adaptive")
                             && !LocalSummary.version(true).equals("summary-v4-video-facts"),
                     "video cache invalidated without breaking meeting checkpoints");
+            reset("all");
+            Source alternating = new Source();
+            alternating.data.clear();
+            for (int i = 1; i <= 12; i++)
+                alternating.data.add(
+                        "[#"
+                                + i
+                                + "] "
+                                + (i % 2 == 1 ? "Alex" : "Alexa")
+                                + ": Evidence item "
+                                + i
+                                + ".\n");
+            run(port, alternating, true, 4096);
+            String prompt =
+                    requests.get(0).getJSONArray("messages").getJSONObject(1).getString("content");
+            check(
+                    prompt.split("Alex: Evidence", -1).length == 7
+                            && prompt.split("Alexa: Evidence", -1).length == 7,
+                    "never remove speaker names in mixed groups");
             verifyTail(port, false);
             verifyTail(port, true);
             System.out.println(
