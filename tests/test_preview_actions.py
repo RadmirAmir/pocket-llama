@@ -39,6 +39,25 @@ class PreviewActions(unittest.TestCase):
                 self.assertFalse(emulator.wait_for_launcher())
                 run.assert_not_called()
 
+    def test_observer_installs_only_on_empty_emulator(self):
+        with patch.dict('sys.modules', emulator_probe=emulator), \
+                patch.object(emulator, 'adb', side_effect=['0', '0', '1', observer.PACKAGE, '1', '']), \
+                patch.object(emulator, 'run') as run, patch.object(observer, 'build') as build, \
+                patch.object(emulator, 'sign') as sign:
+            for _ in range(2):
+                with self.assertRaises(RuntimeError):
+                    observer.install()
+            build.assert_not_called()
+            sign.assert_not_called()
+            run.assert_not_called()
+            observer.install()
+            folder = build.call_args.args[0]
+            self.assertIsInstance(folder, Path)
+            build.assert_called_once_with(folder, emulator.TOOLS, emulator.ANDROID)
+            sign.assert_called_once_with(folder, build.return_value)
+            run.assert_called_once_with('adb', 'install', '--no-streaming', '--no-incremental', sign.return_value)
+            self.assertFalse(folder.exists())
+
     def test_observer_uses_only_control_bounds_and_expected_state(self):
         report = ('INSTRUMENTATION_RESULT: pocketBounds=[84,2300][1220,2540]\n'
                   'INSTRUMENTATION_RESULT: pocketTrace=nodes=9 missing=0 web=true\n'
