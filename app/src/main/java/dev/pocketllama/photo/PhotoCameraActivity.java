@@ -53,7 +53,7 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
 
     private void content() {
         LinearLayout root = new LinearLayout(this);
-        root.setOrientation(1);
+        root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(20, 23, 22));
         root.setPadding(dp(14), 0, dp(14), dp(12));
         LinearLayout top = new LinearLayout(this);
@@ -94,10 +94,10 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
                             on
                                     ? I18n.t(
                                             "Наведите камеру на страницу. Рамку можно поправить"
-                                                + " после съёмки.")
+                                                    + " после съёмки.")
                                     : I18n.t(
                                             "Снимок целиком · обрезку можно настроить в"
-                                                + " документе"));
+                                                    + " документе"));
                 });
         options.addView(auto, new LinearLayout.LayoutParams(0, dp(56), 1));
         flash = button(I18n.t("Вспышка"));
@@ -236,7 +236,7 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
                         && (streaming || retry)
                         && pages < DocumentStore.MAX_PAGES);
         done.setEnabled(idle && docReady);
-        done.setText(I18n.t("Готово · ") + pages);
+        done.setText(String.format(java.util.Locale.ROOT, I18n.t("Готово · %d"), pages));
         flash.setEnabled(idle && streaming && hasFlash);
     }
 
@@ -353,7 +353,7 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
                             ? I18n.t("Не удалось получить фото")
                             : I18n.t(
                                     "Не удалось добавить страницу. Сохранённый снимок доступен в"
-                                        + " списке документов. Проверьте свободное место.");
+                                            + " списке документов. Проверьте свободное место.");
         } finally {
             Arrays.fill(data, (byte) 0);
         }
@@ -387,9 +387,10 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
         }
         pages++;
         hint.setText(
-                I18n.t("Страница ")
-                        + pages
-                        + I18n.t(" сохранена. Снимите следующую или нажмите «Готово»."));
+                String.format(
+                        java.util.Locale.ROOT,
+                        I18n.t("Страница %d сохранена. Снимите следующую или нажмите «Готово»."),
+                        pages));
         buttons();
     }
 

@@ -28,6 +28,8 @@ abstract class BackActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) unregister = Api33.register(this, action);
     }
 
+    // API 29–32 dispatch Back here. Newer releases use the registered window callback above.
+    @android.annotation.SuppressLint("GestureBackNavigation")
     @SuppressWarnings("deprecation")
     @Override
     public final void onBackPressed() {
@@ -41,6 +43,7 @@ abstract class BackActivity extends Activity {
         super.onDestroy();
     }
 
+    @android.annotation.TargetApi(33)
     private static final class Api33 {
         private static Runnable register(Activity screen, Runnable action) {
             OnBackInvokedDispatcher dispatcher = screen.getOnBackInvokedDispatcher();

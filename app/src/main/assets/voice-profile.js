@@ -156,7 +156,7 @@
 
     async function start(v) {
       const consent = $('voiceConsent');
-      if (view !== v || v.stage !== 'start' || !consent?.checked) return;
+      if (view !== v || v.stage !== 'start' || !consent || !consent.checked) return;
       stop();
       const mic = v.source === 'mic';
       v.token = ++serial;

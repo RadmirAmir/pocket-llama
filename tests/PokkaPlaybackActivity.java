@@ -8,6 +8,7 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.view.WindowManager;
 
+import dev.pocketllama.audio.Microphone;
 import dev.pocketllama.security.GateSession;
 
 import org.json.JSONObject;
@@ -36,6 +37,17 @@ public final class PokkaPlaybackActivity extends Activity {
         Log.i(TAG, "Starting playback activity");
         GateSession.unlock();
         try {
+            try {
+                android.media.AudioRecord mic = Microphone.open(this, 24000, 16000);
+                mic.release();
+                throw new AssertionError("Recording without microphone access");
+            } catch (IOException denied) {
+                if (!Microphone.PERMISSION.equals(denied.getMessage())) throw denied;
+                Log.i(
+                        TAG,
+                        "PASS recorder and enrollment reject missing permission before audio"
+                            + " setup");
+            }
             SecretKey key = KeyGenerator.getInstance("AES").generateKey();
             profiles = new VoiceProfiles(getNoBackupFilesDir(), () -> key);
         } catch (Exception e) {

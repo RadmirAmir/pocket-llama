@@ -139,6 +139,9 @@ final class ScanCamera implements AutoCloseable {
                     return;
                 }
                 fail(I18n.t("Задняя камера недоступна"));
+            } catch (SecurityException revoked) {
+                // Permission can change after the screen checked it and before this worker runs.
+                fail(I18n.t("Разрешите камеру в настройках Android или импортируйте страницы"));
             } catch (Exception | OutOfMemoryError e) {
                 fail(
                         e instanceof IOException

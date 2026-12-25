@@ -8,6 +8,7 @@ import android.media.*;
 import android.os.*;
 
 import dev.pocketllama.InferenceService;
+import dev.pocketllama.audio.Microphone;
 
 import java.io.*;
 import java.util.concurrent.*;
@@ -88,7 +89,7 @@ public final class RecorderService extends Service {
                 try {
                     if (paused) mic.stop();
                     else mic.startRecording();
-                } catch (IllegalStateException e) {
+                } catch (IllegalStateException | SecurityException e) {
                     stop = true;
                 }
             pauseLock.notifyAll();
@@ -118,7 +119,9 @@ public final class RecorderService extends Service {
             AudioRecord recorder = openMicrophone();
             file = new PcmFile(path, true, dev.pocketllama.security.Vault.key(this));
             capture(recorder, file, path, block);
-        } catch (Throwable e) {
+        } catch (SecurityException revoked) {
+            reason = Microphone.PERMISSION;
+        } catch (Exception | OutOfMemoryError | LinkageError e) {
             reason =
                     "Запись завершена: "
                             + (e.getMessage() == null
@@ -149,24 +152,8 @@ public final class RecorderService extends Service {
     }
 
     private AudioRecord openMicrophone() throws IOException {
-        int buffer =
-                AudioRecord.getMinBufferSize(
-                        16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        if (buffer <= 0) throw new IOException("Микрофон не поддерживает PCM 16 кГц");
-        AudioRecord recorder =
-                new AudioRecord.Builder()
-                        .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-                        .setAudioFormat(
-                                new AudioFormat.Builder()
-                                        .setSampleRate(16000)
-                                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-                                        .build())
-                        .setBufferSizeInBytes(Math.max(buffer * 4, 16384))
-                        .build();
+        AudioRecord recorder = Microphone.open(this, 16000);
         mic = recorder;
-        if (recorder.getState() != AudioRecord.STATE_INITIALIZED)
-            throw new IOException("Не удалось открыть микрофон");
         recorder.registerAudioRecordingCallback(
                 getMainExecutor(),
                 new AudioManager.AudioRecordingCallback() {
@@ -196,9 +183,10 @@ public final class RecorderService extends Service {
         if (m == null) return;
         try {
             m.stop();
-        } catch (IllegalStateException ignored) {
+        } catch (IllegalStateException | SecurityException ignored) {
+        } finally {
+            m.release();
         }
-        m.release();
     }
 
     private void capture(AudioRecord recorder, PcmFile file, File path, short[] block)

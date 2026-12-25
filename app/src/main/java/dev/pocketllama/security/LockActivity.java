@@ -59,7 +59,7 @@ public final class LockActivity extends BackActivity {
         scroll.setBackgroundColor(Color.rgb(247, 246, 242));
         scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
         TextView brand = new TextView(this);
-        brand.setText("Pocket.");
+        brand.setText(dev.pocketllama.R.string.lock_brand);
         brand.setTextSize(30);
         brand.setTextColor(Color.rgb(37, 42, 39));
         brand.setTypeface(null, Typeface.BOLD);
@@ -86,8 +86,10 @@ public final class LockActivity extends BackActivity {
         input.setSaveEnabled(false);
         input.setLongClickable(false);
         input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        input.setImportantForContentCapture(
-                View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        // FLAG_SECURE protects the entire window on API 29. Per-view opt-out starts on 30.
+        if (Build.VERSION.SDK_INT >= 30)
+            input.setImportantForContentCapture(
+                    View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
         input.setImeOptions(
                 EditorInfo.IME_ACTION_DONE
                         | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING

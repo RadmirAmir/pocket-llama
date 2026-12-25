@@ -686,6 +686,8 @@
   "Снять страницу": "Capture page",
   "Сначала остановите OCR документа": "Stop document OCR first",
   "Готово · ": "Done · ",
+  "Готово · %d": "Done · %d",
+  "Страница %d сохранена. Снимите следующую или нажмите «Готово».": "Page %d saved. Capture the next page or tap Done.",
   "Задняя камера недоступна": "Rear camera unavailable",
   "Камера недоступна": "Camera unavailable",
   "Слишком большое фото": "Photo is too large",
