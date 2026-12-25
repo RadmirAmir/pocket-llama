@@ -24,7 +24,7 @@ def main():
     source=ROOT/'app/src/main/java/dev/pocketllama'
     files=[source/'voice'/(n+'.java') for n in ['SpeakerDiarization','NemotronDiarizer','PcmFile']]
     files += [source/'security/ChunkedFile.java',ROOT/'tests/NemotronNativeSmoke.java']
-    run(jdk/'bin/javac','--release','11','-d',classes,*files)
+    run(jdk/'bin/javac','--release','11','-encoding','UTF-8','-d',classes,*files)
     run(jdk/'bin/java','-cp',sdk/'build-tools/36.0.0/lib/d8.jar','com.android.tools.r8.D8','--min-api','29',
         '--lib',sdk/'platforms/android-36/android.jar','--output',dex,*sorted(classes.rglob('*.class')))
     archive=build/'test.jar'
@@ -42,7 +42,7 @@ def main():
     try:
         for local,name in files:run(adb,'push',local,remote+'/'+name)
         run(adb,'shell','chmod','444',remote+'/test.jar')
-        run(adb,'shell',f'CLASSPATH={remote}/test.jar app_process -Djava.library.path={remote} -Djava.io.tmpdir={remote} /system/bin NemotronNativeSmoke {remote}/model.gguf {remote}/meeting.wav',timeout=180)
+        run(adb,'shell',f'CLASSPATH={remote}/test.jar app_process -Djava.library.path={remote} -Djava.io.tmpdir={remote} /system/bin NemotronNativeSmoke {remote}/model.gguf {remote}/meeting.wav',timeout=300)
     finally:run(adb,'shell','rm','-rf',remote)
 
 

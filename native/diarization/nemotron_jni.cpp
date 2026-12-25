@@ -1,8 +1,8 @@
 #include <jni.h>
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <stdexcept>
-#include <vector>
 #include "runtime.h"
 #include "diar_pipeline.h"
 
@@ -17,6 +17,8 @@ struct Job {
     ggml_runtime::BackendManager backend;
     nemo_speech::asr::DiarModel model;
     nemo_speech::asr::DiarStream stream;
+    // One heap buffer per stream. Java serializes push, finish and close on its owner.
+    std::array<jfloat, 16000> pcm;
     bool finished = false;
     Job(const char* path, int threads)
         : backend(params(threads)), model(backend, path),
@@ -25,8 +27,18 @@ struct Job {
             throw std::runtime_error("Expected Nemotron 3 eight-speaker model");
     }
 };
+struct Wipe {
+    jfloat* data;
+    jsize count;
+    ~Wipe() {
+        volatile jfloat* out = data;
+        for (jsize i = 0; i < count; ++i) out[i] = 0.f;
+    }
+};
 void error(JNIEnv* env, const char* message) {
-    if (!env->ExceptionCheck()) env->ThrowNew(env->FindClass("java/io/IOException"), message);
+    if (env->ExceptionCheck()) return;
+    jclass type = env->FindClass("java/io/IOException");
+    if (type) env->ThrowNew(type, message);
 }
 Job& job(jlong handle) {
     if (!handle) throw std::runtime_error("Diarizer closed");
@@ -58,12 +70,10 @@ Java_dev_pocketllama_voice_NemotronDiarizer_push(JNIEnv* env, jclass, jlong hand
         if (value.finished || !audio) throw std::runtime_error("Invalid diarization stream");
         jsize count = env->GetArrayLength(audio);
         if (count < 1 || count > 16000) throw std::runtime_error("Invalid diarization block");
-        std::vector<float> samples(count);
-        env->GetFloatArrayRegion(audio, 0, count, samples.data());
+        Wipe cleanup{value.pcm.data(), count};
+        env->GetFloatArrayRegion(audio, 0, count, value.pcm.data());
         if (env->ExceptionCheck()) return;
-        try { value.stream.feed_audio(samples.data(), samples.size()); }
-        catch (...) { std::fill(samples.begin(), samples.end(), 0.f); throw; }
-        std::fill(samples.begin(), samples.end(), 0.f);
+        value.stream.feed_audio(value.pcm.data(), static_cast<size_t>(count));
     } catch (const std::exception& e) { error(env, e.what()); }
       catch (...) { error(env, "Nemotron inference failed"); }
 }
@@ -73,17 +83,27 @@ Java_dev_pocketllama_voice_NemotronDiarizer_finish(JNIEnv* env, jclass, jlong ha
     try {
         auto& value = job(handle);
         if (!value.finished) { value.stream.finish(); value.finished = true; }
-        auto segments = value.stream.segments();
+        const auto& segments = value.stream.segments();
         if (segments.size() > 1000000) throw std::runtime_error("Too many speaker segments");
-        std::vector<double> result;
-        result.reserve(segments.size()*3);
+        const auto length = static_cast<jsize>(segments.size() * 3);
+        jdoubleArray out = env->NewDoubleArray(length);
+        if (!out) return nullptr;
+        // Avoid a second complete timeline when returning a long recording to ART.
+        std::array<jdouble, 256 * 3> chunk;
+        jsize offset = 0, used = 0;
         for (const auto& s : segments) {
-            result.push_back(s.t0); result.push_back(s.t1);
-            result.push_back(s.speaker); // ZERO-based C++ channel; Java adds one exactly once.
+            chunk[used++] = s.t0;
+            chunk[used++] = s.t1;
+            chunk[used++] = s.speaker; // Zero-based. Java adds one exactly once.
+            if (used == static_cast<jsize>(chunk.size())) {
+                env->SetDoubleArrayRegion(out, offset, used, chunk.data());
+                if (env->ExceptionCheck()) return nullptr;
+                offset += used;
+                used = 0;
+            }
         }
-        jdoubleArray out = env->NewDoubleArray(static_cast<jsize>(result.size()));
-        if (out) env->SetDoubleArrayRegion(out, 0, static_cast<jsize>(result.size()), result.data());
-        return out;
+        if (used) env->SetDoubleArrayRegion(out, offset, used, chunk.data());
+        return env->ExceptionCheck() ? nullptr : out;
     } catch (const std::exception& e) { error(env, e.what()); }
       catch (...) { error(env, "Nemotron finalization failed"); }
     return nullptr;

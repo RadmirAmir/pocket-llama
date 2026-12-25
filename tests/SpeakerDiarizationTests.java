@@ -118,10 +118,10 @@ public final class SpeakerDiarizationTests {
         var result =
                 SpeakerDiarization.run(
                         32007,
-                        (at, count) -> {
-                            float[] b = new float[count];
+                        (at, b) -> {
+                            check(b[0] == 0f, "no samples carried forward");
                             Arrays.fill(b, .25f);
-                            return b;
+                            return b.length;
                         },
                         engine,
                         () -> {},
@@ -132,6 +132,9 @@ public final class SpeakerDiarizationTests {
         check(
                 sizes.equals(Arrays.asList(16000, 16000, 7)),
                 "bounded blocks and exact partial tail");
+        check(
+                buffers.get(0) == buffers.get(1) && buffers.get(1) != buffers.get(2),
+                "one reusable full block and a short tail");
         check(
                 finished[0] == 1 && result.size() == 1 && progress[0] == 32007,
                 "finish once after every sample");
@@ -158,7 +161,7 @@ public final class SpeakerDiarizationTests {
                 () ->
                         SpeakerDiarization.run(
                                 16000,
-                                (at, n) -> new float[n],
+                                (at, block) -> block.length,
                                 cancelled,
                                 () -> {
                                     if (cancel[0]) throw new InterruptedException();
@@ -179,7 +182,7 @@ public final class SpeakerDiarizationTests {
                 () ->
                         SpeakerDiarization.run(
                                 16000,
-                                (at, n) -> new float[n],
+                                (at, block) -> block.length,
                                 late,
                                 () -> {
                                     if (cancel[0]) throw new InterruptedException();
@@ -190,11 +193,26 @@ public final class SpeakerDiarizationTests {
                 () ->
                         SpeakerDiarization.run(
                                 16000,
-                                (at, n) -> new float[n - 1],
+                                (at, block) -> block.length - 1,
                                 engine,
                                 () -> {},
                                 (at, total) -> {}),
                 "truncated decrypted audio rejected");
+        float[][] partial = {null};
+        fails(
+                () ->
+                        SpeakerDiarization.run(
+                                27,
+                                (at, block) -> {
+                                    Arrays.fill(block, .75f);
+                                    partial[0] = block;
+                                    throw new IOException("read failed");
+                                },
+                                engine,
+                                () -> {},
+                                (at, total) -> {}),
+                "failed read");
+        check(Arrays.equals(partial[0], new float[27]), "wipe partially read audio on failure");
         check(
                 SpeakerDiarization.supported("cam++")
                         && SpeakerDiarization.supported("nemotron-q8-v1")

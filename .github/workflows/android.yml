@@ -183,7 +183,7 @@ jobs:
           name: pocket-play-bundle
           path: artifacts/*.aab
   speech-runtime:
-    name: Android speech round trip and OCR
+    name: Android speech, diarization and OCR
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -208,6 +208,8 @@ jobs:
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           bash scripts/build-pokka.sh x86_64-linux-android
+          python3 scripts/build-diarization.py --abi x86_64
+          python3 scripts/prepare-diarization.py
           python3 -m pip install PyYAML==6.0.3 Pillow==12.2.0
           python3 scripts/prepare-pokka.py
           python3 scripts/prepare-speech.py
@@ -228,6 +230,7 @@ jobs:
           script: |
             python3 scripts/test-tts-android.py
             python3 scripts/test-inference-android.py
+            python3 scripts/test-diarization-android.py --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME"
   search-runtime:
     name: Android runtime checks
     runs-on: ubuntu-latest

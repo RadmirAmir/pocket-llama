@@ -279,7 +279,7 @@ public final class SpeechService extends Service {
             segments =
                     SpeakerDiarization.run(
                             audio.samples(),
-                            audio::read,
+                            audio::readInto,
                             model,
                             this::guard,
                             (end, total) -> timedProgress("Nemotron", end, total, 0.08, 0.24));
