@@ -36,7 +36,15 @@ const server=http.createServer((req,res)=>{
       const args=JSON.parse(payload);
       let value={ok:true};
       if(action==='speech')window.events.push(args);
-      if(action==='voiceProfile'){window.profiles.push(args);value={ok:true,granted:true};}
+      if(action==='voiceProfile'){
+       window.profiles.push(args);
+       value={ok:true,granted:true};
+       if(args.command==='permission'&&window.holdMic){
+        window.holdMic=false;
+        window.grantMic=()=>window.StudioEvents({type:'reply',data:{request,value}});
+        return;
+       }
+      }
       const m=items.find(item=>item.id===args.id);
       if(action==='snapshot')value=args.library?{library:{items}}:m?{meeting:{...m}}:{};
       if(action==='detail')value=m;
@@ -48,6 +56,13 @@ const server=http.createServer((req,res)=>{
    const pick=s=>page.locator(s),click=s=>pick(s).click();
    const last=()=>page.evaluate(()=>window.events.at(-1));
    const profileAction=()=>page.evaluate(()=>window.profiles.at(-1));
+   async function requestMic(){
+    await page.evaluate(()=>window.holdMic=true);
+    await click('#voiceConsent');await click('#voiceCreate');
+    check((await profileAction()).command==='permission'&&await pick('#voiceCreate').isDisabled(),'wait for permission');
+   }
+   const grantMic=()=>page.evaluate(()=>window.grantMic());
+   const samples=()=>page.evaluate(()=>window.profiles.filter(p=>p.command==='create').length);
    async function profileState(state,token,progress=0,level=0){
     await page.evaluate(({state,id,progress,level})=>window.StudioEvents({type:'voiceProfile',data:{state,id,progress,level,error:'Try again'}}),
                          {state,id:token,progress,level});
@@ -104,7 +119,21 @@ const server=http.createServer((req,res)=>{
    await capture('create');
    check(await pick('#voiceCreate').isDisabled(),'explicit consent before sampling');
    if(language==='en')check(!/[а-яё]/i.test(await pick('#sheet').innerText()),'English voice dialog');
-   await click('#voiceConsent');await click('#voiceCreate');
+   await requestMic();
+   await click('#voiceConsent');
+   await grantMic();
+   check(await samples()===0&&await pick('#voiceCreate').isDisabled(),'revoking consent invalidates a grant');
+   await requestMic();
+   await page.evaluate(()=>window.StudioEvents({type:'lock',data:{}}));
+   await grantMic();
+   check(await samples()===0&&!await pick('#voiceCreate').isVisible(),'a locked session drops a late grant');
+   await page.evaluate(()=>window.StudioEvents({type:'resume',data:{}}));
+   await click(mine);
+   await requestMic();
+   await page.evaluate(()=>window.StudioEvents({type:'visibility',data:{visible:false}}));
+   await page.evaluate(()=>window.StudioEvents({type:'resume',data:{}}));
+   await grantMic();
+   check(await samples()===1,'ordinary pause during permission dialog preserves explicit consent');
    const token=(await profileAction()).token;
    check((await profileAction()).consent&&!('text' in await profileAction()),'capture passes consent and no PCM');
    await profileState('countdown',token,3);
@@ -149,6 +178,12 @@ const server=http.createServer((req,res)=>{
      await click('#meetingMenu');
      await page.getByText(language==='en'?'Create voice from recording':'Создать голос из записи',{exact:false}).first().click();
      await capture('clip');
+     await click('[data-source="mic"]');
+     await requestMic();
+     await click('[data-source="recording"]');
+     await grantMic();
+     check(await samples()===1&&await pick('#voiceCreate').isDisabled()&&!await pick('#voiceConsent').isChecked(),
+           'switching source invalidates pending mic and needs fresh consent');
      await pick('.voice-range').fill('42000');
      await click('#clipPreview');
      const sample=await last();

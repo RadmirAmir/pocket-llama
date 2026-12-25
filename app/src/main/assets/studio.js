@@ -1760,6 +1760,8 @@
         break;
       case 'lock':
         viewActive = false;
+        speech.reset();
+        speech.profile.background(true);
         schedule();
         rpc.cancel(_t('Введите код входа'));
         break;

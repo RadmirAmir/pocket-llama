@@ -747,7 +747,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         == PackageManager.PERMISSION_GRANTED) {
                     reply(request, object("granted", true));
                 } else {
-                    if (!microphoneRequest.isEmpty())
+                    if (!microphoneRequest.isEmpty() || !permissionRequest.isEmpty())
                         throw new IOException(I18n.t("Сначала завершите текущую задачу"));
                     microphoneRequest = request;
                     requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 41);
@@ -902,7 +902,9 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
-        if (deferResult(() -> onRequestPermissionsResult(code, permissions, results))) return;
+        // A result from a previous unlock must never start a new recording.
+        if (!secureInitialized() || !GateSession.isOpen()) return;
+        long epoch = GateSession.epoch();
         if (code == 41) {
             String req = microphoneRequest;
             microphoneRequest = "";
@@ -914,7 +916,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                                         object(
                                                 "granted",
                                                 resumed
-                                                        && GateSession.isOpen()
+                                                        && GateSession.accepts(epoch)
                                                         && checkSelfPermission(
                                                                         Manifest.permission
                                                                                 .RECORD_AUDIO)
@@ -925,6 +927,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         if (code == 40) {
             String req = permissionRequest;
             permissionRequest = "";
+            if (req.isEmpty()) return;
             try {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         != PackageManager.PERMISSION_GRANTED)
@@ -932,12 +935,12 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                             I18n.t(
                                     "Доступ к микрофону выключен. Разрешите его в настройках"
                                             + " Android, чтобы записать голос."));
-                if (!req.isEmpty())
-                    main.post(
-                            () -> {
-                                if (visible()) beginRecord(req);
-                                else reject(req, new IOException("Введите код входа"));
-                            });
+                main.post(
+                        () -> {
+                            if (!GateSession.accepts(epoch)) return;
+                            if (visible()) beginRecord(req);
+                            else reject(req, new IOException("Введите код входа"));
+                        });
             } catch (Exception e) {
                 reject(req, e);
             }
@@ -1141,6 +1144,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
 
     @Override
     protected void onVaultLocked() {
+        microphoneRequest = "";
+        permissionRequest = "";
         if (web != null && ready) web.evaluateJavascript(UiMessage.Receiver.STUDIO.lock(), null);
         if (speech != null) speech.stop();
         cancelProfile();
