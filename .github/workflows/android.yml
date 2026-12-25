@@ -244,6 +244,10 @@ jobs:
           python3 scripts/prepare-build-tools.py
           ./gradlew --no-daemon -Ppocket.channel=play :app:buildReleasePreBundle :app:assetPackReleasePreBundleTask :app:lintVitalRelease
           python3 scripts/build-play-bundle.py --bundletool build/tools/bundletool.jar
+      - name: Verify install-time ARM64 splits for Android 10 and 16
+        run: |
+          python3 scripts/test-play-delivery.py --bundletool build/tools/bundletool.jar \
+            --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2" artifacts/*-play-unsigned.aab
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: pocket-play-bundle
