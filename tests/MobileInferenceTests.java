@@ -124,7 +124,29 @@ public final class MobileInferenceTests {
         }
     }
 
+    private static void extraWideLine() {
+        int w = 4096;
+        int[] pixels = new int[w * 32];
+        for (int i = 0; i < pixels.length; i++)
+            pixels[i] = (i % w < w / 2) ? 0xff0000ff : 0xffff0000;
+        OcrRaster page = new OcrRaster(w, 32, pixels);
+        OcrGeometry.Box box =
+                new OcrGeometry.Box(new double[] {0, 0, w - 1, 0, w - 1, 31, 0, 31}, w - 1, 31, 1);
+        int stride = OcrEngine.width(box);
+        check(stride == 3200, "bounded over-wide line");
+        check(OcrEngine.batchSize(List.of(box, box), 0, stride) == 1, "wide input memory budget");
+        FloatBuffer input = FloatBuffer.allocate(3 * 48 * stride);
+        page.recognizer(input, 0, box, stride, stride);
+        int red = 2 * stride * 48;
+        check(input.get(0) == 1 && input.get(red) == -1, "wide line left edge");
+        check(
+                input.get(stride - 1) == -1 && input.get(red + stride - 1) == 1,
+                "wide line right edge");
+        System.out.println("PASS OCR full source span at width limit");
+    }
+
     private static void ocr(File dir) throws Exception {
+        extraWideLine();
         OcrRaster image = fixture(dir, "page.gray");
         String first = null;
         for (OcrBatchPolicy.Mode mode : OcrBatchPolicy.Mode.values()) {

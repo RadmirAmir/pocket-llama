@@ -130,8 +130,10 @@ public final class OcrEngine implements AutoCloseable {
         return OcrGeometry.detect(output, w, h, image.width, image.height);
     }
 
-    private static int width(OcrGeometry.Box box) {
-        return Math.max(1, (int) Math.ceil(48 * box.width / box.height));
+    // Keep the whole quadrilateral. The sampler maps both ends of a very
+    // long line into the graph's 3200-column limit without dropping the page.
+    static int width(OcrGeometry.Box box) {
+        return Math.min(3200, Math.max(1, (int) Math.ceil(48 * box.width / box.height)));
     }
 
     private static int padded(int width) {
@@ -215,8 +217,6 @@ public final class OcrEngine implements AutoCloseable {
         for (int first = 0; first < boxes.size(); ) {
             check();
             int width = width(boxes.get(first));
-            if (width > 3200)
-                throw new IOException("Слишком длинная строка. Снимите участок крупнее");
             int stride = padded(width);
             int count = batches.choose(batchSize(boxes, first, stride), stride);
             try {
