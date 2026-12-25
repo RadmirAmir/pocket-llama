@@ -34,15 +34,15 @@ public final class BundledSuryaAssetsTests {
                             && assets.status().getBoolean("bundled")
                             && !assets.status().getBoolean("ready"),
                     "cold installed bundle is available offline");
-            final int[] progress = {0};
+            final long[] progress = {0};
             assets.prepare(
                     (n, t, s) -> {
                         check(s.equals("Подготавливаем встроенный OCR"), "local setup stage");
-                        check(n <= t, "bounded progress");
-                        progress[0]++;
+                        check(n >= progress[0] && n <= t, "monotonic progress");
+                        progress[0] = n;
                     });
             check(
-                    progress[0] > 0 && assets.status().getBoolean("ready"),
+                    progress[0] == SuryaAssets.TOTAL && assets.status().getBoolean("ready"),
                     "actual GGUF and projector verified offline");
             long modelTime = assets.model().lastModified(),
                     projectorTime = assets.projector().lastModified();
@@ -54,6 +54,15 @@ public final class BundledSuryaAssetsTests {
                     modelTime == assets.model().lastModified()
                             && projectorTime == assets.projector().lastModified(),
                     "subsequent setup reuses existing models");
+            // A lost receipt after an interrupted install is recovered from the local bytes.
+            Path stamp = Path.of(assets.projector().getPath() + ".verified");
+            Files.writeString(stamp, "invalid");
+            check(!assets.status().getBoolean("ready"), "broken receipt ignored");
+            assets.prepare((n, t, s) -> {});
+            check(
+                    assets.status().getBoolean("ready")
+                            && projectorTime == assets.projector().lastModified(),
+                    "repair without replacing a valid projector");
             dev.pocketllama.DistributionConfig.enabled = false;
             check(
                     !assets.status().getBoolean("available")
@@ -73,13 +82,18 @@ public final class BundledSuryaAssetsTests {
             SuryaAssets cancelled =
                     new SuryaAssets(new Context(second.toFile(), new File(args[0])));
             try {
-                cancelled.prepare((n, t, s) -> cancelled.cancel());
+                cancelled.prepare(
+                        (n, t, s) -> {
+                            if (n > 0) cancelled.cancel();
+                        });
                 throw new AssertionError("Cancellation ignored");
             } catch (InterruptedException expected) {
                 checks++;
             }
             check(
-                    !cancelled.model().exists() && !cancelled.status().getBoolean("ready"),
+                    !cancelled.model().exists()
+                            && !new File(cancelled.model().getPath() + ".part").exists()
+                            && !cancelled.status().getBoolean("ready"),
                     "cancelled setup is never marked ready");
             System.out.println(
                     "PASS: "

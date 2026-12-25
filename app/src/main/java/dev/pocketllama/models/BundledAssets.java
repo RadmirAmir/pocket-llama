@@ -28,6 +28,11 @@ public final class BundledAssets {
         void run() throws Exception;
     }
 
+    @FunctionalInterface
+    public interface Progress {
+        void copied(long bytes) throws Exception;
+    }
+
     public enum Validation {
         // Re-read cached contents before use.
         DIGEST,
@@ -67,6 +72,10 @@ public final class BundledAssets {
     }
 
     public File install(JSONObject entry, Validation mode) throws Exception {
+        return install(entry, mode, null);
+    }
+
+    public File install(JSONObject entry, Validation mode, Progress progress) throws Exception {
         check.run();
         String name = entry.getString("name"), expected = entry.getString("sha256");
         long size = entry.getLong("bytes");
@@ -80,7 +89,7 @@ public final class BundledAssets {
         if (target.isFile() && target.length() == size) {
             if (useStamp && receipt(target, stamp, expected)) return target;
             try (InputStream cached = new FileInputStream(target)) {
-                if (expected.equals(transfer(cached, null, size))) {
+                if (expected.equals(transfer(cached, null, size, null))) {
                     if (useStamp) writeReceipt(stamp, expected);
                     return target;
                 }
@@ -94,7 +103,7 @@ public final class BundledAssets {
         try {
             try (InputStream input = source.open(name);
                     FileOutputStream output = new FileOutputStream(partial)) {
-                if (!expected.equals(transfer(input, output, size))) throw invalid();
+                if (!expected.equals(transfer(input, output, size, progress))) throw invalid();
                 output.getFD().sync();
             }
             check.run();
@@ -136,11 +145,12 @@ public final class BundledAssets {
         }
     }
 
-    private String transfer(InputStream input, FileOutputStream output, long expected)
+    private String transfer(
+            InputStream input, FileOutputStream output, long expected, Progress progress)
             throws Exception {
         if (buffer == null) buffer = new byte[128 * 1024];
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        long remaining = expected;
+        long remaining = expected, last = 0;
         int n;
         while ((n = input.read(buffer)) != -1) {
             check.run();
@@ -148,6 +158,14 @@ public final class BundledAssets {
             digest.update(buffer, 0, n);
             if (output != null) output.write(buffer, 0, n);
             remaining -= n;
+            if (progress != null) {
+                long now = System.nanoTime();
+                if (last == 0 || remaining == 0 || now - last > 700_000_000L) {
+                    progress.copied(expected - remaining);
+                    last = now;
+                    check.run();
+                }
+            }
         }
         if (remaining != 0) throw invalid();
         StringBuilder hex = new StringBuilder(64);

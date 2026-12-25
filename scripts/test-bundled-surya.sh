@@ -9,7 +9,8 @@ javac --release 17 -cp "$CHAT_JSON_JAR" -d "$test_dir" \
  "$project_dir/tests/bundled-stubs/android/content/res/AssetManager.java" \
  "$project_dir/tests/bundled-stubs/dev/pocketllama/DistributionConfig.java" \
  "$project_dir/tests/pipeline-stubs/android/os/SystemClock.java" \
- "$project_dir/app/src/main/java/dev/pocketllama/core/TextAttachment.java" \
+ "$project_dir"/app/src/main/java/dev/pocketllama/core/{Digests,HttpConnections}.java \
+ "$project_dir"/app/src/main/java/dev/pocketllama/models/{BundledAssets,VerifiedDownload}.java \
  "$project_dir/app/src/main/java/dev/pocketllama/photo/SuryaAssets.java" \
  "$project_dir/tests/BundledSuryaAssetsTests.java"
 java -cp "$test_dir:$CHAT_JSON_JAR" BundledSuryaAssetsTests "$project_dir/.cache/surya"
