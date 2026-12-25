@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Freeze and verify a signed GitHub APK using the public reconstruction format."""
+"""Verify the GitHub edition or reproduce it from the compiled APK and public signature."""
 import argparse
-from hashlib import file_digest
 import json
-import mmap
+import base64
 import os
 from pathlib import Path
 import re
 import runpy
 import struct
 import subprocess
+import sys
 import tempfile
 from zipfile import ZipFile
 
@@ -20,8 +20,9 @@ CONFIG = json.loads((ROOT / 'distribution/release.json').read_bytes())
 EDITION = CONFIG['githubApplicationId']
 VERSION = CONFIG['versionName']
 CODE = CONFIG['versionCode']
-BUILD = runpy.run_path(str(ROOT / 'scripts/build-community.py'))
-COPY = runpy.run_path(str(ROOT / 'scripts/reconstruct-release-apk.py'))
+digest = runpy.run_path(str(ROOT / 'scripts/build-community.py'))['digest']
+WHEEL_SHA = '0834bb7d6f3607bb0994cf8cd2e26b8f0c9d481e13b75872e0fa9cec052e519b'
+RELEASE_SHA = 'aa0ffe1647be65f97437cc7086e8a4c6da66c2179052141610edffa25831e701'
 APK = f'PocketLlama-{VERSION}-arm64.apk'
 
 
@@ -64,80 +65,87 @@ def check(tool_dir, apk):
                 raise ValueError('Missing app class')
         if b'dev.pocketllama.preview.' in dex:
             raise ValueError('Embedded preview ID')
-    print('Community APK signed, aligned and verified', APK, COPY['digest'](apk))
+    if digest(apk) != RELEASE_SHA:
+        raise ValueError('APK differs from the approved release')
+    print('Community APK signed, aligned and verified', APK, RELEASE_SHA)
 
 
-def offset(stream, info):
-    index = info.header_offset
-    if stream[index:index+4] != b'PK\x03\x04':
-        raise ValueError('Bad local file header')
-    return index + 30 + sum(struct.unpack_from('<HH', stream, index+26))
+def align_resources(src, dst):
+    """Match build-tools 36 apksigner's padding of the one uncompressed resource.
+
+    Only accept the pinned, already compiled unsigned ZIP. Replace the three
+    zipalign padding bytes in its local header with the equivalent Android
+    alignment field, then account for the four added bytes in the directory.
+    """
+    with ZipFile(src) as z, src.open('rb') as old, dst.open('xb') as new:
+        off = z.getinfo('resources.arsc').header_offset
+        header = old.read(off + 30)
+        n, m = struct.unpack_from('<HH', header, off + 26)
+        name = old.read(n)
+        if name != b'resources.arsc' or m != 3 or old.read(m) != bytes(m):
+            raise ValueError('Unexpected zipalign layout')
+        extra = struct.pack('<HHH', 0xd935, 3, 4) + bytes(1)
+        new.write(header[:-2] + struct.pack('<H', len(extra)) + name + extra)
+        if new.tell() % 4:
+            raise ValueError('Unaligned resources')
+        while old.tell() < z.start_dir:
+            data = old.read(min(z.start_dir - old.tell(), 1024 * 1024))
+            if not data:
+                raise ValueError('Short archive')
+            new.write(data)
+        delta = new.tell() - z.start_dir
+        for item in z.infolist():
+            hdr = bytearray(old.read(46))
+            if hdr[:4] != b'PK\x01\x02':
+                raise ValueError('Unexpected central directory')
+            if item.header_offset > off:
+                struct.pack_into('<I', hdr, 42, item.header_offset + delta)
+            new.write(hdr)
+            new.write(old.read(sum(struct.unpack_from('<HHH', hdr, 28))))
+        end = bytearray(old.read())
+        if len(end) != 22 or end[:4] != b'PK\x05\x06':
+            raise ValueError('Unexpected end of directory')
+        struct.pack_into('<I', end, 16, z.start_dir + delta)
+        new.write(end)
 
 
-def metadata(path):
-    with path.open('rb') as stream:
-        return dict(name=path.name, bytes=path.stat().st_size,
-                    sha256=file_digest(stream, 'sha256').hexdigest())
-
-
-def freeze(base, signed, source, folder):
-    if not re.fullmatch('[0-9a-f]{40}', source) or signed.name != APK:
-        raise ValueError('Expected an immutable source revision and matching filename')
-    if COPY['digest'](base) != BUILD['REFERENCE']:
-        raise ValueError('Wrong reference')
-    literal, manifest = folder / f'{VERSION}.literal.bin', folder / f'{VERSION}.json'
-    if manifest.exists() or literal.exists():
-        raise FileExistsError('Keep previous release evidence')
-    folder.mkdir(parents=True, exist_ok=True)
-    plan = []
-    with (base.open('rb') as old, signed.open('rb') as new,
-          mmap.mmap(old.fileno(), 0, access=mmap.ACCESS_READ) as ref,
-          mmap.mmap(new.fileno(), 0, access=mmap.ACCESS_READ) as res,
-          ZipFile(base) as src, ZipFile(signed) as dest, literal.open('xb') as payload):
-        positions = []
-        for item in dest.infolist():
-            if not BUILD['payload'](item) or not item.compress_size:
-                continue
-            other = src.getinfo(item.filename)
-            a, b, size = offset(ref, other), offset(res, item), item.compress_size
-            if size != other.compress_size or item.CRC != other.CRC:
-                raise ValueError('Changed payload ' + item.filename)
-            for start in range(0, size, 1048576):
-                end = min(size, start + 1048576)
-                if res[b+start:b+end] != ref[a+start:a+end]:
-                    raise ValueError('Content differs ' + item.filename)
-            positions.append((b, a, size))
-        previous = 0
-        for target, origin, length in sorted(positions):
-            if target < previous:
-                raise ValueError('Overlapping sections')
-            if previous < target:
-                plan.append(['data', payload.tell(), target-previous])
-                payload.write(res[previous:target])
-            plan.append(['copy', origin, length])
-            previous = target + length
-        if previous < len(res):
-            plan.append(['data', payload.tell(), len(res)-previous])
-            payload.write(res[previous:])
-    data = dict(format='pocket-apk-copy-v1', sourceCommit=source, tag='v' + VERSION,
-                baseline=metadata(base), candidate=metadata(signed), literal=metadata(literal),
-                operations=plan)
-    manifest.write_text(json.dumps(data, indent=2) + '\n', encoding='utf8', newline='\n')
-    with tempfile.TemporaryDirectory() as tmp:
-        result = COPY['reconstruct'](manifest, base, Path(tmp)/APK)
-    print('PASS exact reconstruction', result['sha256'], literal.stat().st_size, 'new bytes')
+def reproduce(tool_dir, unsigned, wheel, apk):
+    """Apply the public signature offline. No signing credentials on the runner."""
+    if apk.exists() or digest(wheel) != WHEEL_SHA:
+        raise ValueError('Expected a new destination and the pinned apksigcopier 1.1.1 wheel')
+    record = ROOT / f'distribution/release-candidates/{VERSION}-signature.json'
+    sig = json.loads(record.read_bytes())
+    if (sig['version'] != VERSION or sig['certificateSha256'] != CONFIG['githubCertificateSha256']
+            or sig['signedSha256'] != RELEASE_SHA or digest(unsigned) != sig['unsignedSha256']):
+        raise ValueError('Compiled output or signature metadata differs from the signed build')
+    sys.path.insert(0, str(wheel.resolve()))
+    import apksigcopier
+    apk.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=apk.parent) as tmp:
+        folder = Path(tmp)
+        public = folder / 'public'
+        public.mkdir()
+        for name in ('APKSigningBlockOffset', 'MANIFEST.MF', 'POCKET-C.SF'):
+            (public / name).write_bytes(sig['text'][name].encode('ascii'))
+        for name in ('APKSigningBlock', 'POCKET-C.RSA'):
+            (public / name).write_bytes(base64.b64decode(sig['base64'][name], validate=True))
+        aligned, output = folder / 'aligned.apk', folder / APK
+        align_resources(unsigned, aligned)
+        apksigcopier.do_patch(str(public), str(aligned), str(output))
+        check(tool_dir, output)
+        output.rename(apk)
 
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--tools', type=Path, required=True)
     cli.add_argument('--apk', type=Path, required=True)
-    cli.add_argument('--base', type=Path)
-    cli.add_argument('--source-commit')
-    cli.add_argument('--out', type=Path, default=ROOT / 'distribution/release-candidates')
+    cli.add_argument('--unsigned', type=Path)
+    cli.add_argument('--wheel', type=Path)
     args = cli.parse_args()
-    if bool(args.base) != bool(args.source_commit):
-        cli.error('--base and --source-commit are required together for freezing')
-    check(args.tools, args.apk)
-    if args.base:
-        freeze(args.base, args.apk, args.source_commit, args.out)
+    if bool(args.unsigned) != bool(args.wheel):
+        cli.error('--unsigned and --wheel are required together for reproduction')
+    if args.unsigned:
+        reproduce(args.tools, args.unsigned, args.wheel, args.apk)
+    else:
+        check(args.tools, args.apk)

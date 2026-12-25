@@ -190,13 +190,13 @@ jobs:
           "$tools/apksigner" verify --verbose --print-certs "$apk"
           "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/aapt2" dump badging "$apk" > build/preview-badging.txt
-          grep -F "package: name='dev.pocketllama.preview.mobile171' versionCode='45' versionName='0.17.1-preview.1'" build/preview-badging.txt
+          grep -F "package: name='dev.pocketllama.preview.ci400' versionCode='46' versionName='4.0.0'" build/preview-badging.txt
           "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > build/preview-manifest.txt
           grep -E ':allowBackup\([^)]+\)=false' build/preview-manifest.txt
           grep -F ':dataExtractionRules(' build/preview-manifest.txt
           grep -F ':networkSecurityConfig(' build/preview-manifest.txt
           if grep -E ':usesCleartextTraffic\([^)]+\)=true' build/preview-manifest.txt; then exit 1; fi
-          grep -F "application-label:'Pocket Llama 17.1'" build/preview-badging.txt
+          grep -F "application-label:'Pocket Llama CI 4.0'" build/preview-badging.txt
           if grep -q '^application-debuggable' build/preview-badging.txt; then exit 1; fi
           python3 scripts/check-mobile-apk.py "$apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -223,7 +223,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           script: |
             python3 scripts/test-preview-pin.py
-            python3 scripts/device_memory.py --package dev.pocketllama.preview.mobile171
+            python3 scripts/device_memory.py --package dev.pocketllama.preview.ci400
             python3 scripts/test-scanner-android.py --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME"
       - name: Android Lint on all preview sources
         id: lint_preview
@@ -419,9 +419,8 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       github.repository == 'RadmirAmir/pocket-llama' &&
-      github.ref == 'refs/heads/codex/mobile-architecture' &&
-      (contains(github.event.head_commit.message, '[verify-mobile-llm]') ||
-       contains(github.event.head_commit.message, '[publish-mobile-preview]'))
+      ((github.ref == 'refs/heads/codex/mobile-architecture' && contains(github.event.head_commit.message, '[verify-mobile-llm]')) ||
+       (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-community-4]')))
     runs-on: ubuntu-latest
     timeout-minutes: 32
     steps:
@@ -477,9 +476,8 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       github.repository == 'RadmirAmir/pocket-llama' &&
-      github.ref == 'refs/heads/codex/mobile-architecture' &&
-      (contains(github.event.head_commit.message, '[verify-mobile-arm]') ||
-       contains(github.event.head_commit.message, '[publish-mobile-preview]'))
+      ((github.ref == 'refs/heads/codex/mobile-architecture' && contains(github.event.head_commit.message, '[verify-mobile-arm]')) ||
+       (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-community-4]')))
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 50
     steps:
@@ -535,15 +533,85 @@ jobs:
             build/bench/arm/answers*/report.json
           retention-days: 14
 
-  publish-mobile-preview:
-    needs: [host, frontend, android, min-sdk, search-runtime, speech-runtime, llm-runtime, arm-bench]
+  community:
+    name: Reproduce and install Pocket Llama 4.0
     if: >-
       github.event_name == 'push' &&
       github.repository == 'RadmirAmir/pocket-llama' &&
-      github.ref == 'refs/heads/codex/mobile-architecture' &&
-      contains(github.event.head_commit.message, '[publish-mobile-preview]')
+      github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, '[publish-community-4]')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 35
+    env:
+      POCKET_CENTRAL_MIRROR: google
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17.0.10+7'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12.4'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+      - name: Prepare checked Java dependencies and unchanged native and model inputs
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          mkdir -p build
+          python3 -c "import sys,runpy;sys.path.insert(0,'scripts');runpy.run_path('scripts/prepare-runtime.py')['prepare_onnx']()"
+          python3 scripts/prepare-security.py
+          python3 scripts/prepare-scanner.py
+          curl -fsSL --retry 3 'https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.1-preview.1/PocketLlama-0.17.1-preview.1-arm64.apk' -o build/reference.apk
+          curl -fsSL --retry 3 'https://files.pythonhosted.org/packages/46/56/8396b514b13012e8cd229fd501c34130155d07a4786c56bdd07ad3ce21f6/apksigcopier-1.1.1-py3-none-any.whl' -o build/apksigcopier.whl
+      - name: Compile the full app and match the offline signature
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          python3 scripts/build-community.py --base build/reference.apk --tools "$tools" \
+            --android "$ANDROID_HOME/platforms/android-36/android.jar" --jdk "$JAVA_HOME" --out build/unsigned.apk
+          python3 scripts/verify-community.py --tools "$tools" --unsigned build/unsigned.apk \
+            --wheel build/apksigcopier.whl --apk build/accepted/PocketLlama-4.0.0-arm64.apk
+      - name: Enable clean emulator for the signed community APK
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test the exact release file, including reinstall and PIN retention
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          ram-size: 3072M
+          disk-size: 8192M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          script: |
+            python3 scripts/test-preview-pin.py --community
+            python3 scripts/device_memory.py --package dev.pocketllama.community
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Pocket-Llama-4.0-verified
+          if-no-files-found: error
+          path: build/accepted/PocketLlama-4.0.0-arm64.apk
+          compression-level: 0
+          retention-days: 7
+
+  publish-community:
+    needs: [host, frontend, android, min-sdk, search-runtime, speech-runtime, llm-runtime, arm-bench, community]
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'RadmirAmir/pocket-llama' &&
+      github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.message, '[publish-community-4]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
     permissions:
       contents: write
     steps:
@@ -552,23 +620,25 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: Pocket-ARM64-preview
-          path: build/preview
-      - name: Publish only the tested isolated APK as a prerelease
+          name: Pocket-Llama-4.0-verified
+          path: build/accepted
+      - name: Publish the verified GitHub release once
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.17.1-preview.1
-          apk=PocketLlama-0.17.1-preview.1-arm64.apk
-          cd build/preview
-          sha256sum --check app-preview.apk.sha256
-          if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
-          mv app-preview.apk "$apk"
-          sha256sum "$apk" > SHA256SUMS.txt
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Pocket Llama 0.17.1 preview 1 · Android ARM64" \
-            --notes-file ../../docs/RELEASE-NOTES-0.17.1.md "$apk" SHA256SUMS.txt
+          tag=v4.0.0
+          apk=PocketLlama-4.0.0-arm64.apk
+          cd build/accepted
+          echo "aa0ffe1647be65f97437cc7086e8a4c6da66c2179052141610edffa25831e701  $apk" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          if gh release view "$tag" >/dev/null 2>&1 || gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag or release already exists. Preserve it."
+            exit 1
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --latest \
+            --title "Pocket Llama 4.0 · Offline AI for Android" \
+            --notes-file ../../docs/RELEASE-NOTES-4.0.0.md "$apk" SHA256SUMS.txt
 
-# Preview builds use the temporary CI test certificate and an isolated package.
-# Production signing and store submission remain publisher-controlled.
+# The CI package is isolated. Only a byte-identical, maintainer-signed APK can
+# reach the GitHub release. Play requires its own publisher and device checks.

@@ -16,7 +16,7 @@ import runpy
 import shutil
 import subprocess
 import tempfile
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 from app_assets import verify
 
@@ -105,7 +105,12 @@ def build(args):
         unsigned = folder / 'unsigned.apk'
         shutil.copyfile(folder / 'resources.ap_', unsigned)
         with ZipFile(unsigned, 'a', compression=ZIP_DEFLATED, compresslevel=9) as dest:
-            dest.write(compiled[0], 'classes.dex')
+            # Freeze the initial release builder's DOS timestamp and file mode.
+            # ZIP metadata is part of the signed APK.
+            info = ZipInfo('classes.dex', (2026, 12, 26, 1, 41, 26))
+            info.create_system = 0
+            info.external_attr = 0o100666 << 16
+            dest.writestr(info, compiled[0].read_bytes(), compress_type=ZIP_DEFLATED, compresslevel=9)
             for entry in src.infolist():
                 if payload(entry):
                     transfer(src, dest, entry)
@@ -115,6 +120,8 @@ def build(args):
             if out.testzip() or sha256(out.read('classes.dex')).hexdigest() != digest(compiled[0]):
                 raise ValueError('Corrupt aligned output')
             verify(ROOT, out, 'community')
+            for name in ('AndroidManifest.xml', 'resources.arsc', 'classes.dex'):
+                print(name, sha256(out.read(name)).hexdigest(), out.getinfo(name).compress_size)
         target.rename(args.out)
     print('Aligned unsigned APK', args.out.name, args.out.stat().st_size, digest(args.out))
 
