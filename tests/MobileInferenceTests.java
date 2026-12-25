@@ -145,9 +145,11 @@ public final class MobileInferenceTests {
         OcrRaster page = new OcrRaster(w, 32, pixels);
         OcrGeometry.Box box =
                 new OcrGeometry.Box(new double[] {0, 0, w - 1, 0, w - 1, 31, 0, 31}, w - 1, 31, 1);
-        int stride = OcrEngine.width(box);
+        int stride = OcrEngine.width(box, true);
         check(stride == 3200, "bounded over-wide line");
-        check(OcrEngine.batchSize(List.of(box, box), 0, stride) == 1, "wide input memory budget");
+        check(
+                OcrEngine.batchSize(List.of(box, box), 0, stride, 2, true) == 1,
+                "wide input memory budget");
         FloatBuffer input = FloatBuffer.allocate(3 * 48 * stride);
         page.recognizer(input, 0, box, stride, stride);
         int red = 2 * stride * 48;
@@ -158,8 +160,36 @@ public final class MobileInferenceTests {
         System.out.println("PASS OCR full source span at width limit");
     }
 
+    private static OcrEngine.Line sample(String text) {
+        return new OcrEngine.Line(text, 1, new double[8]);
+    }
+
+    private static void scripts() {
+        check(
+                !OcrEngine.preferCyrillic(List.of(sample("2026.06 A-12"), sample("ул."))),
+                "digits and abbreviations");
+        check(
+                !OcrEngine.preferCyrillic(List.of(sample("Business receipt"), sample("ООО"))),
+                "Latin header");
+        check(OcrEngine.preferCyrillic(List.of(sample("ООО"))), "Cyrillic first line");
+        check(
+                OcrEngine.preferCyrillic(List.of(sample("ACME"), sample("Бюджет на 2026 год"))),
+                "second script sample");
+        OcrGeometry.Box b = new OcrGeometry.Box(new double[8], 120, 20, 1);
+        check(
+                OcrEngine.width(b, true) == 320 && OcrEngine.width(b, false) == 288,
+                "short input bucket");
+        check(
+                OcrEngine.batchSize(List.of(b, b, b, b), 0, 320, 1, true) == 1,
+                "no batch across script decision");
+        check(
+                OcrEngine.batchSize(List.of(b, b, b, b), 0, 320, 4, true) == 4,
+                "bounded batch after decision");
+    }
+
     private static void ocr(File dir) throws Exception {
         extraWideLine();
+        scripts();
         OcrRaster image = fixture(dir, "page.gray");
         String first = null;
         for (OcrBatchPolicy.Mode mode : OcrBatchPolicy.Mode.values()) {

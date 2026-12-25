@@ -34,6 +34,7 @@ class SourcePackageTests(unittest.TestCase):
     def test_only_reviewed_media_and_code(self):
         expected = {'scripts/run.py', 'app/src/main/assets/search/server.py',
                     'app/src/main/assets/voice-profile.js', 'app/src/main/assets/fonts/Manrope.ttf',
+                    'app/src/main/assets/ocr/standard.yml',
                     'docs/media/chat-en.png', 'tests/fixtures/video-tone.m4a', 'tests/fixtures/scan-page.jpg',
                     'tests/bench/Bench.java', 'AGENTS.md', 'pokka.lock.json', 'gradle/wrapper/gradle-wrapper.jar'}
         for name in expected | {'tests/fixtures/speech.m4a', 'app/src/main/assets/search/settings.json',

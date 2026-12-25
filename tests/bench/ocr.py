@@ -238,6 +238,12 @@ def fixtures(out, pins, directory, held_out, camera):
 def models(args, pins, name):
     out = args.out / name
     out.mkdir(parents=True, exist_ok=True)
+    if name == "mobile":
+        manifest = read(ASSETS / "ocr/manifest.json")
+        for spec in manifest["files"]:
+            source = verified(args.mobile / spec["name"], spec["sha256"])
+            shutil.copyfile(source, out / spec["name"])
+        return out
     # Keep the reference pair pinned when the app manifest changes.
     originals = pins["v5"]["files"]
     files = {p["name"]: verified(args.models / p["name"], p["sha256"]) for p in originals}
@@ -319,7 +325,9 @@ def runner(args):
     jar = verified(args.jar, read(ROOT / "distribution/test-deps.lock.json")["json"]["sha256"])
     cp = os.pathsep.join(map(str, [out, jar, verified(args.ort, ORT)]))
     src = args.engine / "app/src/main/java/dev/pocketllama/photo"
-    classes = ["Engine", "Raster", "BatchPolicy", "Components", "Geometry"]
+    classes = ["Engine", "Raster", "BatchPolicy", "Geometry"]
+    if (src / "OcrComponents.java").is_file():
+        classes.append("Components")
     subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-d", out, "-cp", cp,
                     *(src / f"Ocr{x}.java" for x in classes), HERE / "mobile/PageOcrProbe.java"],
                    check=True)
@@ -329,8 +337,9 @@ def runner(args):
 def main():
     pairs = [d + "-" + r for d in ("v5", "dt", "ds") for r in ("v5", "rc", "rt", "rs", "rm", "re", "rev6", "res6")]
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--models", type=Path, required=True)
-    p.add_argument("--candidates", type=Path, required=True)
+    p.add_argument("--mobile", type=Path, default=ASSETS / "ocr", help="Verified application assets")
+    p.add_argument("--models", type=Path, default=ROOT / "build/bench/ocr-assets/reference")
+    p.add_argument("--candidates", type=Path, default=ROOT / "build/bench/ocr-assets")
     p.add_argument("--out", type=Path, default=ROOT / "build/bench/ocr")
     p.add_argument("--jar", type=Path, default=ROOT / "build/test-deps/json.jar")
     p.add_argument("--java21", default="java")
@@ -344,8 +353,12 @@ def main():
     subset.add_argument("--hard", choices=["sample", "full"], help="Metrika Labs stress pages")
     subset.add_argument("--perspective", action="store_true", help="Shaded and perspective-warped print")
     subset.add_argument("--holdout", action="store_true", help="Dense 12-line notes and two-column receipts")
-    p.add_argument("--names", nargs="+", choices=pairs, default=pairs)
+    p.add_argument("--names", nargs="+", choices=["mobile"] + pairs, default=["mobile"])
     args = p.parse_args()
+    if "mobile" in args.names and len(args.names) != 1:
+        p.error("Compare the mobile engine separately from single-recognizer pairs")
+    if args.names != ["mobile"] and args.engine.resolve() == ROOT:
+        p.error("Use --engine with the single-recognizer source tree for named pairs")
     if args.trials < 1:
         p.error("positive --trials required")
     if args.hard:

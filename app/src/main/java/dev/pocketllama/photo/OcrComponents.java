@@ -22,7 +22,8 @@ final class OcrComponents {
         pending = new BitSet(n);
         for (int i = 0; i < n; i++) {
             if ((i & 16383) == 0) check();
-            if (map.get(i) >= .3f) pending.set(i);
+            // PP-OCRv6 tiny DB threshold from det.yml.
+            if (map.get(i) >= .2f) pending.set(i);
         }
         first = new int[width];
         last = new int[width];

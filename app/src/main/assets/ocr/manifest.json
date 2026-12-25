@@ -2,18 +2,23 @@
   "files": [
     {
       "name": "det.onnx",
-      "bytes": 4826518,
-      "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d"
+      "bytes": 1780590,
+      "sha256": "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8"
     },
     {
       "name": "rec.onnx",
-      "bytes": 7887627,
-      "sha256": "b3018ef2b09a0250b6e0c8e871c927098363e5fd4df890cc68e8358eb0aaf1bd"
+      "bytes": 12520635,
+      "sha256": "2a65cb1e61be839195045783d6d85413374232cbaa7c9713a0c163c0ebf76e53"
+    },
+    {
+      "name": "standard.onnx",
+      "bytes": 8048799,
+      "sha256": "5371ee1ddaa7983cc62d0818d99e982b6804638c85e4f960d59a574094e172e5"
     },
     {
       "name": "characters.txt",
-      "bytes": 1663,
-      "sha256": "3e95f1581557162870cacdba5af91a4c6be2890710d395b0c3c7578e7ee5e6eb"
+      "bytes": 2781,
+      "sha256": "db40aa52ceb112055be80c694afdf655d5d2c4f7873704524cc16a447ca913ba"
     }
   ]
 }

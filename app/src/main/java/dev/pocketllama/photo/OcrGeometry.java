@@ -182,8 +182,8 @@ public final class OcrGeometry {
             }
         }
         float score = (float) (sum / Math.max(1, n));
-        if (!Float.isFinite(score) || score < .6f) return null;
-        double expand = best * 1.5 / (2 * (rw + rh));
+        if (!Float.isFinite(score) || score < .4f) return null;
+        double expand = best * 1.4 / (2 * (rw + rh));
         rw += 2 * expand;
         rh += 2 * expand;
         // Orient long text axis left-to-right; vertical lines are read top-to-bottom.

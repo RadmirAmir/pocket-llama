@@ -57,7 +57,8 @@ def public_path(rel):
         return False
     if name.startswith('app/src/main/assets/'):
         asset = name[len('app/src/main/assets/'):]
-        return (asset in STATIC or asset in {'ocr/characters.txt', 'ocr/det.yml', 'ocr/rec.yml', 'speech/tokens.txt'}
+        return (asset in STATIC or asset in {'ocr/characters.txt', 'ocr/det.yml', 'ocr/rec.yml',
+                                               'ocr/standard.yml', 'speech/tokens.txt'}
                 or bool(re.fullmatch(r'(?:speech|moonshine|ocr|diarization)/manifest\.json', asset)))
     return (rel.suffix in SOURCE_TYPES.get(top, set()) or
             bool(LITERAL.fullmatch(name) or SCREEN.fullmatch(name)))

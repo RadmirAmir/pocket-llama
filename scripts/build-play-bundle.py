@@ -49,7 +49,9 @@ def check_modules(modules, surya):
                 if index and (name.startswith('lib/') or name.endswith(('.dex', '.so', '.jar'))):
                     raise SystemExit('Executable code is not permitted in AI packs')
     required = ['assets/speech/gigaam-v4.int8.onnx', 'assets/speech/tokens.txt',
-                'assets/ocr/rec.onnx', 'assets/pokka/manifest.json']
+                'assets/pokka/manifest.json']
+    ocr = json.loads((ROOT / 'app/src/main/assets/ocr/manifest.json').read_text(encoding='utf8'))
+    required.extend('assets/ocr/' + item['name'] for item in ocr['files'])
     files = json.loads((ROOT / 'pokka.lock.json').read_text(encoding='utf8'))['files']
     required.extend('assets/pokka/' + packaged_name(f['name']) for f in files)
     if any(name.startswith('assets/moonshine/') for name in seen):
