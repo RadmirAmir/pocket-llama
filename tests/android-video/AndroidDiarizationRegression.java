@@ -143,6 +143,46 @@ public final class AndroidDiarizationRegression {
         store.delete(context, id);
     }
 
+    private static void checkLibraryPages(VoiceStore store) throws Exception {
+        // Real SQLCipher with the migrated schema, equal timestamps and a partial final page.
+        store.getWritableDatabase().beginTransaction();
+        try {
+            for (int i = 0; i < 207; i++) {
+                store.getWritableDatabase()
+                        .execSQL(
+                                "INSERT INTO meetings(id,title,title_fold,created) VALUES(?,?,?,?)",
+                                new Object[] {
+                                    "page-" + i, "Library probe " + i, "library probe " + i, i / 3
+                                });
+            }
+            VoiceQueries q = new VoiceQueries(store, "test");
+            org.json.JSONObject first = q.library("Library Probe", Integer.MAX_VALUE, -1);
+            org.json.JSONObject next = q.library("Library Probe", 100, 200);
+            check(
+                    first.getInt("offset") == 0
+                            && first.getBoolean("more")
+                            && first.getJSONArray("items").length() == 200
+                            && next.getInt("offset") == 200
+                            && !next.getBoolean("more")
+                            && next.getJSONArray("items").length() == 7,
+                    "bounded first and last recording pages");
+            for (int i = 0; i < 207; i++) {
+                String id =
+                        (i < 200 ? first : next)
+                                .getJSONArray("items")
+                                .getJSONObject(i % 200)
+                                .getString("id");
+                int index = 204 - (i / 3) * 3 + i % 3;
+                if (!id.equals("page-" + index)) throw new AssertionError("Page tie at " + i);
+            }
+            check(
+                    q.library("Library Probe", 100, 207).getJSONArray("items").length() == 0,
+                    "stable order through ties, no duplicate or missing recordings");
+        } finally {
+            store.getWritableDatabase().endTransaction(); // Roll back only the synthetic rows.
+        }
+    }
+
     private static void checkProjections(Context context, VoiceStore store) throws Exception {
         String id = store.create("Резюме моста", true, 0);
         store.getWritableDatabase().beginTransaction();
@@ -209,7 +249,7 @@ public final class AndroidDiarizationRegression {
                         && !updated.getString("summaryTag").equals(snapshot.getString("summaryTag"))
                         && MeetingRows.checkProjections(store, id),
                 "source URL stays native and a same-length summary replacement invalidates the"
-                    + " view");
+                        + " view");
         values.clear();
         values.put("video_url", "");
         values.put("summary", "hello");
@@ -223,8 +263,12 @@ public final class AndroidDiarizationRegression {
                         && q.turns(id, "_", 0).getInt("total") == 1,
                 "search uses edited text and literal wildcard characters");
         check(
-                q.library("мир 10%_", 50).getJSONArray("items").length() == 1
-                        && q.library("РЕЗЮМЕ", 50).getJSONArray("items").length() == 1,
+                q.library("мир 10%_", 50, 0)
+                                        .getJSONArray("items")
+                                        .getJSONObject(0)
+                                        .getInt("speakers")
+                                == 2
+                        && q.library("РЕЗЮМЕ", 50, 0).getJSONArray("items").length() == 1,
                 "folded title and turn lookup");
         check(
                 q.sourceTurns(id, 10000).getInt("offset") == 100
@@ -361,6 +405,7 @@ public final class AndroidDiarizationRegression {
     public static void run(Context context) throws Exception {
         try (VoiceStore store = new VoiceStore(context)) {
             checkJobClaims(context, store);
+            checkLibraryPages(store);
             checkProjections(context, store);
             checkSummaryCommit(context, store);
             checkWorkBatches(context, store);

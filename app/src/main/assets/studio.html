@@ -9,13 +9,13 @@
 <div id="app">
 <section id="libraryScreen" class="screen" aria-label="Библиотека записей">
  <header class="brandbar"><div class="wordmark"><span data-icon="mark"></span><span>Pocket<span class="brand-dot">.</span></span></div><span class="privacy"><span data-icon="lock"></span>Только у вас</span></header>
- <div class="library-heading"><div class="eyebrow">Слышать. Помнить.</div><h1>Ваши записи<span class="accent-dot">.</span></h1><p id="librarySubtitle">Место для мыслей и разговоров.</p></div>
+ <div class="library-heading"><div class="eyebrow">Слышать. Помнить.</div><h1>Ваши записи<span class="accent-dot">.</span></h1><p id="librarySubtitle" role="status" aria-atomic="true">Место для мыслей и разговоров.</p></div>
  <div class="library-tools"><label class="search"><span data-icon="search"></span><input id="librarySearch" type="search" autocomplete="off" maxlength="200" aria-label="Найти запись или слова в разговоре" placeholder="Найти в разговорах"><button id="clearSearch" type="button" class="clear-search" aria-label="Очистить поиск" hidden>×</button></label><button id="importAudio" class="icon-button import-button" aria-label="Импортировать аудио или видео" title="Импортировать"><span data-icon="import"></span></button></div>
  <div class="library-actions">
   <button id="importVideo" aria-label="Добавить видео по ссылке"><span data-icon="link"></span><span>Видео по ссылке</span></button>
   <button id="openSpeech"><span data-icon="headphones"></span><span>Озвучить текст</span></button>
  </div>
- <main id="libraryList" class="library-list" aria-live="polite"><div class="loading-line">Открываем ваши записи…</div></main>
+ <main id="libraryList" class="library-list"><div class="loading-line">Открываем ваши записи…</div></main>
 </section>
 <section id="detailScreen" class="screen" hidden aria-label="Запись">
  <header class="detailbar"><button id="detailBack" class="back-button"><span data-icon="back"></span>Записи</button><button id="meetingMenu" class="icon-button" aria-label="Действия с записью"><span data-icon="more"></span></button></header>

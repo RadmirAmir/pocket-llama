@@ -36,15 +36,47 @@
     durationText,
     open,
     importAudio,
-    more
+    reload
   }) {
     const host = $('libraryList');
     const subtitle = $('librarySubtitle');
-    const next = button(_t('Показать ещё'), 'secondary full', more);
+    const screen = $('libraryScreen');
+    const step = 100;
+    const next = button(_t('Показать ещё'), 'secondary full library-older', () => shift(true));
+    const previous = button(_t('Более новые записи'), 'secondary full library-newer', () => shift(false));
+    let page = { limit: step, offset: 0 },
+      offset = 0;
     let entries = [],
       day = '',
       showingMore = false,
       searching = false;
+
+    function reset() {
+      page = { limit: step, offset: 0 };
+    }
+
+    // Keep one overlapping page for context and anchor the visible card. Derive
+    // requests from the rendered window so rapid taps cannot skip unread rows.
+    function shift(older) {
+      const start = older ? offset + Math.max(0, entries.length - step) : Math.max(0, offset - step);
+      page = { limit: step * 2, offset: start };
+      reload();
+    }
+
+    function describe(count) {
+      if (!count) return searching ? _t('Пока ничего не нашлось') : _t('Место для мыслей и разговоров.');
+      const amount = offset + count + (showingMore ? '+' : '');
+      if (offset || searching) {
+        const range = offset ? offset + 1 + '–' + amount : amount;
+        return _t('Показано') + ' ' + range + (searching ? '' : _t('. Только на вашем телефоне.'));
+      }
+      return (
+        amount +
+        ' ' +
+        plural(count, _t('разговор'), _t('разговора'), _t('разговоров')) +
+        _t('. Только на вашем телефоне.')
+      );
+    }
 
     function empty() {
       if (searching) {
@@ -135,6 +167,7 @@
       const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' });
       const full = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
       const fragment = document.createDocumentFragment();
+      if (offset) fragment.append(previous);
       let last;
       entries = rows.map((m) => {
         const stamp = new Date(m.created);
@@ -146,7 +179,10 @@
           const days = Math.round((today - midnight) / 86400000);
           const formatter = stamp.getFullYear() === today.getFullYear() ? date : full;
           const group = days === 0 ? _t('Сегодня') : days === 1 ? _t('Вчера') : formatter.format(stamp);
-          fragment.append(el('div', 'date-group', group));
+          const heading = el('div', 'date-group', group);
+          heading.setAttribute('role', 'heading');
+          heading.setAttribute('aria-level', '2');
+          fragment.append(heading);
           last = midnight;
         }
         const entry = card(m.id, m.created, clock);
@@ -160,13 +196,21 @@
 
     // Service updates usually change a single row. Keep the buttons, focus,
     // date labels and scroll position until membership or grouping changes.
-    function render(data, query) {
+    function render(data, query, request) {
+      if (request !== page) return;
       const rows = data.items || [];
+      if (!rows.length && request.offset) {
+        // Last entries were deleted or no longer match the search.
+        reset();
+        reload();
+        return;
+      }
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const stamp = today.toDateString() + '|' + today.getTimezoneOffset();
       $('clearSearch').hidden = !query;
       if (
+        offset === request.offset &&
         day === stamp &&
         searching === !!query &&
         showingMore === !!data.more &&
@@ -179,33 +223,37 @@
       const previousCount = entries.length;
       const focused = document.activeElement;
       const extend = focused === next;
+      const newer = focused === previous;
+      const moving = request.offset !== offset && request.limit > step;
+      const older = request.offset > offset;
+      const anchor = moving && entries[older ? entries.length - 1 : 0];
+      const top = anchor && anchor.node.getBoundingClientRect().top;
+      offset = request.offset;
       const active = focused && focused.parentElement === host && focused.dataset.id;
       day = stamp;
       searching = !!query;
       showingMore = !!data.more;
       entries = [];
       host.textContent = '';
-      text(
-        subtitle,
-        searching
-          ? _t('Ищем в названиях и расшифровках.')
-          : rows.length
-            ? rows.length +
-              (showingMore ? '+' : '') +
-              ' ' +
-              plural(rows.length, _t('разговор'), _t('разговора'), _t('разговоров')) +
-              _t('. Только на вашем телефоне.')
-            : _t('Место для мыслей и разговоров.')
-      );
+      text(subtitle, describe(rows.length));
       if (!rows.length) return empty();
       populate(rows, today);
+      if (anchor) {
+        const index = entries.findIndex((entry) => entry.id === anchor.id);
+        if (index >= 0) {
+          screen.scrollTop += entries[index].node.getBoundingClientRect().top - top;
+          const reveal = entries[index + (older ? 1 : -1)];
+          if (reveal && (extend || newer)) reveal.node.focus({ preventScroll: true });
+          return;
+        }
+      }
       const restore =
         extend && entries.length > previousCount
           ? entries[previousCount]
           : active && entries.find((entry) => entry.id === active);
       if (restore) restore.node.focus({ preventScroll: true });
     }
-    return { render };
+    return { render, reset, page: () => page };
   }
   window.PocketLibrary = Object.freeze({ create });
 })();

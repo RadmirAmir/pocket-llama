@@ -146,32 +146,22 @@ public final class VoiceQueries {
         return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
-    public JSONObject library(String query, int limit) throws Exception {
-        limit = Math.max(50, Math.min(2000, limit));
+    public JSONObject library(String query, int limit, int offset) throws Exception {
+        limit = Math.max(50, Math.min(200, limit));
+        offset = Math.max(0, offset);
         if (query.length() > 200) query = query.substring(0, 200);
-        String where =
-                query.isEmpty()
-                        ? ""
-                        : " WHERE m.title_fold LIKE ? ESCAPE '\\' OR EXISTS(SELECT 1 FROM turns t"
-                              + " LEFT JOIN edits e ON e.mid=t.mid AND e.idx=t.idx WHERE t.mid=m.id"
-                              + " AND COALESCE(e.text_fold,t.text_fold) LIKE ? ESCAPE '\\')";
-        String like = pattern(query), next = Integer.toString(limit + 1);
-        String[] args = query.isEmpty() ? new String[] {next} : new String[] {like, like, next};
+        String next = Integer.toString(limit + 1), skip = Integer.toString(offset);
+        String[] args;
+        if (query.isEmpty()) args = new String[] {next, skip};
+        else {
+            String like = pattern(query);
+            args = new String[] {like, like, next, skip};
+        }
         JSONArray rows = new JSONArray();
         boolean more = false;
         try (Cursor c =
                 store.getReadableDatabase()
-                        .rawQuery(
-                                "SELECT"
-                                    + " m.id,m.title,m.created,m.samples,m.state,m.progress,m.asr_done,length(m.summary)>0,(SELECT"
-                                    + " count(DISTINCT COALESCE(e.speaker,t.speaker)) FROM turns t"
-                                    + " LEFT JOIN edits e ON e.mid=t.mid AND e.idx=t.idx WHERE"
-                                    + " t.mid=m.id AND"
-                                    + " COALESCE(e.speaker,t.speaker)>0),m.video_platform,m.video_url<>''"
-                                    + " FROM meetings m"
-                                        + where
-                                        + " ORDER BY m.created DESC LIMIT ?",
-                                args)) {
+                        .rawQuery(VoiceLibrarySql.select(!query.isEmpty()), args)) {
             while (c.moveToNext()) {
                 if (rows.length() >= limit) {
                     more = true;
@@ -203,6 +193,6 @@ public final class VoiceQueries {
                                 c.getInt(10) > 0));
             }
         }
-        return object("items", rows, "more", more, "query", query);
+        return object("items", rows, "more", more, "offset", offset, "query", query);
     }
 }

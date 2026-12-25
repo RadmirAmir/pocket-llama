@@ -366,7 +366,10 @@ public final class AndroidVideoRegression {
         try (VoiceStore store = new VoiceStore(c)) {
             check(store.getWritableDatabase().getVersion() == 4, "fresh schema 4 opens");
             check(
-                    new VoiceQueries(store, "test").library("", 100).getJSONArray("items").length()
+                    new VoiceQueries(store, "test")
+                                    .library("", 100, 0)
+                                    .getJSONArray("items")
+                                    .length()
                             == 0,
                     "fresh database starts empty");
         }

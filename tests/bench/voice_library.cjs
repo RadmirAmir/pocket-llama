@@ -31,7 +31,18 @@ function init({ size, language, translations }) {
       if (action === 'snapshot') {
         sample.snapshots++;
         sample.limit = args.limit;
-        if (args.library) value.library = { items: sample.items, more: sample.more, query: args.query || '' };
+        if (args.library) {
+          const filtered = !args.query
+            ? sample.items
+            : sample.items.filter((item) => item.title === args.query);
+          const offset = args.offset || 0;
+          value.library = {
+            items: filtered.slice(offset, offset + args.limit),
+            more: sample.more || filtered.length > offset + args.limit,
+            offset,
+            query: args.query || ''
+          };
+        }
       }
       if (action === 'detail') {
         sample.detail = args.id;
@@ -49,6 +60,11 @@ run(async (open) => {
     const size = 100;
     const page = await open('studio', init, { size, language });
     await page.waitForSelector('.meeting-row');
+    if (!process.argv.includes('--reference')) {
+      assert.equal(await page.locator('#libraryList').getAttribute('aria-live'), null);
+      assert.equal(await page.locator('#librarySubtitle').getAttribute('role'), 'status');
+      assert((await page.getByRole('heading', { level: 2 }).count()) > 0);
+    }
     await page.evaluate(() => document.fonts.ready);
     const result = await page.evaluate(async () => {
       const list = document.getElementById('libraryList');
@@ -144,6 +160,77 @@ run(async (open) => {
     }
     await page.close();
   }
+  if (process.argv.includes('--reference')) return;
+  const page = await open('studio', init, { size: 2051, language: 'ru' });
+  await page.waitForSelector('.meeting-row');
+  const traversal = await page.evaluate(async () => {
+    const list = document.getElementById('libraryList');
+    const screen = document.getElementById('libraryScreen');
+    const rows = () => Array.from(list.querySelectorAll('.meeting-row'));
+    const settle = async () => {
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+    };
+    const ids = new Set();
+    let largest = 0,
+      counted = 0,
+      shifted = 0;
+    for (let page = 0; page < 24; page++) {
+      const current = rows();
+      current.forEach((row) => ids.add(row.dataset.id));
+      largest = Math.max(largest, current.length);
+      const next = list.querySelector('button.library-older');
+      if (!next) break;
+      next.focus();
+      next.scrollIntoView({ block: 'end' });
+      const anchor = current[current.length - 1];
+      const pos = anchor.getBoundingClientRect().top;
+      const id = anchor.dataset.id;
+      next.click();
+      next.click(); // fast taps cannot skip an unseen window
+      await settle();
+      const same = rows().find((row) => row.dataset.id === id);
+      if (!same) throw new Error('Lost page anchor ' + id);
+      shifted = Math.max(shifted, Math.abs(pos - same.getBoundingClientRect().top));
+      counted++;
+    }
+    const last = rows().slice(-1)[0].dataset.id;
+    const newer = list.querySelector('button.library-newer');
+    if (!newer) return { counted, largest, seen: ids.size };
+    newer.focus();
+    newer.click();
+    await settle();
+    const returned = rows()[0].dataset.id;
+    const search = document.getElementById('librarySearch');
+    search.value = sample.items[3].title;
+    search.dispatchEvent(new Event('input'));
+    sample.emit('resume');
+    await settle();
+    const found = rows().map((row) => row.dataset.id);
+    document.getElementById('clearSearch').click();
+    await settle();
+    return {
+      counted,
+      largest,
+      seen: ids.size,
+      last,
+      shifted,
+      returned,
+      found,
+      reset:
+        rows().length === 100 && rows()[0].dataset.id === 'id-0' && !list.querySelector('.library-newer'),
+      scroll: screen.scrollTop
+    };
+  });
+  console.log('traversal', traversal);
+  assert.equal(traversal.seen, 2051);
+  assert.equal(traversal.counted, 20);
+  assert.equal(traversal.largest, 200);
+  assert.equal(traversal.last, 'id-2050');
+  assert.equal(traversal.returned, 'id-1800');
+  assert(traversal.shifted <= 2);
+  assert.deepEqual(traversal.found, ['id-3']);
+  assert(traversal.reset);
+  await page.close();
 }).catch((e) => {
   console.error(e);
   process.exitCode = 1;

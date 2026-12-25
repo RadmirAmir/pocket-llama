@@ -12,7 +12,6 @@
   var detailKey = '',
     summaryKey = '',
     turnKey = '',
-    libraryLimit = 100,
     libraryQuery = '',
     transcriptQuery = '',
     turns = [],
@@ -201,19 +200,22 @@
     async read(current, force) {
       const id = screen === 'detail' ? selected : '',
         revision = recordingRevision,
-        query = libraryQuery;
+        query = libraryQuery,
+        page = library.page();
       const data = await call('snapshot', {
         id,
         library: screen === 'library' && (!query || force || localBusy),
         query,
-        limit: libraryLimit
+        limit: page.limit,
+        offset: page.offset
       });
       if (!current()) return false;
       const wasBusy = localBusy;
       localBusy = !!data.busy;
       // An older background snapshot cannot undo a recorder transition.
       if (revision === recordingRevision) observeRecorder(data.recording, data.recordId);
-      if (data.library && screen === 'library' && query === libraryQuery) library.render(data.library, query);
+      if (data.library && screen === 'library' && query === libraryQuery)
+        library.render(data.library, query, page);
       if (data.meeting && id === selected && screen === 'detail') applyMeeting(data.meeting, force);
       updateRecordUI();
       return (
@@ -579,11 +581,7 @@
         el(
           'span',
           '',
-          previous
-            ? _t('Предыдущий конспект')
-            : m.video
-              ? _t('Главное из видео')
-              : _t('Главное из разговора')
+          previous ? _t('Предыдущий конспект') : m.video ? _t('Главное из видео') : _t('Главное из разговора')
         )
       );
       host.append(label);
@@ -1592,8 +1590,7 @@
       if ((state === 'recording' || state === 'paused') && recording) showRecording();
       else openMeeting(id);
     },
-    more() {
-      libraryLimit = Math.min(2000, libraryLimit + 100);
+    reload() {
       poll(true);
     },
     importAudio() {
@@ -1734,6 +1731,10 @@
       window.StudioBack();
       return;
     }
+    if (screen === 'library') {
+      library.reset();
+      $('libraryScreen').scrollTop = 0;
+    }
     navigate('library');
   };
   $('navSettings').onclick = function () {
@@ -1762,6 +1763,7 @@
   $('newRecording').onclick = newRecording;
   $('librarySearch').oninput = function () {
     clearTimeout(searchTimer);
+    library.reset();
     libraryQuery = this.value.trim();
     $('clearSearch').hidden = !libraryQuery;
     searchTimer = setTimeout(function () {
@@ -1770,6 +1772,8 @@
   };
   $('clearSearch').onclick = function () {
     $('librarySearch').value = '';
+    clearTimeout(searchTimer);
+    library.reset();
     libraryQuery = '';
     poll(true);
     $('librarySearch').focus();

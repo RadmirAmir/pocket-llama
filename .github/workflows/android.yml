@@ -35,6 +35,8 @@ jobs:
           python3 tests/test_preview_actions.py
           python3 tests/test_app_assets.py
           python3 tests/test_source_package.py
+      - name: Compare recording pages, speaker counts and searches to the full-query reference
+        run: python3 tests/bench/voice_library_sql.py
       - name: Prepare host test dependency
         run: python3 scripts/prepare-test-deps.py
       - name: Verify the portable ARM CPU dispatcher

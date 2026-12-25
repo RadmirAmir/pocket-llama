@@ -356,7 +356,10 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                     if (a.optBoolean("library"))
                         result.put(
                                 "library",
-                                queries.library(a.optString("query"), a.optInt("limit", 100)));
+                                queries.library(
+                                        a.optString("query"),
+                                        a.optInt("limit", 100),
+                                        a.optInt("offset")));
                     if (!id.isEmpty()) result.put("meeting", queries.meeting(id, false));
                     return result;
                 }
