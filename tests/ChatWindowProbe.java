@@ -18,7 +18,7 @@ public final class ChatWindowProbe extends Instrumentation {
     private String state;
     private boolean compact;
     private int count, missing;
-    private boolean web, composer, editor, enabled, toolbar;
+    private boolean web, composer, editor, enabled, toolbar, input, editable, visibleInput;
     private final Rect bounds = new Rect();
 
     @Override
@@ -76,7 +76,13 @@ public final class ChatWindowProbe extends Instrumentation {
                         + " editor="
                         + editor
                         + " enabled="
-                        + enabled);
+                        + enabled
+                        + " input="
+                        + input
+                        + " editable="
+                        + editable
+                        + " visible="
+                        + visibleInput);
         finish(ok ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
     }
 
@@ -93,6 +99,11 @@ public final class ChatWindowProbe extends Instrumentation {
         web |= name.endsWith("WebView");
         composer |= "composer".equals(id);
         toolbar |= "back".equals(id);
+        if ("input".equals(id) || (id == null && name.endsWith("EditText"))) {
+            input = true;
+            editable |= node.isEditable();
+            visibleInput |= node.isVisibleToUser();
+        }
         if (node.isVisibleToUser()) {
             if ("back".equals(state)) {
                 if ("back".equals(id) && node.isEnabled() && visible(node)) return true;

@@ -72,22 +72,43 @@ class PreviewActions(unittest.TestCase):
         with self.assertRaises(ValueError):
             observer.locate(None, 'unexpected')
 
-    def test_reconnect_only_for_an_unpopulated_virtual_tree(self):
+    @patch('time.sleep')
+    def test_webview_must_finish_loading_and_keep_focus(self, pause):
+        ready = 'PocketBack calls=0 replies=0 ready=true focus=true ime=false finishing=false'
+        for unstable in ('', ready.replace('focus=true', 'focus=false'),
+                         ready.replace('ready=true', 'ready=false'),
+                         ready.replace('finishing=false', 'finishing=true')):
+            with patch.object(probe, 'shell', side_effect=(ready, unstable, ready, ready)) as shell:
+                probe.await_chat_window()
+                self.assertEqual(shell.call_count, 4)
+                self.assertTrue(all(c.args[:2] == ('dumpsys', 'activity') for c in shell.call_args_list))
+            with patch.object(probe, 'shell', return_value=unstable), self.assertRaises(AssertionError):
+                probe.await_chat_window()
+
+    def test_reconnect_only_for_an_unpopulated_control(self):
         empty = ('INSTRUMENTATION_RESULT: pocketTrace=nodes=7 missing=0 web=true toolbar=false '
-                 'composer=false editor=false enabled=false\nINSTRUMENTATION_CODE: 0')
+                 'composer=false editor=false enabled=false input=false editable=false visible=false\n'
+                 'INSTRUMENTATION_CODE: 0')
         ready = ('INSTRUMENTATION_RESULT: pocketBounds=[84,2300][1220,2540]\n'
                  'INSTRUMENTATION_CODE: -1')
         with patch.object(probe, 'shell', side_effect=[empty, ready]) as shell:
             self.assertEqual(observer.locate(shell, 'saved')['bounds'], '[84,2300][1220,2540]')
             self.assertEqual([c.args[-5] for c in shell.call_args_list], ['full', 'compact'])
             self.assertTrue(all(c.args[-2] == 'saved' for c in shell.call_args_list))
-        for value, attempts in [(empty, 2), (empty.replace('editor=false', 'editor=true'), 1),
+        partial = empty.replace('toolbar=false composer=false', 'toolbar=true composer=true')
+        for value, attempts in [(empty, 2), (partial, 2),
+                                (partial.replace('input=false', 'input=true'), 1),
+                                (partial.replace('editor=false', 'editor=true'), 1),
                                 (empty.replace('web=true', 'web=false'), 1),
                                 ('INSTRUMENTATION_RESULT: probeError=RuntimeException\n' + empty, 1)]:
             with patch.object(probe, 'shell', return_value=value) as shell:
                 with self.assertRaises(AssertionError):
                     observer.locate(shell, 'edited')
                 self.assertEqual(shell.call_count, attempts)
+        with patch.object(probe, 'shell', return_value=partial) as shell:
+            with self.assertRaises(AssertionError):
+                observer.locate(shell, 'back')
+            shell.assert_called_once()
 
     def test_editor_must_show_the_saved_draft(self):
         view = {'package': probe.PACKAGE, 'class': 'android.view.View', 'resource-id': 'composer'}

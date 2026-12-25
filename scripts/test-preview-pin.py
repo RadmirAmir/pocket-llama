@@ -439,6 +439,24 @@ def chat_back():
     raise AssertionError('Chat did not take focus with a closed keyboard')
 
 
+def await_chat_window():
+    # onResume can precede decryption, textarea enablement and the first frame.
+    # Attach the observer to the settled window so that it never seeds Chromium's
+    # accessibility cache with a partially constructed form.
+    stable = 0
+    for _ in range(32):
+        state = back_state(shell('dumpsys', 'activity', PACKAGE + '/dev.pocketllama.ChatActivity'))
+        if (state.get('ready') == 'true' and state.get('focus') == 'true'
+                and state.get('finishing') == 'false'):
+            stable += 1
+            if stable == 2:
+                return
+        else:
+            stable = 0
+        time.sleep(.25)
+    raise AssertionError('Chat window did not finish loading with focus')
+
+
 def chat_editor(expected=None, observer=None):
     if observer:
         step = {None: 'new', 'chat42': 'saved', 'chat42x': 'edited'}[expected]
@@ -484,6 +502,8 @@ def chat():
     open_chat = matches('navChat', 'Chat', 'Чат')
     tap(find('chat tab', open_chat))
     await_activity('ChatActivity')
+    if observer:
+        await_chat_window()
     tap(chat_editor(observer=observer))
     shell('input', 'text', 'chat42')
     shell('input', 'keyevent', 'KEYCODE_HOME')
@@ -501,6 +521,8 @@ def chat():
     for iteration in range(3):
         tap(find('chat tab after Back', open_chat))
         await_activity('ChatActivity')
+        if observer:
+            await_chat_window()
         saved = chat_editor(draft, observer)
         if iteration == 1:
             tap(saved)

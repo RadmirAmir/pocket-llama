@@ -43,17 +43,18 @@ def install():
 def locate(shell, state):
     if state not in ('new', 'saved', 'edited', 'back'):
         raise ValueError('Unknown chat step')
-    # A newly attached WebView can expose just its native parent to the first
-    # UiAutomation connection. Reconnect once with compact view reporting only
-    # when no virtual controls appeared. Never replay a tap or a draft edit.
+    # A newly attached WebView can expose its parent or just the landmarks.
+    # Reconnect once only if the target control never appeared. A hidden,
+    # disabled or wrong-value editor is a hard failure. Do not replay actions.
     for mode in ('full', 'compact'):
         report = shell('am', 'instrument', '-w', '-r', '-e', 'tree', mode, '-e', 'state', state, COMPONENT)
         trace = re.search(r'^INSTRUMENTATION_RESULT: pocketTrace=([a-z0-9= ]+)$', report, re.M)
         if trace:
             print('Chat window', state, mode, trace[1], flush=True)
+        absent = 'toolbar=false' if state == 'back' else 'editor=false enabled=false input=false'
         if (not trace or 'probeError=' in report
                 or not re.search(r'^INSTRUMENTATION_CODE: 0$', report, re.M)
-                or 'web=true toolbar=false composer=false editor=false enabled=false' not in trace[1]):
+                or 'web=true' not in trace[1] or absent not in trace[1]):
             break
     bounds = re.search(r'^INSTRUMENTATION_RESULT: pocketBounds=(\[-?\d+,-?\d+\]\[-?\d+,-?\d+\])$',
                        report, re.M)
