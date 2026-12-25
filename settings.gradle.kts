@@ -1,12 +1,27 @@
 pluginManagement {
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    repositories {
+        google()
+        // Hosted builders can share a rate-limited Maven Central egress address.
+        if (System.getenv("POCKET_CENTRAL_MIRROR") == "google") {
+            maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
     resolutionStrategy.eachPlugin {
         if (requested.id.id.startsWith("com.android.")) useModule("com.android.tools.build:gradle:${requested.version}")
     }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories {
+        google()
+        // Hosted builders can share a rate-limited Maven Central egress address.
+        if (System.getenv("POCKET_CENTRAL_MIRROR") == "google") {
+            maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        }
+        mavenCentral()
+    }
 }
 rootProject.name = "PocketLlama"
 include(":app")
