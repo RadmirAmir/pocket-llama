@@ -1,0 +1,91 @@
+"""Private loopback host for synthetic model tests. No proxy or credentials in process arguments."""
+
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+
+
+def verify_model(path, pin):
+    path = Path(path)
+    if path.stat().st_size != pin["bytes"]:
+        raise ValueError("Unexpected fixture length for " + path.name)
+    with path.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != pin["sha256"]:
+            raise ValueError("Unexpected fixture checksum for " + path.name)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class Loopback:
+    def __init__(self):
+        self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        self.key = secrets.token_hex(32)
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.port = sock.getsockname()[1]
+
+    def request(self, route, data=None, timeout=90):
+        req = urllib.request.Request(
+            "http://127.0.0.1:" + str(self.port) + route,
+            data=None if data is None else json.dumps(data).encode(),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key},
+        )
+        with self.http.open(req, timeout=timeout) as reply:
+            return json.load(reply)
+
+
+@contextmanager
+def serve(binary, flags, log_path):
+    client = Loopback()
+    # Android/Linux can read the ephemeral key from a pipe. Other host runners
+    # get a private temporary file which is removed as soon as the loader is ready.
+    pipe = os.path.isdir("/proc/self/fd") and os.name == "posix"
+    with tempfile.TemporaryDirectory(prefix="pocket-test-") as private, Path(log_path).open("wb") as log:
+        key_file = Path(private) / "key"
+        if not pipe:
+            with key_file.open("x", encoding="ascii", newline="\n") as output:
+                output.write(client.key + "\n")
+        command = [
+            binary, *flags, "--host", "127.0.0.1", "--port", str(client.port),
+            "--api-key-file", "/proc/self/fd/0" if pipe else str(key_file),
+            "--device", "none", "--offline", "--no-webui",
+        ]
+        proc = subprocess.Popen(command, stdin=subprocess.PIPE if pipe else subprocess.DEVNULL,
+                                stdout=log, stderr=subprocess.STDOUT)
+        try:
+            if pipe:
+                with proc.stdin as stream:
+                    stream.write((client.key + "\n").encode("ascii"))
+            until = time.monotonic() + 90
+            while True:
+                if proc.poll() is not None:
+                    raise RuntimeError(f"Local engine exited. Check {log_path}")
+                try:
+                    client.request("/props", timeout=2)
+                    break
+                except OSError:
+                    if time.monotonic() >= until:
+                        raise TimeoutError(f"Engine not ready. Check {log_path}") from None
+                    time.sleep(.2)
+            if not pipe:
+                key_file.unlink()
+            yield client, proc
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
