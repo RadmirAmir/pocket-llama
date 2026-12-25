@@ -186,9 +186,13 @@ def aggregate(fixtures_by_name, readings):
 
 
 def run(args, cases):
-    arch = read(HERE / "chat-candidates.json")[args.name]
-    model = args.models / arch["name"]
-    verify_model(model, arch)
+    highlights = args.name == "highlights"
+    if not highlights:
+        if args.server is None or args.models is None:
+            raise ValueError("Provide --server and --models for a model-backed run")
+        arch = read(HERE / "chat-candidates.json")[args.name]
+        model = args.models / arch["name"]
+        verify_model(model, arch)
     jar_sha = read(ROOT / "distribution/test-deps.lock.json")["json"]["sha256"]
     if hashlib.sha256(args.jar.read_bytes()).hexdigest() != jar_sha:
         raise ValueError("Use the project's pinned JSON library")
@@ -199,26 +203,36 @@ def run(args, cases):
         "voice/SummarySource", "voice/MeetingEvidence", "voice/MeetingNotes",
         "voice/VideoSummaryEvidence", "voice/LocalSummary",
     ]
+    runners = [ROOT / "tests/MeetingScenario.java", HERE / "mobile/MeetingBench.java"]
+    if highlights:
+        names.append("voice/TranscriptHighlights")
+        runners.append(HERE / "mobile/HighlightsBench.java")
     files = [src / (s + ".java") for s in names]
     args.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.out) as temp:
         build = Path(temp)
         subprocess.run([
             "javac", "--release", "11", "-encoding", "UTF-8", "-proc:none", "-cp", args.jar,
-            "-d", build, *files, ROOT / "tests/MeetingScenario.java", HERE / "mobile/MeetingBench.java",
+            "-d", build, *files, *runners,
         ], check=True)
         prompts = build / "input.jsonl"
         with prompts.open("w", encoding="utf8") as stream:
             for name, rows in cases.items():
                 stream.write(json.dumps({"name": name, "text": transcript(rows)}) + "\n")
-        flags = generation_flags(model, args.context, 4, 128, 32, summary=True)
-        with serve(args.server, flags, build / "server.log") as (client, proc):
+        java = ["java", "-Dfile.encoding=UTF-8", "-XX:-UsePerfData", "-cp",
+                str(build) + os.pathsep + str(args.jar)]
+        if highlights:
             output = subprocess.check_output([
-                "java", "-Dfile.encoding=UTF-8", "-XX:-UsePerfData", "-cp",
-                str(build) + os.pathsep + str(args.jar), "dev.pocketllama.MeetingBench",
-                str(client.port), str(args.context), prompts,
-            ], input=(client.key + "\n").encode("ascii"), timeout=14400)
-            rss = peak_kib(proc)
+                *java, "-Xmx32m", "dev.pocketllama.HighlightsBench", prompts,
+            ], timeout=180)
+            rss = None
+        else:
+            flags = generation_flags(model, args.context, 4, 128, 32, summary=True)
+            with serve(args.server, flags, build / "server.log") as (client, proc):
+                output = subprocess.check_output([
+                    *java, "dev.pocketllama.MeetingBench", str(client.port), str(args.context), prompts,
+                ], input=(client.key + "\n").encode("ascii"), timeout=14400)
+                rss = peak_kib(proc)
     readings = {}
     for line in output.splitlines():
         result = json.loads(line)
@@ -226,7 +240,7 @@ def run(args, cases):
             raise ValueError("Duplicate case")
         readings[result["case"]] = result
     report = {
-        "model": args.name, "context": args.context, "long": args.long, "peakKiB": rss,
+        "model": args.name, "context": None if highlights else args.context, "long": args.long, "peakKiB": rss,
         "source": {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in zip(names, files)},
         "families": aggregate(cases, readings),
     }
@@ -240,9 +254,9 @@ def main():
     parser.add_argument("--notes", type=Path, required=True)
     parser.add_argument("--long", action="store_true", help="Use whole meetings instead of 20-turn groups")
     parser.add_argument("--engine", type=Path, default=ROOT, help="Trusted source checkout")
-    parser.add_argument("--server", type=Path, required=True)
-    parser.add_argument("--models", type=Path, required=True)
-    parser.add_argument("--name", choices=("fast", "balanced", "quality"), default="balanced")
+    parser.add_argument("--server", type=Path)
+    parser.add_argument("--models", type=Path)
+    parser.add_argument("--name", choices=("fast", "balanced", "quality", "highlights"), default="balanced")
     parser.add_argument("--context", type=int, choices=(2048, 4096), default=2048)
     parser.add_argument("--jar", type=Path, default=ROOT / "build/test-deps/json.jar")
     parser.add_argument("--out", type=Path, default=ROOT / "build/bench/meetings")
