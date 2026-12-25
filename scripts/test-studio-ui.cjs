@@ -906,12 +906,13 @@ function fixture() {
     );
     await page.waitForFunction(
       () =>
-        document.querySelector('#videoAutoSummary').disabled &&
+        !document.querySelector('#videoAutoSummary').disabled &&
         document.querySelector('#videoUrl').value.includes('rutube')
     );
     check(
-      !(await page.locator('#videoAutoSummary').isChecked()),
-      'shared video without model offers transcription'
+      (await page.locator('#videoAutoSummary').isChecked()) &&
+        (await page.locator('#sheetContent').textContent()).includes('Без языковой модели'),
+      'shared video has offline excerpts without a model'
     );
     await page.setViewportSize({ width: 320, height: 640 });
     await page.evaluate(() => {
@@ -924,6 +925,11 @@ function fixture() {
     );
     await page.screenshot({ path: out + '/video-import-dark-large.png' });
     await a11y('video-import-dark-large');
+    await page.locator('#videoAutoSummary').uncheck();
+    check(
+      (await page.locator('#sheetContent').textContent()).includes('только расшифровку'),
+      'explicit transcript only mode'
+    );
     await page.getByRole('button', { name: 'Добавить видео', exact: true }).click();
     await page.locator('#videoSource:not([hidden])').waitFor();
     check(
@@ -931,6 +937,76 @@ function fixture() {
         qa.calls.some((c) => c.action === 'importVideo' && !c.args.summarize && c.args.url.includes('rutube'))
       ),
       'transcription-only share import'
+    );
+    await page.evaluate(() => {
+      Object.assign(qa.meeting, {
+        state: 'ready',
+        asr_done: 1,
+        turnCount: 9,
+        summary: '',
+        summaryTag: 'quick-start',
+        summaryPending: false,
+        summaryCheckpoint: false,
+        has_summary: false,
+        samples: 56000
+      });
+      window.StudioEvents({ type: 'resume', data: {} });
+    });
+    await page.locator('#summaryTab').click();
+    const quick = page.getByRole('button', { name: 'Ключевые реплики', exact: true });
+    await quick.waitFor();
+    await quick.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector('#toast').hidden);
+    await page.screenshot({ path: out + '/quick-choice.png' });
+    await a11y('quick-choice');
+    await quick.click();
+    await page.waitForFunction(() =>
+      qa.calls.some((c) => c.action === 'summarize' && c.args.highlights === true && !c.args.restart)
+    );
+    check(await page.locator('#sheetOverlay').isHidden(), 'quick action avoids downloading a model');
+    await page.evaluate(() => {
+      Object.assign(qa.meeting, {
+        state: 'done',
+        asr_done: 1,
+        turnCount: 9,
+        summary: '## Кратко\n- Выставку откроют в пятницу. [#1]',
+        summaryTag: 'quick-summary',
+        highlights: true,
+        has_summary: true
+      });
+      window.StudioEvents({ type: 'resume', data: {} });
+    });
+    await page.getByText('Ключевые реплики', { exact: true }).waitFor();
+    check(
+      (await page.locator('#summaryContent .source-ref').count()) === 1 &&
+        (await page.getByRole('button', { name: 'Конспект с моделью', exact: true }).count()) === 1,
+      'extract has source navigation and optional upgrade'
+    );
+    await page.waitForFunction(() => document.querySelector('#toast').hidden);
+    await page.screenshot({ path: out + '/quick-video.png' });
+    await a11y('quick-video');
+    await page.evaluate(() => {
+      Object.assign(qa.meeting, {
+        state: 'interrupted',
+        asr_done: 1,
+        summary: '',
+        summaryTag: 'quick-retry',
+        summaryCheckpoint: true,
+        highlights: false,
+        has_summary: false
+      });
+      window.StudioEvents({ type: 'resume', data: {} });
+      qa.calls.length = 0;
+    });
+    await quick.click();
+    await page.getByText('Выбрать реплики вместо конспекта?', { exact: true }).waitFor();
+    check(
+      await page.evaluate(() => !qa.calls.some((c) => c.action === 'summarize')),
+      'paused model work requires explicit replacement'
+    );
+    await page.getByRole('button', { name: 'Выбрать реплики', exact: true }).click();
+    await page.waitForFunction(() =>
+      qa.calls.some((c) => c.action === 'summarize' && c.args.highlights && c.args.restart)
     );
     fs.writeFileSync(out + '/accessibility.json', JSON.stringify(accessibility, null, 2));
     check(

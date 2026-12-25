@@ -33,6 +33,9 @@ import java.util.concurrent.TimeUnit;
 public final class SummaryService extends Service {
     public static final String START = "dev.pocketllama.voice.SUMMARIZE";
     public static final String CANCEL = "dev.pocketllama.voice.CANCEL_SUMMARY";
+    static final String HIGHLIGHTS = "highlights";
+    // Existing 0 (transcript only) and 1 (local model) rows retain their meaning.
+    static final int AUTO_MODEL = 1, AUTO_HIGHLIGHTS = 2;
     private static final int NOTICE = 4;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -62,7 +65,8 @@ public final class SummaryService extends Service {
         VoiceState.id = id;
         VoiceState.busy = true;
         boolean restart = intent.getBooleanExtra("restart", false);
-        executor.execute(() -> run(restart));
+        boolean highlights = intent.getBooleanExtra(HIGHLIGHTS, false);
+        executor.execute(() -> run(restart, highlights));
         return START_NOT_STICKY;
     }
 
@@ -101,7 +105,7 @@ public final class SummaryService extends Service {
         VoiceState.changed();
     }
 
-    private void run(boolean restart) {
+    private void run(boolean restart, boolean highlights) {
         PowerManager.WakeLock wake = null;
         try {
             if (!Vault.ready(this) || PhotoStore.busy(this)) return;
@@ -114,7 +118,8 @@ public final class SummaryService extends Service {
                                             PowerManager.PARTIAL_WAKE_LOCK,
                                             getPackageName() + ":summary");
                     wake.acquire(TimeUnit.HOURS.toMillis(6));
-                    generate(store, restart);
+                    if (highlights) extract(store, restart);
+                    else generate(store, restart);
                 } catch (Exception | OutOfMemoryError failure) {
                     store.state(id, "interrupted", message(failure), 0);
                 }
@@ -140,6 +145,23 @@ public final class SummaryService extends Service {
                         });
             }
         }
+    }
+
+    private void extract(VoiceStore store, boolean restart) throws Exception {
+        check();
+        boolean video = store.videoForSummary(id);
+        boolean english = I18n.language().equals("en");
+        if (!restart && store.summaryPending(id))
+            throw new IOException("Сначала завершите текущую задачу");
+        progress(store, "Выбираем главные реплики…");
+        String result =
+                TranscriptHighlights.select(
+                        new VoiceSummarySource(store, id), video, english, this::check);
+        check();
+        String signature = TranscriptHighlights.signature(video, english);
+        // A cancelled scan has no intermediate work. Keep the existing checkpoints
+        // and result until the new text can be committed together.
+        store.publishHighlights(id, signature, result);
     }
 
     private void generate(VoiceStore store, boolean restart) throws Exception {

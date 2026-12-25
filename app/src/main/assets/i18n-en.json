@@ -1644,5 +1644,20 @@
   "Текст распознан. Сверьте важные цифры со снимком.": "Text recognized. Check important numbers against the image.",
   "На этой странице нет сохранённой разметки.": "No layout has been saved for this page.",
   "Распознать ещё раз": "Recognize again",
-  "Markdown · текст": "Markdown · text"
+  "Markdown · текст": "Markdown · text",
+  "Ключевые реплики": "Key excerpts",
+  "Реплики выбраны автоматически. Сверьте задачи и сроки с записью.": "Excerpts were selected automatically. Check tasks and dates against the recording.",
+  "Конспект с моделью": "Summarize with a model",
+  "Быстрый режим выбирает реплики с отметками времени. Для конспекта с языковой моделью добавьте GGUF в Настройках.": "Quick mode selects timestamped excerpts. To summarize with a language model, add a GGUF file in Settings.",
+  "Выбрать реплики вместо конспекта?": "Select excerpts instead?",
+  "Сохранённые шаги прерванного конспекта удалятся, когда реплики будут готовы. Аудио и текст сохранятся.": "When your excerpts are ready, they will replace the unfinished summary checkpoints. Your audio and transcript will stay intact.",
+  "Выбрать реплики": "Select excerpts",
+  "Выбираем главные реплики…": "Selecting key excerpts…",
+  "Без языковой модели, по тексту видео": "From the transcript, without a language model",
+  "Выберем ключевые реплики из разных частей видео. Их можно прослушать.": "We'll select excerpts from across the video. You can listen to them.",
+  "Сохраним только расшифровку и звук. Конспект можно создать позже.": "Only the transcript and audio will be saved. You can summarize them later.",
+  "Неверная реплика в расшифровке": "Invalid transcript entry",
+  "Расшифровка изменилась": "Transcript has changed",
+  "Выбрать ключевые реплики": "Select key excerpts",
+  "Выберите главное из расшифровки. Каждая ссылка откроет нужный момент видео.": "Find highlights in the transcript. Each link takes you to that moment in the video."
 }

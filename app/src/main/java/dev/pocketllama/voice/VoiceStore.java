@@ -312,8 +312,8 @@ public final class VoiceStore extends SQLiteOpenHelper {
     }
 
     /**
-     * Read status and its dependent flags at one SQLite snapshot. The UI needs source types.
-     * Keep import handles and full video URLs inside native open, download and export operations.
+     * Read status and its dependent flags at one SQLite snapshot. The UI needs source types. Keep
+     * import handles and full video URLs inside native open, download and export operations.
      */
     JSONObject studio(String id) throws JSONException {
         return meeting(
@@ -358,7 +358,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 getReadableDatabase()
                         .rawQuery(
                                 "SELECT asr_done, video_url<>'', EXISTS(SELECT 1 FROM turns WHERE"
-                                    + " mid=m.id) FROM meetings m WHERE id=?",
+                                        + " mid=m.id) FROM meetings m WHERE id=?",
                                 new String[] {id})) {
             if (!c.moveToFirst()) throw new IOException("Запись не найдена");
             if (c.getInt(0) == 0) throw new IOException("Сначала завершите распознавание");
@@ -592,11 +592,21 @@ public final class VoiceStore extends SQLiteOpenHelper {
         }
     }
 
+    /** Save a completed extract without exposing a pending job on cancellation or process death. */
+    public void publishHighlights(String id, String signature, String result) throws Exception {
+        commitSummary(id, signature, result, true);
+    }
+
     public void publishSummary(String id, String signature, String result) throws Exception {
+        commitSummary(id, signature, result, false);
+    }
+
+    private void commitSummary(String id, String signature, String result, boolean highlights)
+            throws Exception {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            if (!signature.equals(note(id, PENDING_SUMMARY, 0))
+            if ((!highlights && !signature.equals(note(id, PENDING_SUMMARY, 0)))
                     || result == null
                     || result.trim().isEmpty()) throw new IOException("Задача прервана");
             ContentValues values = new ContentValues();
@@ -609,10 +619,12 @@ public final class VoiceStore extends SQLiteOpenHelper {
                     "detail", "Конспект готов. Ссылки [#] ведут к номерам реплик в расшифровке.");
             if (db.update("meetings", values, "id=? AND state='summarizing'", new String[] {id})
                     != 1) throw new IOException("Задача прервана");
-            db.delete(
-                    "notes",
-                    "mid=? AND pass=? AND idx=0",
-                    new String[] {id, Integer.toString(PENDING_SUMMARY)});
+            if (highlights) db.delete("notes", "mid=?", new String[] {id});
+            else
+                db.delete(
+                        "notes",
+                        "mid=? AND pass=? AND idx=0",
+                        new String[] {id, Integer.toString(PENDING_SUMMARY)});
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();

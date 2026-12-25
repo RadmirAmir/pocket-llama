@@ -36,10 +36,14 @@ public final class VoiceQueries {
         String summary = job.optString("summary");
         boolean video = job.optInt("video") != 0;
         job.put("video", video);
+        boolean highlights = job.optString("summary_key").startsWith(TranscriptHighlights.PREFIX);
+        job.put("highlights", highlights);
+        job.put("summaryCheckpoint", job.optInt("summaryPending") != 0);
         job.put(
                 "summaryNeedsUpdate",
                 video
                         && !summary.isEmpty()
+                        && !highlights
                         && !job.optString("summary_key").startsWith(videoPrefix));
         job.put("imported", video || job.optInt("imported") != 0);
         job.remove("summary_key");
@@ -79,7 +83,7 @@ public final class VoiceQueries {
                 store.getReadableDatabase()
                         .rawQuery(
                                 "SELECT (SELECT count(*) FROM turns p WHERE p.mid=t.mid AND"
-                                    + " p.idx<t.idx) FROM turns t WHERE t.mid=? AND t.idx=?",
+                                        + " p.idx<t.idx) FROM turns t WHERE t.mid=? AND t.idx=?",
                                 new String[] {id, Integer.toString(index)})) {
             if (!c.moveToFirst())
                 throw new IOException(dev.pocketllama.I18n.t("Реплика не найдена"));

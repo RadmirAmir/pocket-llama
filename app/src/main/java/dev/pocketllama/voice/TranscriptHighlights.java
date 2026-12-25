@@ -23,6 +23,12 @@ import java.util.regex.Pattern;
  * model-backed summarizer.
  */
 public final class TranscriptHighlights {
+    static final String PREFIX = "highlights-1|";
+
+    public static String signature(boolean video, boolean english) {
+        return PREFIX + (video ? "video|" : "meeting|") + (english ? "en" : "ru");
+    }
+
     public interface Guard {
         void check() throws Exception;
     }

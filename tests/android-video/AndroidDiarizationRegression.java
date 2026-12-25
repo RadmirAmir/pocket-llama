@@ -255,7 +255,37 @@ public final class AndroidDiarizationRegression {
                         && MeetingRows.checkProjections(store, id),
                 "source URL stays native and a same-length summary replacement invalidates the"
                         + " view");
+        store.startJob(id, "summarizing");
+        String clips =
+                TranscriptHighlights.select(
+                        new VoiceSummarySource(store, id), true, false, () -> {});
+        check(
+                clips.contains("[#") && clips.contains("## Кратко"),
+                "two-pass selection on encrypted rows");
+        String sig = TranscriptHighlights.signature(true, false);
+        store.prepareSummary(id, "old-generation", true);
+        store.note(id, 0, 0, "keep on failure");
+        try {
+            store.publishHighlights(id, sig, "");
+            throw new AssertionError("accepted an empty extract");
+        } catch (IOException expected) {
+            check(
+                    store.summaryPending(id)
+                            && "keep on failure".equals(store.note(id, 0, 0))
+                            && "world".equals(q.meeting(id, "").getString("summary")),
+                    "failed extract preserves checkpoints and display");
+        }
+        store.publishHighlights(id, sig, clips);
+        org.json.JSONObject quotes = q.meeting(id, "");
+        check(
+                quotes.getBoolean("highlights")
+                        && !quotes.getBoolean("summaryNeedsUpdate")
+                        && !quotes.getBoolean("summaryCheckpoint")
+                        && clips.equals(quotes.getString("summary"))
+                        && !store.summaryPending(id),
+                "extract published without stale video refresh prompt");
         values.clear();
+        values.put("summary_key", "");
         values.put("video_url", "");
         values.put("summary", "hello");
         store.update(id, values);

@@ -90,9 +90,9 @@ final class StudioJobs {
                 "Задача прервана. Запись и контрольные точки сохранены; можно продолжить.");
     }
 
-    void summarize(String id, boolean restart) throws Exception {
+    void summarize(String id, boolean restart, boolean highlights) throws Exception {
         requireIdle();
-        if (config.load().modelName.isEmpty())
+        if (!highlights && config.load().modelName.isEmpty())
             throw new IOException(I18n.t("Добавьте модель для конспектов в Настройках"));
         if (!store.transcribed(id))
             throw new IOException(I18n.t("Сначала завершите распознавание"));
@@ -100,6 +100,7 @@ final class StudioJobs {
                 id,
                 new Intent(context, SummaryService.class)
                         .setAction(SummaryService.START)
+                        .putExtra(SummaryService.HIGHLIGHTS, highlights)
                         .putExtra("restart", restart),
                 "Задача прервана. Запись и контрольные точки сохранены; можно продолжить.");
     }
@@ -108,7 +109,8 @@ final class StudioJobs {
         requireIdle();
         String url = VideoUrl.parse(a.optString("url"));
         boolean automatic = a.optBoolean("summarize", true);
-        if (automatic && config.load().modelName.isEmpty())
+        boolean highlights = a.optBoolean(SummaryService.HIGHLIGHTS);
+        if (automatic && !highlights && config.load().modelName.isEmpty())
             throw new IOException(
                     I18n.t("Добавьте GGUF в Настройках или выберите только расшифровку"));
         String video =
@@ -121,7 +123,11 @@ final class StudioJobs {
         values.put("video_url", url);
         values.put("video_platform", VideoUrl.host(url));
         values.put("video_stage", "queued");
-        values.put("auto_summary", automatic ? 1 : 0);
+        values.put(
+                "auto_summary",
+                !automatic
+                        ? 0
+                        : highlights ? SummaryService.AUTO_HIGHLIGHTS : SummaryService.AUTO_MODEL);
         store.update(video, values);
         startVideo(video);
         return object("id", video);

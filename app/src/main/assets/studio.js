@@ -274,6 +274,8 @@
       meeting.summaryTag,
       meeting.summaryNeedsUpdate,
       meeting.summaryPending,
+      meeting.summaryCheckpoint,
+      meeting.highlights,
       meeting.state,
       meeting.asr_done,
       !!meeting.turnCount,
@@ -388,7 +390,13 @@
         el(
           'span',
           '',
-          previous ? _t('Предыдущий конспект') : m.video ? _t('Главное из видео') : _t('Главное из разговора')
+          previous
+            ? _t('Предыдущий конспект')
+            : m.highlights
+              ? _t('Ключевые реплики')
+              : m.video
+                ? _t('Главное из видео')
+                : _t('Главное из разговора')
         )
       );
       host.append(label);
@@ -399,7 +407,9 @@
       note.append(
         icon('info'),
         document.createTextNode(
-          _t('Конспект составлен моделью. Проверьте важные детали по ссылкам на реплики.')
+          m.highlights
+            ? _t('Реплики выбраны автоматически. Сверьте задачи и сроки с записью.')
+            : _t('Конспект составлен моделью. Проверьте важные детали по ссылкам на реплики.')
         )
       );
       var footer = el('div', 'summary-footer');
@@ -421,7 +431,7 @@
       if (!busyState(m.state))
         footer.append(
           button(
-            _t('Создать заново'),
+            m.highlights ? _t('Конспект с моделью') : _t('Создать заново'),
             'text-button',
             function () {
               startSummary(true);
@@ -492,10 +502,14 @@
     panelEmpty(
       host,
       'spark',
-      _t('Суть разговора.'),
-      _t('Главные мысли, решения и следующие шаги — в коротком конспекте со ссылками на источник.'),
+      m.video ? _t('Главное из видео') : _t('Суть разговора.'),
+      m.video
+        ? _t('Выберите главное из расшифровки. Каждая ссылка откроет нужный момент видео.')
+        : _t('Главные мысли, решения и следующие шаги — в коротком конспекте со ссылками на источник.'),
       _t('Создать конспект'),
-      startSummary
+      startSummary,
+      _t('Ключевые реплики'),
+      startHighlights
     );
     var hint = el('div', 'inline-hint');
     hint.append(
@@ -503,7 +517,9 @@
       el(
         'span',
         '',
-        _t('Для конспекта используется ваша локальная модель. Впервые её нужно добавить в Настройках.')
+        _t(
+          'Быстрый режим выбирает реплики с отметками времени. Для конспекта с языковой моделью добавьте GGUF в Настройках.'
+        )
       )
     );
     host.append(hint);
@@ -600,10 +616,39 @@
     }
     await perform('process', { id: selected, diarize: !!meeting.diarize, expected: meeting.expected || 0 });
   }
+  function startHighlights() {
+    if (!meeting || meeting.summary || busyState(meeting.state)) return;
+    const id = selected,
+      restart = !!meeting.summaryCheckpoint;
+    const begin = () => {
+      if (
+        !visible() ||
+        screen !== 'detail' ||
+        id !== selected ||
+        !meeting ||
+        meeting.summary ||
+        busyState(meeting.state)
+      )
+        return;
+      return perform('summarize', { id, restart, highlights: true });
+    };
+    if (restart)
+      confirmSheet(
+        _t('Выбрать реплики вместо конспекта?'),
+        _t(
+          'Сохранённые шаги прерванного конспекта удалятся, когда реплики будут готовы. Аудио и текст сохранятся.'
+        ),
+        _t('Выбрать реплики'),
+        begin
+      );
+    else return begin();
+  }
   async function startSummary(restart) {
     if (!meeting) return;
+    const id = selected;
     try {
       var c = await call('config');
+      if (!visible() || screen !== 'detail' || id !== selected || !meeting) return;
       if (!c.config.modelName) {
         modelNeededSheet();
         return;
@@ -621,7 +666,13 @@
     try {
       await call(action, args);
       closeSheet();
-      toast(action === 'summarize' ? _t('Собираем конспект на телефоне') : _t('Начинаем распознавание'));
+      toast(
+        action === 'summarize'
+          ? args.highlights
+            ? _t('Выбираем главные реплики…')
+            : _t('Собираем конспект на телефоне')
+          : _t('Начинаем распознавание')
+      );
       refresh.follow(250);
     } catch (e) {
       fail(e);
@@ -799,6 +850,7 @@
         _t('Различать спикеров'),
         _t('Полезно для интервью; обработка займёт больше времени')
       );
+    let highlights = false;
     automatic.disabled = true;
     var hint = el('p', 'video-model-hint', _t('Проверяем модель…')),
       issue = el('p', 'video-inline-error');
@@ -821,6 +873,7 @@
           var result = await call('importVideo', {
             url: input.value.trim(),
             summarize: automatic.checked,
+            highlights: automatic.checked && highlights,
             diarize: diarize.checked
           });
           closeSheet();
@@ -852,24 +905,23 @@
     openSheet(_t('Видео по ссылке'), box);
     try {
       var config = await call('config');
-      var hasModel = !!config.config.modelName;
-      automatic.disabled = !hasModel;
-      automatic.checked = hasModel;
-      hint.textContent = hasModel
-        ? _t('После расшифровки Pocket автоматически соберёт главное.')
-        : _t('Сейчас доступна расшифровка. Для конспекта добавьте GGUF в Настройках.');
-      if (!hasModel)
-        hint.append(
-          button(
-            _t('Добавить модель'),
-            'text-button',
-            function () {
-              closeSheet();
-              navigate('settings');
-            },
-            'cpu'
-          )
-        );
+      highlights = !config.config.modelName;
+      if (highlights) {
+        const label = automatic.parentNode.querySelector('span');
+        label.firstChild.textContent = _t('Выбрать ключевые реплики');
+        label.querySelector('small').textContent = _t('Без языковой модели, по тексту видео');
+      }
+      automatic.disabled = false;
+      automatic.checked = true;
+      function describe() {
+        hint.textContent = !automatic.checked
+          ? _t('Сохраним только расшифровку и звук. Конспект можно создать позже.')
+          : highlights
+            ? _t('Выберем ключевые реплики из разных частей видео. Их можно прослушать.')
+            : _t('После расшифровки Pocket автоматически соберёт главное.');
+      }
+      automatic.onchange = describe;
+      describe();
       submit.disabled = !!config.busy || !!config.importing;
       if (config.busy) hint.textContent = _t('Сначала завершите текущую задачу.');
     } catch (e) {
@@ -1090,7 +1142,9 @@
         navigate('settings');
       })
     );
-    openSheet(_t('Добавим немного смысла.'), box);
+    if (meeting && !meeting.summary)
+      box.append(button(_t('Ключевые реплики'), 'text-button full', startHighlights));
+    openSheet(_t('Конспект с моделью'), box);
   }
   async function newRecording() {
     if (recording) {

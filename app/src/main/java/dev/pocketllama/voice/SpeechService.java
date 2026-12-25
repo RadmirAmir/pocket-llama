@@ -69,7 +69,11 @@ public final class SpeechService extends Service {
             store.startJob(id, "processing");
             began = true;
             checkpoints = new RecognitionCheckpoints(store, id);
-            if (process() && !cancelled) startSummary();
+            int next = process();
+            if (!cancelled
+                    && (next == SummaryService.AUTO_HIGHLIGHTS
+                            || next == SummaryService.AUTO_MODEL))
+                startSummary(next == SummaryService.AUTO_HIGHLIGHTS);
         } catch (Throwable failure) {
             if (began) interrupted(failure);
         } finally {
@@ -86,7 +90,7 @@ public final class SpeechService extends Service {
         }
     }
 
-    private boolean process() throws Exception {
+    private int process() throws Exception {
         PowerManager.WakeLock wake =
                 getSystemService(PowerManager.class)
                         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":speech");
@@ -104,7 +108,7 @@ public final class SpeechService extends Service {
                 recognize(job, path);
                 guard();
                 store.finishRecognition(id);
-                return job.optInt("auto_summary") == 1 && !job.optString("video_url").isEmpty();
+                return job.optString("video_url").isEmpty() ? 0 : job.optInt("auto_summary");
             }
         } finally {
             if (wake.isHeld()) wake.release();
@@ -171,11 +175,12 @@ public final class SpeechService extends Service {
         }
     }
 
-    private void startSummary() {
+    private void startSummary(boolean highlights) {
         try {
             startForegroundService(
                     new Intent(this, SummaryService.class)
                             .setAction(SummaryService.START)
+                            .putExtra(SummaryService.HIGHLIGHTS, highlights)
                             .putExtra("id", id));
         } catch (Exception e) {
             store.state(

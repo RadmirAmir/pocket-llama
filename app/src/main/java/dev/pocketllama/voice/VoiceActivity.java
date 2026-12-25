@@ -413,7 +413,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 break;
             case "summarize":
                 requireVisible();
-                jobs.summarize(id, a.optBoolean("restart"));
+                jobs.summarize(
+                        id, a.optBoolean("restart"), a.optBoolean(SummaryService.HIGHLIGHTS));
                 break;
             case "importVideo":
                 {
