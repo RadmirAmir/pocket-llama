@@ -12,7 +12,7 @@ WEB = frozenset("""
     chat.html chat.css chat.js
     notes.html notes.css notes.js
     photos.html photos.css photos.js
-    studio.html studio.css studio.js studio-settings.js recording-player.js
+    studio.html studio.css studio.js studio-library.js studio-settings.js recording-player.js
     speech.css speech.js voice-profile.js
     native-rpc.js refresh.js i18n.js theme.js design.css fonts/Manrope.ttf
 """.split())

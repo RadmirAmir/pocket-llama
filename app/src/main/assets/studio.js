@@ -9,8 +9,7 @@
     screen = 'library',
     selected = '',
     meeting = null;
-  var libraryKey = '',
-    detailKey = '',
+  var detailKey = '',
     summaryKey = '',
     turnKey = '',
     libraryLimit = 100,
@@ -173,50 +172,15 @@
     return m < 60 ? m + _t(' мин') : Math.floor(m / 60) + _t(' ч ') + (m % 60) + _t(' мин');
   }
   function plural(n, one, few, many) {
+    if (window.PocketI18n.language() === 'en') return n === 1 ? one : many;
     return n % 10 === 1 && n % 100 !== 11
       ? one
       : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
         ? few
         : many;
   }
-  function dateGroup(ms) {
-    var a = new Date(ms),
-      now = new Date();
-    a.setHours(0, 0, 0, 0);
-    now.setHours(0, 0, 0, 0);
-    var d = Math.round((now - a) / 86400000);
-    return d === 0
-      ? _t('Сегодня')
-      : d === 1
-        ? _t('Вчера')
-        : new Date(ms).toLocaleDateString(window.PocketI18n.locale(), {
-            day: 'numeric',
-            month: 'long',
-            year: a.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
-          });
-  }
   function busyState(s) {
     return ['recording', 'paused', 'preparing', 'processing', 'summarizing', 'downloading'].indexOf(s) >= 0;
-  }
-  function statusLabel(m) {
-    if (m.state === 'downloading') return _t('Загружаем аудио');
-    return m.state === 'recording'
-      ? _t('Идёт запись')
-      : m.state === 'paused'
-        ? _t('На паузе')
-        : m.state === 'summarizing'
-          ? _t('Создаём конспект')
-          : m.state === 'preparing' || m.state === 'processing'
-            ? _t('Распознаём · ') + Math.round((m.progress || 0) * 100) + '%'
-            : m.state === 'interrupted'
-              ? _t('Можно продолжить')
-              : m.state === 'error'
-                ? _t('Нужна проверка')
-                : m.has_summary
-                  ? _t('Есть конспект')
-                  : m.asr_done
-                    ? _t('Распознано')
-                    : _t('Аудиозапись');
   }
   function observeRecorder(running, id) {
     const confirmed = running && startingUntil !== 0;
@@ -249,7 +213,7 @@
       localBusy = !!data.busy;
       // An older background snapshot cannot undo a recorder transition.
       if (revision === recordingRevision) observeRecorder(data.recording, data.recordId);
-      if (data.library && screen === 'library' && query === libraryQuery) renderLibrary(data.library);
+      if (data.library && screen === 'library' && query === libraryQuery) library.render(data.library, query);
       if (data.meeting && id === selected && screen === 'detail') applyMeeting(data.meeting, force);
       updateRecordUI();
       return (
@@ -279,110 +243,6 @@
     closeSheet();
     if (next === 'settings') settings.refresh(true);
     else poll(true);
-  }
-  function renderLibrary(data) {
-    var key = JSON.stringify(data);
-    if (key === libraryKey) return;
-    libraryKey = key;
-    var host = $('libraryList'),
-      rows = data.items || [];
-    host.textContent = '';
-    $('clearSearch').hidden = !libraryQuery;
-    if (!libraryQuery) {
-      $('librarySubtitle').textContent = rows.length
-        ? rows.length +
-          (data.more ? '+' : '') +
-          ' ' +
-          plural(rows.length, _t('разговор'), _t('разговора'), _t('разговоров')) +
-          _t('. Только на вашем телефоне.')
-        : _t('Место для мыслей и разговоров.');
-    } else $('librarySubtitle').textContent = _t('Ищем в названиях и расшифровках.');
-    if (!rows.length) {
-      if (libraryQuery) {
-        var empty = el('div', 'search-empty');
-        empty.append(
-          icon('search'),
-          el('h2', '', _t('Пока ничего не нашлось')),
-          el('p', '', _t('Попробуйте другое слово или название.'))
-        );
-        host.appendChild(empty);
-      } else {
-        var blank = el('div', 'empty-library'),
-          art = el('div', 'empty-art');
-        ['audio', 'spark'].forEach(function (ic) {
-          var paper = el('div', 'paper');
-          paper.append(icon(ic), el('i', 'paper-line'), el('i', 'paper-line short'));
-          art.appendChild(paper);
-        });
-        blank.append(
-          art,
-          el('h2', '', _t('Начните с разговора')),
-          el('p', '', _t('Идея, встреча или лекция — запишите сейчас, вернитесь к главному позже.')),
-          button(
-            _t('Или добавьте готовую запись'),
-            'text-button',
-            function () {
-              call('importAudio').catch(fail);
-            },
-            'import'
-          )
-        );
-        host.appendChild(blank);
-      }
-      return;
-    }
-    var lastGroup = '';
-    rows.forEach(function (m) {
-      var group = dateGroup(m.created);
-      if (group !== lastGroup) {
-        host.appendChild(el('div', 'date-group', group));
-        lastGroup = group;
-      }
-      var row = button('', 'meeting-row', function () {
-        if ((m.state === 'recording' || m.state === 'paused') && recording) showRecording();
-        else openMeeting(m.id);
-      });
-      row.dataset.id = m.id;
-      var working = busyState(m.state),
-        glyph = el('span', 'meeting-glyph ' + (working ? 'working' : m.has_summary ? 'finished' : ''));
-      glyph.appendChild(icon(working ? 'audio' : m.video ? 'play' : m.has_summary ? 'file' : 'audio'));
-      var copy = el('div', 'meeting-copy'),
-        sub = el('div', 'meeting-subtitle');
-      copy.append(el('div', 'meeting-name', m.title));
-      sub.append(
-        el(
-          'span',
-          '',
-          new Date(m.created).toLocaleTimeString(window.PocketI18n.locale(), {
-            hour: '2-digit',
-            minute: '2-digit'
-          })
-        ),
-        el('span', '', '·'),
-        el('span', '', durationText(m.samples))
-      );
-      if (m.speakers > 1)
-        sub.append(
-          el('span', '', '·'),
-          el('span', '', m.speakers + ' ' + plural(m.speakers, _t('голос'), _t('голоса'), _t('голосов')))
-        );
-      sub.append(
-        el('span', '', '·'),
-        el('span', 'meeting-status ' + (working ? 'working' : ''), statusLabel(m))
-      );
-      copy.append(sub);
-      var arrow = icon('chevron');
-      arrow.classList.add('row-chevron');
-      row.append(glyph, copy, arrow);
-      host.appendChild(row);
-    });
-    if (data.more)
-      host.appendChild(
-        button(_t('Показать ещё'), 'secondary full', function () {
-          libraryLimit = Math.min(2000, libraryLimit + 100);
-          poll(true);
-        })
-      );
   }
   async function openMeeting(id) {
     refresh.suspend();
@@ -1215,7 +1075,6 @@
           closeSheet();
           selected = '';
           meeting = null;
-          libraryKey = '';
           navigate('library');
           toast(_t('Запись удалена'));
         } catch (e) {
@@ -1382,7 +1241,6 @@
           closeSheet();
           detailKey = summaryKey = turnKey = '';
           loadDetail();
-          libraryKey = '';
           toast(_t('Сохранено'));
         } catch (e) {
           fail(e);
@@ -1720,6 +1578,28 @@
     if (next) next.classList.add('is-playing');
     highlightedTurn = next;
   }
+  const library = window.PocketLibrary.create({
+    $,
+    el,
+    button,
+    icon,
+    text,
+    setIcon,
+    busyState,
+    plural,
+    durationText,
+    open(id, state) {
+      if ((state === 'recording' || state === 'paused') && recording) showRecording();
+      else openMeeting(id);
+    },
+    more() {
+      libraryLimit = Math.min(2000, libraryLimit + 100);
+      poll(true);
+    },
+    importAudio() {
+      call('importAudio').catch(fail);
+    }
+  });
   const player = window.PocketPlayer.create({ $, call, fail, text, time, t: _t, setIcon, highlight });
   var settings = window.PocketSettings.create({
     $,
@@ -1808,7 +1688,6 @@
         }
         updateRecordUI();
         if (wasRecording && !recording) {
-          libraryKey = '';
           setTimeout(function () {
             poll(true);
           }, 150);
@@ -1886,7 +1765,6 @@
     libraryQuery = this.value.trim();
     $('clearSearch').hidden = !libraryQuery;
     searchTimer = setTimeout(function () {
-      libraryKey = '';
       poll(true);
     }, 260);
   };

@@ -89,6 +89,7 @@ jobs:
           node scripts/test-chat-ui.cjs
           node scripts/test-chat-layout.cjs
           node tests/bench/chat_stream.cjs
+          node tests/bench/voice_library.cjs
           node scripts/test-tts-ui.cjs
           node scripts/test-scanner-ui.cjs
           node scripts/test-translations.cjs

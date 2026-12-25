@@ -23,6 +23,7 @@ public final class UiHost {
                     Arrays.asList(
                             "native-rpc.js",
                             "refresh.js",
+                            "studio-library.js",
                             "studio-settings.js",
                             "notes.html",
                             "notes.css",
