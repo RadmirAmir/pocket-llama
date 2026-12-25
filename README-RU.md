@@ -36,8 +36,8 @@
   <tr><th>Записи</th><th>Чат</th><th>Сканер</th></tr>
   <tr>
     <td width="33%"><a href="docs/media/recorder.png"><img src="docs/media/recorder.png" alt="Конспект записи в Pocket со ссылками на исходные реплики"></a></td>
-    <td width="33%"><a href="docs/media/chat.png"><img src="docs/media/chat.png" alt="Локальный чат Pocket с примером обсуждения запуска проекта"></a></td>
-    <td width="33%"><a href="docs/media/scanner.png"><img src="docs/media/scanner.png" alt="Зашифрованная библиотека документов Pocket: сканирование и импорт PDF"></a></td>
+    <td width="33%"><a href="docs/media/chat.png"><img src="docs/media/chat.png" alt="Чат составляет приглашение на фотовыставку"></a></td>
+    <td width="33%"><a href="docs/media/scanner.png"><img src="docs/media/scanner.png" alt="Сканер документов и импорт PDF в Pocket"></a></td>
   </tr>
 </table>
 

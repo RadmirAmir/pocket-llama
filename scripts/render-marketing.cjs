@@ -5,18 +5,24 @@ const {chromium} = require('playwright');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const base = path.resolve(__dirname, '..'), assets = path.join(base, 'app/src/main/assets');
 const out = path.join(base, 'docs/media');
+const galleryOnly = process.argv.includes('--gallery');
+const exhibition = JSON.parse(fs.readFileSync(path.join(__dirname, 'marketing-meeting.json'), 'utf8'));
+const version = JSON.parse(fs.readFileSync(path.join(base, 'distribution/release.json'), 'utf8')).versionName;
 fs.mkdirSync(out, {recursive:true});
 const ID = 'e105e1c0-39f6-4355-a467-dbe017099d7f';
 const english = JSON.parse(fs.readFileSync(path.join(assets, 'i18n-en.json'), 'utf8'));
 const demoEnglish = JSON.parse(fs.readFileSync(path.join(__dirname, 'marketing-en.json'), 'utf8'));
 const paper = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"><rect width="900" height="1200" fill="#fff"/><g fill="#252a27" font-family="sans-serif"><text x="75" y="140" font-size="44">Счёт за услуги</text><text x="75" y="220" font-size="25">15 октября 2026 · № 042</text><path d="M75 270H825" stroke="#ccc"/><text x="75" y="350" font-size="29">Дизайн печатных материалов</text><text x="75" y="410" font-size="29">Подготовка макета · 1 шт.</text><text x="75" y="540" font-size="34">Итого: 5 000 ₽</text><text x="75" y="650" font-size="24">Спасибо за сотрудничество.</text></g></svg>`;
-function studioFixture({id,locale}) {
-  const meeting = {id, asr_language:locale, title:'Планы на большой запуск',created:1792068000000,samples:17280000,state:'done',detail:'Готово',progress:1,diarize:1,expected:0,vad_done:1,speakers_done:1,asr_done:1,turnCount:3,summaryTag:'demo',has_summary:true,names:['Спикер не определён','Аня','Михаил'],summary:'## Главное\n- Открываем ранний доступ в пятницу. [#1]\n- Первый запуск должен занимать три понятных шага. [#2]\n\n## Следующие шаги\n- Аня: подготовить короткую инструкцию. [#3]\n- Михаил: проверить установку на телефоне. [#3]'};
-  const turns = [
-    {index:1,start:0,end:8000,speaker:1,name:'Аня',text:'Давайте откроем ранний доступ в пятницу. Хочется, чтобы люди сразу поняли, зачем им приложение.'},
-    {index:2,start:8200,end:18000,speaker:2,name:'Михаил',text:'Согласен. Первый запуск — три понятных шага: установить, выбрать модель и начать пользоваться.'},
-    {index:3,start:18500,end:27000,speaker:1,name:'Аня',text:'Я подготовлю инструкцию. Михаил, проверь установку на телефоне до четверга.'}
-  ];
+function studioFixture({id,locale,version,demoMeeting}) {
+  const names = locale === 'ru'
+    ? ['Спикер не определён','Спикер 1','Спикер 2']
+    : ['Speaker unknown','Speaker 1','Speaker 2'];
+  const turns = demoMeeting.turns.map(([speaker,start,end,text],i) => ({
+    index:i+1,start:Math.round(start*1000),end:Math.round(end*1000),speaker,name:names[speaker],text
+  }));
+  const meeting = {id,asr_engine:'gigaam-v4-ctc',asr_language:locale,title:demoMeeting.title,created:1792068000000,
+    samples:(turns.at(-1).end+500)*16,state:'done',detail:'Готово',progress:1,diarize:1,expected:0,vad_done:1,speakers_done:1,
+    asr_done:1,turnCount:turns.length,summaryTag:'demo',has_summary:true,names,summary:demoMeeting.summary};
   const config = {modelName:'Qwen3.5-2B-Q5_K_M-3f50d5f8.gguf',projectorName:'',backend:'cpu',contextPerSlot:2048,slots:1,threads:4,gpuLayers:0,budgetMiB:0,systemReserveMiB:1536,unknownKvMiB:1024,port:8080,cacheK:'f16',cacheV:'f16',mmap:true,lan:false,stayAwake:true,strictMemory:false};
   const items = [{...meeting,speakers:2},{...meeting,id:id.slice(0,-1)+'0',title:'Лекция о внимании',samples:24960000,created:1792064400000,has_summary:false,speakers:1},{...meeting,id:id.slice(0,-1)+'1',title:'Идея, которую нельзя забыть',samples:1248000,created:1791981600000,state:'ready',asr_done:0,has_summary:false,speakers:0}];
   window.Studio = {appearance(){return 'light';}, ready(){setTimeout(()=>StudioEvents({type:'boot',data:{screen:'library'}}),0);}, call(request,action,raw){
@@ -25,16 +31,21 @@ function studioFixture({id,locale}) {
     if(action==='detail') value=meeting;
     if(action==='turns') value={id,query:'',offset:0,total:turns.length,turns};
     if(action==='source') value=turns[0];
-    if(action==='config') value={config,models:[{name:config.modelName,bytes:1568476256}],projectors:[],backends:['cpu'],active:false,ready:false,status:'Модель остановлена',availableBytes:4*1073741824,totalBytes:8*1073741824,importing:false,appearance:'light',busy:false,version:'0.9.0'};
+    if(action==='config') value={config,models:[{name:config.modelName,bytes:1568476256}],projectors:[],backends:['cpu'],active:false,ready:false,status:'Модель остановлена',availableBytes:4*1073741824,totalBytes:8*1073741824,importing:false,appearance:'light',busy:false,version};
     setTimeout(()=>StudioEvents({type:'reply',data:{request,value:window.documentationValue(value)}}),0);
   }};
 }
-function chatFixture() {
+function chatFixture({locale}) {
+  const [question, reply] = locale === 'ru'
+    ? ['Пригласи друзей на фотовыставку. В пятницу в 18:00, в библиотеке. Вход свободный.',
+       '**Город глазами друзей**\n\nВ пятницу в 18:00 открываем фотовыставку в библиотеке. Приходите узнать знакомые места и найти новые.\n\nВход свободный. Берите друзей!']
+    : ['Invite friends to a photo exhibition at the library this Friday at 6 pm. Admission is free.',
+       '**Our city through a lens**\n\nJoin us at the library this Friday at 6 pm for the opening of our photo exhibition. See familiar streets from a fresh angle.\n\nAdmission is free. Bring a friend!'];
   window.Pocket={ready(){setTimeout(()=>{
-    PocketEvents({type:'boot',data:window.documentationValue({messages:[
-      {role:'user',id:'demo-user',content:'Помоги составить план встречи по запуску проекта.',view_text:'Помоги составить план встречи по запуску проекта.'},
-      {role:'assistant',id:'demo-assistant',content:'**Три вопроса для команды**\n\n1. Кому помогаем и какую задачу решаем?\n2. Что человек должен успеть за первые пять минут?\n3. Кто отвечает за инструкцию, тестирование и обратную связь?\n\nВ конце зафиксируйте три ближайших действия и сроки.'}
-    ]})});
+    PocketEvents({type:'boot',data:{messages:[
+      {role:'user',id:'demo-user',content:question,view_text:question},
+      {role:'assistant',id:'demo-assistant',content:reply}
+    ]}});
     PocketEvents({type:'state',data:{ready:true,vision:false,model:'Qwen3.5-2B-Q5_K_M-3f50d5f8.gguf',context:2048,backend:'cpu'}});
   },0);},save(){},refresh(){},pick(){},send(){},stop(){},newChat(){},settings(){},back(){},startModel(){},copy(){},report(){}};
 }
@@ -80,7 +91,7 @@ function hero(locale) {
   try {
     const errors=[];
     async function screen(fixture,file,selector,locale){
-      const p=await browser.newPage({viewport:{width:393,height:852},deviceScaleFactor:2});
+      const p=await browser.newPage({viewport:{width:393,height:852},deviceScaleFactor:2,timezoneId:'Europe/Moscow'});
       p.on('pageerror',e=>errors.push(e.message));
       await p.addInitScript(({locale,demo})=>{
         const pairs=Object.entries(demo).sort((a,b)=>b[0].length-a[0].length);
@@ -92,7 +103,7 @@ function hero(locale) {
           return value;
         };
       },{locale,demo:demoEnglish});
-      await p.addInitScript(fixture,{id:ID,locale});
+      await p.addInitScript(fixture,{id:ID,locale,version,demoMeeting:exhibition[locale]});
       await p.addInitScript(({locale,dictionary})=>{
         const bridge=window.Studio||window.Photos||window.Pocket;
         bridge.language=()=>locale;bridge.translations=()=>JSON.stringify(dictionary);
@@ -108,11 +119,15 @@ function hero(locale) {
       await page.screenshot({path:out+'/'+name+(locale==='en'?'-en':'')+'.png'});
     }
     for(const locale of ['ru','en']) {
-      const library=await screen(studioFixture,'studio.html','.meeting-row',locale);
-      await capture(library,'library',locale);
-      await library.locator('#navSettings').click();await library.locator('[data-language=en]').waitFor();await capture(library,'settings',locale);await library.close();
+      if (!galleryOnly) {
+        const library=await screen(studioFixture,'studio.html','.meeting-row',locale);
+        await capture(library,'library',locale);
+        await library.locator('#navSettings').click();await library.locator('[data-language=en]').waitFor();await capture(library,'settings',locale);await library.close();
+      }
       const studio=await screen(studioFixture,'studio.html','.meeting-row',locale);
       await studio.locator('.meeting-row').first().click();await studio.locator('.summary-prose').waitFor();
+      await studio.getByText('GigaAM v4 · RU + EN', {exact:true}).waitFor();
+      await studio.getByText(locale==='en'?'Listen to summary':'Слушать итоги',{exact:true}).first().waitFor();
       await capture(studio,'recorder',locale);await studio.close();
       const chat=await screen(chatFixture,'chat.html','.message.assistant',locale);
       await capture(chat,'chat',locale);await chat.close();
@@ -120,7 +135,7 @@ function hero(locale) {
       await photos.locator('.photo-card img').evaluate(i=>i.decode());
       await capture(photos,'scanner',locale);await photos.close();
     }
-    for(const locale of ['en','ru']){
+    for(const locale of (galleryOnly ? [] : ['en','ru'])){
       const p=await browser.newPage({viewport:{width:1600,height:900},deviceScaleFactor:1});
       await p.goto(url+'/hero-'+locale);await p.evaluate(()=>document.fonts.ready);
       await p.locator('.phone img').first().evaluate(i=>i.decode());
@@ -128,6 +143,7 @@ function hero(locale) {
       await p.screenshot({path:out+'/hero-'+locale+'.png'});await p.close();
     }
     if(errors.length)throw new Error(errors.join('\n'));
-    console.log('Rendered 10 localized UI previews and 2 hero images with synthetic content.');
+    console.log(galleryOnly ? 'Rendered six localized GitHub screenshots.' :
+      'Rendered 10 localized UI previews and 2 hero images with synthetic content.');
   } finally {await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

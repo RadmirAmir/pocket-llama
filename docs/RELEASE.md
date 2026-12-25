@@ -1,17 +1,26 @@
-# Publishing Pocket Llama 0.17.1
+# Publishing Pocket Llama 4.0
 
-The CI download is a separately installed preview. Google Play publication still requires a verified publisher account, production signing, real-device results, supported distribution rights and store declarations.
+The [4.0.0 release](RELEASE-NOTES-4.0.0.md) is the signed GitHub edition. Google Play publication still requires a verified publisher account, production signing, real-device results, supported distribution rights and store declarations.
 
 ## Package and delivery
 
 | Build | Package | Delivery |
 | --- | --- | --- |
-| Community preview | `dev.pocketllama.preview.mobile171` | Non-debuggable ARM64 APK labeled **Pocket Llama 17.1**. Isolated vault and per-build CI test certificate |
-| Community release | `dev.pocketllama` | ARM64 APK. Local speech, speaker labeling, Pokka and PaddleOCR. Optional Surya only under the [community terms](LICENSING.md) |
+| GitHub release | `dev.pocketllama.community` | Pocket Llama 4.0, build 46. Non-debuggable ARM64 APK with an independent signing identity, an isolated vault and the community feature set |
+| Internal CI | `dev.pocketllama.preview.ci400` | Test certificate and disposable vault. Never publish this artifact as 4.0 |
+| Original community channel | `dev.pocketllama` | ARM64 APK. Local speech, speaker labeling, Pokka and PaddleOCR. Optional Surya only under the [community terms](LICENSING.md) |
 | Play release | `dev.pocketllama` | Install-time `speech_pack` for speech, voice and diarization, and `ocr_pack` for OCR. Native code and both UI languages remain in the base. Surya disabled by default |
 | Personal | `dev.pocketllama.memoryfix` | Retain the original private signing key. Keep personal packages and restricted weights out of public distribution |
 
-Chat GGUF weights are separate from all four packages. The installed files are accessed through the same Android asset paths. Build using the [pinned toolchain and preparation steps](BUILDING.md). Never overwrite a release asset or a published tag. Give a new preview using a different test certificate its own installation ID.
+Chat GGUF weights are separate from every package. The installed files are accessed through the same Android asset paths. Build using the [pinned toolchain and preparation steps](BUILDING.md). Never overwrite a release asset or a published tag. Give a new preview using a different test certificate its own installation ID.
+
+## GitHub release verification
+
+The [release job](../.github/workflows/android.yml) compiles Java, Android resources and the manifest from source. Only unchanged assets and ARM64 native components come from the SHA-256 pinned 0.17.1 package. The signed APK is reproducible using the [public signature](../distribution/signatures/4.0.0.json). The private key remains offline. See the [verification commands](BUILDING.md#verify-the-github-apk).
+
+The exact signed APK is installed on an empty Android emulator. The test creates a PIN and exercises return after three and 63 seconds, voice controls, camera, notes and chat. It also force-stops the process, reinstalls the same signed file with `adb install -r` and unlocks the retained vault. This is an identity and data-retention check. A future version still needs an upgrade test using its actual migrations.
+
+The release job requires nine checks, compares the final SHA-256 again and refuses to overwrite an existing tag or release. For another version, regenerate the public signature data on the signing machine, update the pinned release inputs, filenames, version, checksum, tests and notes together, then rebuild and test. Never repurpose a published tag.
 
 ## Publisher settings and signing
 
@@ -19,7 +28,7 @@ Set publisher name, support email, a hosted privacy policy and the HTTPS JSON en
 
 The report endpoint receives a JSON POST with `category` (integer 0–2), `comment` (up to 2,000 UTF-16 units) and `appVersion`. Chat sends an editable, reviewed `answer` (up to 12,000 units). Studio sends a `surface` of `summary` or `speech`. No files or profiles are attached. Accept requests of up to 64,000 bytes, handle HTTPS directly and test success, errors and revocation with synthetic content. See [ReportContent](../app/src/main/java/dev/pocketllama/ReportContent.java) and the [privacy draft](PRIVACY.md).
 
-Keep all keys outside the repository. Release signing reads these environment variables:
+Keep private keys outside the repository. Gradle publisher signing reads the following environment variables.
 
 ```text
 POCKET_KEYSTORE
@@ -30,7 +39,7 @@ POCKET_KEY_PASSWORD
 
 Use Play App Signing with a separate upload key. For the direct bundletool build, pass `--sign` to `scripts/build-play-bundle.py`. This signs the AAB using the environment variables above. The default output is deliberately unsigned. Decide whether to retain an app signing key usable for GitHub APK releases before enrolling. Cross-channel updates require the same package ID and compatible signing identity. Never include an upload or app-signing key in the repository, release ZIP or CI logs.
 
-The public preview certificate is temporary. In-place upgrades require the expected package and a compatible signer, as well as a safe data migration. Keep the accepted [0.13.4 release](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.13.4-rc.1), its evidence, model locks, reconstruction assets and the [frozen source branch](https://github.com/RadmirAmir/pocket-llama/tree/stable/0.13.4-2026-10-25) intact. Source rollback cannot reverse an on-device schema migration. Never uninstall a working vault to try to downgrade it.
+For GitHub updates preserve the 4.0 signing key and its password in secure, independent backups. Verify the certificate against `githubCertificateSha256` in [release.json](../distribution/release.json). A new GitHub build must use a higher version code. Only CI test certificates are disposable. In-place upgrades require the expected package and a compatible signer, as well as a safe data migration. Keep the accepted [0.13.4 release](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.13.4-rc.1), its evidence, model locks, reconstruction assets and the [frozen source branch](https://github.com/RadmirAmir/pocket-llama/tree/stable/0.13.4-2026-10-25) intact. Source rollback cannot reverse an on-device schema migration. Never uninstall a working vault to try to downgrade it.
 
 ## Catalog maintenance
 
@@ -71,7 +80,7 @@ Review [Google Play's AI-generated content policy](https://support.google.com/go
 
 ```sh
 mkdir -p build/bench
-python3 scripts/device_memory.py --package dev.pocketllama.preview.mobile171 \
+python3 scripts/device_memory.py --package dev.pocketllama.community \
   --seconds 180 --interval 5 > build/bench/phone-ocr.json
 ```
 

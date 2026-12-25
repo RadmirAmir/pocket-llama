@@ -1,6 +1,6 @@
 # Pocket Llama privacy policy draft
 
-This draft covers the 0.17.1 Android source. Before publication the publisher must name the organization responsible for the app, its support and deletion contacts, the effective date, and the actual reporting operator, safeguards, purpose and retention period. The isolated preview has no reporting endpoint.
+This draft covers Pocket Llama 4.0.0 for Android. Before publication on Google Play the publisher must name the organization responsible for the app, its support and deletion contacts, the effective date, and the actual reporting operator, safeguards, purpose and retention period. The GitHub edition has no reporting endpoint.
 
 ## Processing on the phone
 

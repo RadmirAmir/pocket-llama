@@ -44,7 +44,7 @@ The app decrypts data as needed while you use it. Private audio stops on leaving
 | Enable the optional LAN API | Other network clients with the API token can access the selected model's HTTP API. There is no TLS on this API. It is off by default and does not expose the recording/document database |
 | Send a voluntary content report | After review, Chat sends the selected answer excerpt. Studio sends the feature name (speech or summary). Both include category, optional comment and app version. No recording, document, profile or history is attached automatically |
 
-**No report endpoint is configured in the public preview.** The source supports configuring one for a publisher. Reports require HTTPS, do not follow redirects, and are not silently queued after a failed send. A publisher enabling reports must disclose the receiving service and retention policy.
+**No report endpoint is configured in the GitHub edition.** The source supports configuring one for a publisher. Reports require HTTPS, do not follow redirects, and are not silently queued after a failed send. A publisher enabling reports must disclose the receiving service and retention policy.
 
 Model downloads verify SHA-256 and use a signed catalog. This checks downloaded bytes against the expected artifact. It does not guarantee that a model's answers are correct or safe.
 
@@ -52,7 +52,7 @@ Model downloads verify SHA-256 and use a signed catalog. This checks downloaded 
 
 There is no cloud sync, cloud vault copy or PIN reset service. Uninstalling the app or clearing its data removes access to the encrypted vault. Android backup is disabled. Export important content while you have access and protect exported copies yourself.
 
-The personal and public packages use separate storage and keys. The 0.17.1 preview has its own package `dev.pocketllama.preview.mobile171` and temporary test certificate. It opens an empty vault alongside your other installations. Compatible updates must preserve the package and signing identity.
+The personal and public packages use separate storage and keys. The GitHub edition of Pocket Llama 4.0 uses `dev.pocketllama.community`, a dedicated signing identity and a separate encrypted vault. [Check the certificate and file SHA-256](RELEASE-NOTES-4.0.0.md). Earlier installations, including 0.13.4, 17 and 17.1, retain their own data. There is no automatic migration. Compatible updates must preserve the package and signing identity.
 
 ## Inspect the implementation
 

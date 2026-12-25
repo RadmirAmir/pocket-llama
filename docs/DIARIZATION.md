@@ -1,14 +1,11 @@
-# Nemotron diarization candidate
+# Speaker labels in Pocket Llama 4.0
 
-Candidate: `0.14.0-nemotron.1`, on `feature/nemotron-diarization`.
-The accepted main version and frozen 0.13.4 baseline are separate.
-
-New recordings use bundled Nemotron 3 Diarization Q8 for automatic detection
-of up to eight speaker channels. Russian transcription still uses GigaAM v3,
-and English transcription still uses Moonshine Streaming Medium. Existing
-recordings retain CAM++ until explicitly restarted with different settings.
-The recognition sheet offers both engines for comparison. CAM++ supports the
-previous optional speaker-count limit; Nemotron infers its own speaker count.
+Both Russian and English transcription use **GigaAM v4**. Speaker labeling runs
+separately. Choose **Nemotron 3 Diarization Q8** for automatic detection of up
+to eight voices. Choose **CAM++** to specify a speaker count. New recordings
+use Nemotron by default unless an explicit count above one is requested.
+Existing CAM++ work is retained until recognition is explicitly restarted
+with different settings. Check speaker labels before relying on them.
 
 ## Runtime and privacy
 
@@ -33,21 +30,26 @@ Nemotron is closed before an ASR model is loaded.
 
 ## Persistence and compatibility
 
-This candidate adds an idempotent column/table extension during database open
-and retains `user_version=4`. The accepted 0.13.4 helper can reopen the encrypted
-database; installation of an older APK still needs Android's version-downgrade
-procedure. Existing rows default to CAM++; new rows explicitly select Nemotron.
+Database setup adds columns and tables idempotently and keeps
+`user_version=4`. Records predating the engine column remain CAM++.
+Version 4.0 uses a separate Android package, so the earlier application keeps
+its own vault. Media format compatibility does not transfer that data.
 Do not change engines while reusing a speaker map or transcription checkpoints.
 Explicit configuration changes/restart clear the incompatible results together.
 
-C++ Sortformer channels are zero-based; Pocket reserves zero for unknown and
-stores channels 1–8. Intervals are clipped to recording duration and retain
-overlaps. One transcript word still has one speaker label: for overlapping
-intervals, the latest onset wins, with channel order as a deterministic tie-break.
-This does not separate overlapping voices into independent audio tracks.
-The accepted older APK does not interpret the new speaker map; finish the
-candidate transcription first or explicitly restart recognition after rollback.
-Completed text, speaker names, edits and source audio retain their existing format.
+C++ Sortformer channels are zero-based. Pocket reserves zero for unknown and
+stores channels 1–8. Intervals are clipped to the recording duration. The
+[word matcher](../app/src/main/java/dev/pocketllama/voice/WordSpeakers.java)
+processes one transcription checkpoint at a time. Each word receives one
+label. Where Nemotron intervals overlap, the latest onset wins, with the
+lower channel number breaking a tie. CAM++ instead weighs observations near
+a window's center. Speaker labels do not split overlapping voices into
+separate audio tracks.
+
+Completed text, speaker names, edits and source audio retain their existing
+format. A recording partly recognized with an older ASR model must start
+recognition again before GigaAM v4 can process it. Keep the original
+installation with its data. See [compatibility](COMPATIBILITY.md).
 
 ## Build and verification
 
@@ -60,17 +62,17 @@ bash scripts/test-voice-core.sh
 Linux host JNI validation uses `scripts/build-diarization.py --host` and
 `tests/NemotronNativeSmoke.java`, with the public 60-second AMI excerpt shipped
 by the pinned dependency. The same Java adapter and encrypted PCM reader run
-the same model used on Android. The AMI excerpt is CC BY 4.0; its reference
+the same model used on Android. The AMI excerpt is CC BY 4.0. Its reference
 annotation and provenance remain in the dependency's `test_files/diar/README.md`.
 
 On 2026-10-26 the two-thread Linux x86_64 JNI run processed the 60-second
 excerpt in 3,934 ms including model load, returned 25 intervals/three channels,
 and passed a fresh silent-stream check. The measured child-process peak RSS was
-215,428 KiB. These are host measurements, not phone speed or a diarization-error
-benchmark. No accuracy improvement over CAM++ is claimed from this smoke test.
+215,428 KiB. These host measurements cover one smoke test. See the
+[model comparison](MOBILE-MODELS-0.17.md) for quality tests and limitations.
 
 The dedicated Android workflow runs real JNI/model/encrypted PCM on Android ART,
-legacy schema 1/2/4 upgrades, candidate/accepted-helper reopening, speaker-zero and
+legacy schema 1/2/4 upgrades, database reopening by older and newer helpers, speaker-zero and
 overlap attribution, transaction rollback, explicit engine switching and restart.
 Its native model run uses x86_64 emulation. ARM64 on a physical Snapdragon,
 MediaTek, Tensor and Exynos device still requires owner testing.

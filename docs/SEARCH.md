@@ -61,5 +61,6 @@ fallback, private-link filtering, verified TLS and certificate rejection,
 consent and cancellation. Live host probes use public synthetic RU news, EN
 news and general queries without mocking responses. The Android probe also
 makes real public news/general requests through the production Bionic CPython
-bridge and checks that search opens no other window. Acceptance results for
-this release are in [validation](VALIDATION-0.13.2.md).
+bridge and checks that search opens no other window. See the [4.0.0 test run](https://github.com/RadmirAmir/pocket-llama/actions/runs/51861966926) and
+[historical 0.13.2 validation](VALIDATION-0.13.2.md). Availability varies with
+the provider and network. An offline chat can still answer without this tool.

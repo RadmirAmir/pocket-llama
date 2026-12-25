@@ -1,8 +1,8 @@
-# Architecture of Pocket Llama 0.17.1
+# Architecture of Pocket Llama 4.0
 
 [Build](BUILDING.md) · [0.17.1 results](MOBILE-UPDATE-0.17.1.md) · [0.17 review](MOBILE-REVIEW-0.17.md) · [Model evaluation](MOBILE-MODELS-0.17.md) · [Release and rollback](RELEASE.md)
 
-The Android app hosts local HTML screens, Java platform code and CPU inference workers. The preview has an independent application ID and vault. The production ID, Keystore aliases, encrypted media formats and the [0.13.4 recovery point](../AGENTS.md) remain separate from preview installation.
+The Android app hosts local HTML screens, Java platform code and CPU inference workers. The GitHub edition uses `dev.pocketllama.community` and a dedicated signing certificate. Its vault is isolated from CI, personal and older public installations. Keystore aliases, encrypted media formats and the [0.13.4 recovery point](../AGENTS.md) remain intact. The 4.0 Android application logic and inference models match the [0.17.1 measurements](MOBILE-UPDATE-0.17.1.md). The package name, label, signature and distribution mechanism changed.
 
 ## Resource ownership
 

@@ -36,7 +36,7 @@ Tap **Listen to summary** or open **Recordings → Read aloud** to paste any tex
   <tr><th>Record</th><th>Chat</th><th>Scan</th></tr>
   <tr>
     <td width="33%"><a href="docs/media/recorder-en.png"><img src="docs/media/recorder-en.png" alt="Pocket recording with a local summary and links to the transcript"></a></td>
-    <td width="33%"><a href="docs/media/chat-en.png"><img src="docs/media/chat-en.png" alt="Pocket local chat with a sample project planning conversation"></a></td>
+    <td width="33%"><a href="docs/media/chat-en.png"><img src="docs/media/chat-en.png" alt="Local chat drafting an invitation to the photo exhibition"></a></td>
     <td width="33%"><a href="docs/media/scanner-en.png"><img src="docs/media/scanner-en.png" alt="Pocket encrypted document library with scan and PDF import controls"></a></td>
   </tr>
 </table>
