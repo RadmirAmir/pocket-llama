@@ -114,6 +114,7 @@ jobs:
           python3 scripts/prepare-test-deps.py
           python3 -m pip install PyMuPDF==1.26.7 openpyxl==3.1.5
           bash scripts/test-scanner-core.sh
+          bash scripts/test-surya-runtime-guards.sh
       - name: Build portable and accelerated ARM64 CPU runtimes
         run: |
           bash scripts/build-native.sh cpu

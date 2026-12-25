@@ -11,6 +11,42 @@ public final class CoreTests {
         check(failed, message);
     }
     private interface Throwing { void run() throws Exception; }
+    private static void boundedStream() throws Exception {
+        // Simulate a model process which writes a huge line, never sending a newline.
+        class LongLine extends Reader {
+            int consumed;
+            final String prefix;
+            LongLine(String prefix) { this.prefix=prefix; }
+            public int read(char[] dst,int at,int n) {
+                n=Math.min(n,2*1024*1024-consumed);
+                if(n==0)return -1;
+                Arrays.fill(dst,at,at+n,'a');
+                for(int i=0;i<n&&consumed+i<prefix.length();i++)dst[at+i]=prefix.charAt(consumed+i);
+                consumed+=n;
+                return n;
+            }
+            public void close(){}
+        }
+        for(String prefix:new String[]{"data: ",": ","event: "}){
+            LongLine input = new LongLine(prefix);
+            rejects(()->new SseReader(input,true).next(),"Bound any unterminated field");
+            check(input.consumed<150000,"Stop reading long SSE fields early: "+input.consumed);
+        }
+        String mixed="\ufeff: ping\r\nid: 1\rdata: Привет\r\ndata:  world\n\r\ndata: [DONE]";
+        for(int cut:new int[]{1,2,5,19,1024}){
+            Reader source=new StringReader(mixed){
+                @Override public int read(char[] dst,int offset,int n)throws IOException{
+                    return super.read(dst,offset,Math.min(cut,n));
+                }
+            };
+            SseReader events=new SseReader(source,true);
+            check("Привет\n world".equals(events.next()),"BOM, CR, CRLF, leading space and multiline");
+            check("[DONE]".equals(events.next())&&events.next()==null,"Explicit terminal marker");
+        }
+        String longPart="data: "+"г".repeat(70000)+"\n";
+        rejects(()->new SseReader(new StringReader(longPart+longPart+"\n")).next(),"Bound accumulated SSE");
+        check("г".repeat(70000).equals(new SseReader(new StringReader(longPart+"\n"),true).next()),"Allow long valid frame");
+    }
     private static void u32(OutputStream o, long n) throws IOException { for (int i = 0; i < 4; i++) o.write((int)(n >>> (8 * i)) & 255); }
     private static void u64(OutputStream o, long n) throws IOException { for (int i = 0; i < 8; i++) o.write((int)(n >>> (8 * i)) & 255); }
     private static void str(OutputStream o, String s) throws IOException { byte[] b = s.getBytes(StandardCharsets.UTF_8); u64(o, b.length); o.write(b); }
@@ -204,6 +240,7 @@ public final class CoreTests {
         rejects(()->TextAttachment.decode(new byte[TextAttachment.MAX_BYTES+1]),"Bound text attachment size");
         rejects(()->TextAttachment.readLimited(new ByteArrayInputStream(new byte[32]),31),"Bound streaming file read");
         check(TextAttachment.readLimited(new ByteArrayInputStream(new byte[32]),32).length==32,"Exact file read boundary");
+        boundedStream();
         SseReader sse=new SseReader(new StringReader(": ping\r\nevent: chunk\r\ndata: first\r\ndata: second\r\n\r\ndata: [DONE]\r\n\r\n"));
         check(sse.next().equals("first\nsecond"),"SSE joins multiline data and skips comments");
         check(sse.next().equals("[DONE]"),"SSE completion sentinel");

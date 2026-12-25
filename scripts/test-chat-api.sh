@@ -10,5 +10,7 @@ javac --add-modules jdk.httpserver -cp "$CHAT_JSON_JAR" -d "$test_dir/classes" \
   "$project_dir/app/src/main/java/dev/pocketllama/core/LoopbackHttp.java" \
   "$project_dir/app/src/main/java/dev/pocketllama/core/GgufMetadata.java" \
   "$project_dir/app/src/main/java/dev/pocketllama/core/GenerationProfile.java" \
-  "$project_dir/app/src/main/java/dev/pocketllama/ChatApi.java" "$project_dir/tests/ChatApiTests.java"
+  "$project_dir/app/src/main/java/dev/pocketllama/ChatApi.java" "$project_dir/tests/ChatApiTests.java" \
+  "$project_dir/tests/android-search/AndroidStreamProbe.java"
 java --add-modules jdk.httpserver -cp "$test_dir/classes:$CHAT_JSON_JAR" ChatApiTests
+java -cp "$test_dir/classes:$CHAT_JSON_JAR" dev.pocketllama.searchtest.AndroidStreamProbe

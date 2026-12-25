@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Private loopback fixture, not an inference engine. Accepts the production CLI/auth contract."""
-import json,sys,time
+import base64,json,sys,time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 
 def arg(name):return sys.argv[sys.argv.index(name)+1]
@@ -17,7 +17,11 @@ class Handler(BaseHTTPRequestHandler):
  def do_POST(self):
   if not self.allowed():return
   body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-  prompt=body['messages'][0]['content'][1]['text']
+  content=body['messages'][0]['content']
+  url=content[0]['image_url']['url']
+  assert url.startswith('data:image/jpeg;base64,')
+  assert base64.b64decode(url.split(',',1)[1],validate=True).startswith(b'\xff\xd8')
+  prompt=content[1]['text']
   self.send_response(200);self.send_header('Content-Type','text/event-stream');self.end_headers()
   raw=('<p>'+('Один повторяющийся фрагмент документа. '*100) if prompt=='repeat' else "<div data-label='Text' data-bbox='0 0 1000 1000'><p>Готовый текст 125 480</p></div>")
   try:

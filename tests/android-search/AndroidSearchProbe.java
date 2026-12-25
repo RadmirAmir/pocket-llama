@@ -47,6 +47,8 @@ public final class AndroidSearchProbe extends Activity {
             // global focus during boot and are unrelated to a search popup.
             android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
             main.post(new Runnable(){public void run(){if(!checkingSearch.get())return;inspectWindows();main.postDelayed(this,50);}});
+            AndroidStreamProbe.main(new String[0]);
+            Log.i("PocketSearchTest","Loopback image stream, UTF-8 and interrupted response passed");
             WebSearch task=new WebSearch(this,()->{});
             JSONObject result=task.search("Pocket native parser fixture","en");
             JSONArray sources=result.getJSONArray("sources");

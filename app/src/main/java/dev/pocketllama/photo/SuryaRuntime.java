@@ -2,7 +2,7 @@ package dev.pocketllama.photo;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.os.SystemClock;
-import android.util.Base64;
+
 import dev.pocketllama.ChatApi;
 import dev.pocketllama.core.*;
 import java.io.*;
@@ -43,16 +43,15 @@ public final class SuryaRuntime implements AutoCloseable {
         return request(input,prompt,structured,table,tokens,task,output,null);
     }
     public String request(Bitmap input,String prompt,boolean structured,boolean table,int tokens,SuryaImageSize.Task task,Output output,Status status)throws Exception {
-        lastMetrics=new JSONObject();long prepareStarted=SystemClock.elapsedRealtime();check.run();if(cancelled||!process.isAlive())throw new IOException("Surya остановлена. Готовые области сохранены");if(status!=null)status.update("prepare","Подготавливаем изображение");int[] size=SuryaImageSize.fit(input.getWidth(),input.getHeight(),task);Bitmap scaled=size[0]==input.getWidth()&&size[1]==input.getHeight()?input:Bitmap.createScaledBitmap(input,size[0],size[1],true);String data;try{byte[] encoded=ScanImages.jpeg(scaled,95);if(encoded.length>7*1024*1024)encoded=ScanImages.jpeg(scaled,85);if(encoded.length>7*1024*1024)throw new IOException("Слишком сложное изображение. Разделите страницу");data="data:image/jpeg;base64,"+Base64.encodeToString(encoded,Base64.NO_WRAP);}finally{if(scaled!=input)scaled.recycle();}
+        lastMetrics=new JSONObject();long prepareStarted=SystemClock.elapsedRealtime();check.run();if(cancelled||!process.isAlive())throw new IOException("Surya остановлена. Готовые области сохранены");if(status!=null)status.update("prepare","Подготавливаем изображение");int[] size=SuryaImageSize.fit(input.getWidth(),input.getHeight(),task);Bitmap scaled=size[0]==input.getWidth()&&size[1]==input.getHeight()?input:Bitmap.createScaledBitmap(input,size[0],size[1],true);byte[] encoded;try{encoded=ScanImages.jpeg(scaled,95);if(encoded.length>7*1024*1024)encoded=ScanImages.jpeg(scaled,85);if(encoded.length>7*1024*1024)throw new IOException("Слишком сложное изображение. Разделите страницу");}finally{if(scaled!=input)scaled.recycle();}
         long prepareMs=SystemClock.elapsedRealtime()-prepareStarted;
-        JSONArray content=new JSONArray().put(new JSONObject().put("type","image_url").put("image_url",new JSONObject().put("url",data))).put(new JSONObject().put("type","text").put("text",prompt));
-        JSONObject body=new JSONObject().put("model",alias).put("messages",new JSONArray().put(new JSONObject().put("role","user").put("content",content))).put("stream",true).put("max_tokens",tokens).put("temperature",0.0).put("top_p",0.1).put("min_p",0).put("repeat_penalty",1.0).put("reasoning_budget_tokens",0).put("reasoning_effort","none").put("chat_template_kwargs",new JSONObject().put("enable_thinking",false)).put("cache_prompt",false).put("return_progress",true).put("stream_options",new JSONObject().put("include_usage",true));
+        JSONObject body=new JSONObject().put("model",alias).put("stream",true).put("max_tokens",tokens).put("temperature",0.0).put("top_p",0.1).put("min_p",0).put("repeat_penalty",1.0).put("reasoning_budget_tokens",0).put("reasoning_effort","none").put("chat_template_kwargs",new JSONObject().put("enable_thinking",false)).put("cache_prompt",false).put("return_progress",true).put("stream_options",new JSONObject().put("include_usage",true));
         if(structured)body.put("response_format",new JSONObject().put("type","json_schema").put("json_schema",new JSONObject().put("name",table?"table":"layout").put("strict",true).put("schema",SuryaProtocol.schema(table))));
         final StringBuilder text=new StringBuilder();final String[] finish={""};final long[] progressAt={0};final Exception[] callbackFailure={null};final SuryaOutputGuard guard=structured?null:new SuryaOutputGuard(task==SuryaImageSize.Task.PAGE);ChatApi api=new ChatApi(port,key,180000);client=api;
         SuryaDeadline deadline=new SuryaDeadline(SuryaDeadline.milliseconds(task),api::cancel);
         try {
             if(status!=null)status.update("input",SuryaInputProgress.message(null));
-            api.stream(body,new ChatApi.Listener(){
+            api.streamImage(body,prompt,encoded,new ChatApi.Listener(){
                 private void fail(Exception e){callbackFailure[0]=e;api.cancel();throw new ProgressFailure(e);}
                 private void tick(){try{check.run();}catch(Exception e){fail(e);}}
                 private void report(String phase,String message){if(status!=null)try{status.update(phase,message);}catch(Exception e){fail(e);}}

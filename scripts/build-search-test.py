@@ -59,7 +59,7 @@ def main():
     diagnostic_bridge.write_text(bridge.replace(quiet, 'int n;while((n=in.read(b))!=-1){android.util.Log.e("PocketSearchRuntime",new String(b,0,n,StandardCharsets.UTF_8));}').replace('new String[]{"server.py"}', 'new String[]{"server.py","fixture-ca.pem","fixture-key.pem"}'))
     sources = [*sorted((java / 'core').glob('*.java')), java / 'ChatApi.java',
                java / 'video/VideoRuntime.java', *sorted(p for p in (java / 'search').glob('*.java') if p.name != 'WebSearch.java'), diagnostic_bridge,
-               ROOT / 'tests/android-search/AndroidSearchProbe.java']
+               ROOT / 'tests/android-search/AndroidSearchProbe.java', ROOT / 'tests/android-search/AndroidStreamProbe.java']
     run('javac', '--release', '11', '-encoding', 'UTF-8', '-cp', android, '-d', classes, *sources)
     run('java', '-cp', tools / 'lib/d8.jar', 'com.android.tools.r8.D8', '--min-api', '29', '--lib', android, '--output', dex, *sorted(classes.rglob('*.class')))
     python_zip = io.BytesIO()
