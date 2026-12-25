@@ -52,6 +52,112 @@ public final class ModelDistributionTests {
                 .getBytes(StandardCharsets.UTF_8);
     }
 
+    private static void catalogMemory(ModelCatalog catalog) {
+        long mib = 1024L * 1024, gib = 1024 * mib;
+        ModelCatalog.Entry fast = catalog.entries.get(0), balanced = catalog.entries.get(1);
+        Set<String> all = new HashSet<>();
+        for (ModelCatalog.Entry entry : catalog.entries) all.add(entry.id);
+        ModelCatalog.Memory galaxy =
+                new ModelCatalog.Memory(7180 * mib, 8 * gib, 4 * gib, 300 * mib, false, false);
+        check(catalog.recommend(galaxy, 22, all) == balanced, "8 GB Galaxy with headroom");
+        check(catalog.recommend(galaxy, 22, Set.of(fast.id)) == fast, "less storage");
+        check(catalog.recommend(galaxy, 22, Set.of()) == null, "no model fits disk");
+        check(catalog.recommend(galaxy, 21, all) == null, "application version bound");
+        ModelCatalog.Memory small =
+                new ModelCatalog.Memory(3584 * mib, 4 * gib, 2 * gib, 200 * mib, false, false);
+        check(
+                catalog.recommend(small, 22, all) == fast && !small.compatible(balanced),
+                "OEM 4 GiB with reserved memory");
+        check(
+                catalog.recommend(
+                                new ModelCatalog.Memory(4 * gib, 0, 2 * gib, 0, false, false),
+                                22,
+                                all)
+                        == fast,
+                "older Android uses kernel total");
+        check(
+                catalog.recommend(
+                                new ModelCatalog.Memory(3584 * mib, 0, 2 * gib, 0, false, false),
+                                22,
+                                all)
+                        == null,
+                "do not guess a higher tier without an Android report");
+        check(
+                catalog.recommend(
+                                new ModelCatalog.Memory(3 * gib, 4 * gib, 2 * gib, 0, false, false),
+                                22,
+                                all)
+                        == null,
+                "no unsupported recommendation");
+        check(
+                catalog.recommend(
+                                new ModelCatalog.Memory(4 * gib, 8 * gib, 4 * gib, 0, false, false),
+                                22,
+                                all)
+                        == fast,
+                "virtual memory cannot qualify for a larger model");
+        check(
+                catalog.recommend(
+                                new ModelCatalog.Memory(12 * gib, 0, gib, 0, false, false), 22, all)
+                        == null,
+                "working set must fit even for fast tier");
+        check(
+                catalog.recommend(
+                                new ModelCatalog.Memory(12 * gib, 0, 8 * gib, 0, true, false),
+                                22,
+                                all)
+                        == null,
+                "Android low memory suppresses recommendations");
+        check(
+                catalog.recommend(
+                                new ModelCatalog.Memory(8 * gib, 0, 4 * gib, 0, false, true),
+                                22,
+                                all)
+                        == fast,
+                "Android low-RAM device preference");
+        check(
+                catalog.recommend(
+                                new ModelCatalog.Memory(
+                                        8 * gib, 0, 3500 * mib, 900 * mib, false, false),
+                                22,
+                                all)
+                        == fast,
+                "threshold can exceed catalog reserve");
+        check(
+                catalog.recommend(
+                                new ModelCatalog.Memory(
+                                        8 * gib,
+                                        0,
+                                        balanced.workingBytes + 512 * mib,
+                                        0,
+                                        false,
+                                        false),
+                                22,
+                                all)
+                        == balanced,
+                "exact margin");
+        check(
+                catalog.recommend(
+                                new ModelCatalog.Memory(
+                                        8 * gib,
+                                        0,
+                                        balanced.workingBytes + 512 * mib - 1,
+                                        0,
+                                        false,
+                                        false),
+                                22,
+                                all)
+                        == fast,
+                "one byte below margin");
+        check(
+                catalog.recommend(
+                                new ModelCatalog.Memory(12 * gib, 0, 10 * gib, 0, false, false),
+                                22,
+                                all)
+                        == balanced,
+                "largest tier always stays explicit");
+    }
+
     public static void main(String[] args) throws Exception {
         Path root = Path.of(args[0]), tmp = Files.createTempDirectory("pocket-download-test-");
         byte[] envelope =
@@ -61,17 +167,7 @@ public final class ModelDistributionTests {
                 Files.readString(root.resolve("app/src/main/assets/model-catalog/public-key.txt"));
         ModelCatalog catalog = ModelCatalog.verify(envelope, publicKey);
         check(catalog.entries.size() == 3, "three pinned models");
-        check(
-                catalog.recommend(8L << 30, 4L << 30, 22).tier.equals("balanced"),
-                "balanced on sufficient memory");
-        check(
-                catalog.recommend(4L << 30, 2L << 30, 22).tier.equals("fast"),
-                "small phone recommendation");
-        check(catalog.recommend(3L << 30, 2L << 30, 22) == null, "no unsupported recommendation");
-        check(
-                catalog.recommend(12L << 30, 1L << 30, 22).tier.equals("fast"),
-                "current memory affects recommendation");
-        check(catalog.recommend(12L << 30, 8L << 30, 21) == null, "app compatibility bound");
+        catalogMemory(catalog);
         JSONObject bad = new JSONObject(new String(envelope, StandardCharsets.UTF_8));
         byte[] payload = Base64.getDecoder().decode(bad.getString("payload"));
         payload[payload.length / 2] ^= 1;

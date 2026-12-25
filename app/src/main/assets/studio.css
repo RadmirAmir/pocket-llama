@@ -29,6 +29,10 @@ html{overflow:hidden}body{overflow:hidden}#app{height:100%;max-width:760px;margi
 
 .catalogue-card{border:1px solid var(--line,#8885);border-radius:20px;padding:20px;margin:12px 0;background:var(--surface,#8881);overflow-wrap:anywhere}
 .catalogue-card.recommended{border-color:var(--accent,#6577c8)}
+.catalogue-card .model-actions button{flex-basis:max-content;max-width:100%;min-height:48px}
+.model-sizes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7rem,100%),1fr));gap:10px;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+.model-sizes dt{font-size:.75rem;line-height:1.45;color:var(--muted)}
+.model-sizes dd{font-size:.9375rem;font-weight:650;font-variant-numeric:tabular-nums;margin:3px 0 0}
 .catalogue-card h3{font-size:1rem;margin:0 0 6px}.catalogue-card p{font-size:.9rem;line-height:1.5;margin:10px 0}
 .catalogue-badge{font-size:.78rem;opacity:.8}.catalogue-warning{font-size:.82rem!important;opacity:.85}
 .catalogue-progress{padding:16px;border-radius:14px;background:var(--surface,#8881);margin:12px 0}.catalogue-progress p{font-size:.85rem}.catalogue-card .model-actions{flex-wrap:wrap}

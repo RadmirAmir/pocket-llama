@@ -676,6 +676,9 @@
             m.id,
             m.title,
             m.description,
+            m.bytes,
+            m.workingBytes,
+            m.license,
             m.installed,
             m.selected,
             m.recommended,
@@ -728,14 +731,18 @@
                     : m.tier === 'quality'
                       ? _t('Больше ресурсов')
                       : _t('Баланс');
-            copy.append(el('span', 'catalogue-badge', badge));
+            copy.append(el('span', 'catalogue-badge', badge + ' · ' + m.license));
             top.append(copy);
             card.dataset.modelId = m.id;
-            card.append(
-              top,
-              el('p', '', window.PocketI18n.status(m.description)),
-              el('div', 'model-caption', bytes(m.bytes) + ' · ' + m.license)
-            );
+            var sizes = el('dl', 'model-sizes');
+            function size(label, value) {
+              var item = el('div');
+              item.append(el('dt', '', label), el('dd', '', value));
+              sizes.append(item);
+            }
+            size(_t('Размер файла'), bytes(m.bytes));
+            if (m.workingBytes > 0) size(_t('ОЗУ для работы'), '≈ ' + bytes(m.workingBytes));
+            card.append(top, el('p', '', window.PocketI18n.status(m.description)), sizes);
             if (window.PocketI18n.status(m.warning))
               card.append(el('p', 'catalogue-warning', window.PocketI18n.status(m.warning)));
             if (!m.hasSpace && !m.installed)

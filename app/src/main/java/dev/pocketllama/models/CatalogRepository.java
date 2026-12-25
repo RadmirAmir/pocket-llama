@@ -12,6 +12,8 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.util.HashSet;
+import java.util.Set;
 
 public final class CatalogRepository {
     private final Context context;
@@ -113,23 +115,35 @@ public final class CatalogRepository {
         return snapshot(MemorySnapshot.capture(context), new ConfigStore(context).load().modelName);
     }
 
+    static ModelCatalog.Memory capacity(MemorySnapshot m) {
+        return new ModelCatalog.Memory(
+                m.totalBytes,
+                m.advertisedBytes,
+                m.availableBytes,
+                m.thresholdBytes,
+                m.lowMemory,
+                m.lowRamDevice);
+    }
+
     /** Use the same RAM and config sample as the surrounding settings. */
     public JSONObject snapshot(MemorySnapshot memory, String selectedName) throws Exception {
         ModelCatalog catalog = load();
         int code = DistributionConfig.code(context);
-        ModelCatalog.Entry recommended =
-                catalog.recommend(memory.totalBytes, memory.availableBytes, code);
+        ModelCatalog.Memory current = capacity(memory);
+        Set<String> withSpace = new HashSet<>();
         long free = new StatFs(root().getPath()).getAvailableBytes();
         JSONArray entries = new JSONArray();
         for (ModelCatalog.Entry e : catalog.entries) {
             boolean installed = installed(e);
             long partial = Math.min(e.bytes, partial(e).length());
+            boolean hasSpace = installed || free >= e.bytes - partial + 256L * 1024 * 1024;
+            if (hasSpace) withSpace.add(e.id);
             String warning =
                     e.minAppCode > code
                             ? "Обновите приложение"
-                            : memory.totalBytes < e.minRamBytes
+                            : !current.compatible(e)
                                     ? "Для этой модели нужно больше оперативной памяти"
-                                    : memory.availableBytes < e.workingBytes
+                                    : !current.hasHeadroom(e)
                                             ? "Перед запуском освободите оперативную память"
                                             : "";
             entries.put(
@@ -142,17 +156,20 @@ public final class CatalogRepository {
                             .put("partial", partial)
                             .put("installed", installed)
                             .put("selected", selectedName.equals(e.filename))
-                            .put("recommended", recommended != null && recommended.id.equals(e.id))
-                            .put(
-                                    "compatible",
-                                    code >= e.minAppCode && memory.totalBytes >= e.minRamBytes)
-                            .put(
-                                    "hasSpace",
-                                    installed || free >= e.bytes - partial + 256L * 1024 * 1024)
+                            .put("workingBytes", e.workingBytes)
+                            .put("compatible", code >= e.minAppCode && current.compatible(e))
+                            .put("hasSpace", hasSpace)
                             .put("warning", warning)
                             .put("source", e.source)
                             .put("license", e.license)
                             .put("context", e.context));
+        }
+        ModelCatalog.Entry recommended = catalog.recommend(current, code, withSpace);
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject row = entries.getJSONObject(i);
+            row.put(
+                    "recommended",
+                    recommended != null && recommended.id.equals(row.getString("id")));
         }
         return new JSONObject()
                 .put("revision", catalog.revision)
@@ -175,7 +192,7 @@ public final class CatalogRepository {
         if (!meta.architecture().equals(e.architecture))
             throw new IOException("Архитектура модели не совпала с каталогом");
         MemorySnapshot memory = MemorySnapshot.capture(context);
-        if (memory.totalBytes < e.minRamBytes)
+        if (!capacity(memory).compatible(e))
             throw new IOException("Для этой модели недостаточно оперативной памяти");
         ConfigStore store = new ConfigStore(context);
         ServerConfig c = store.load();

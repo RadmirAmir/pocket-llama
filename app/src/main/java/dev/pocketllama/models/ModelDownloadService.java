@@ -6,6 +6,7 @@ import android.os.*;
 
 import dev.pocketllama.DistributionConfig;
 import dev.pocketllama.I18n;
+import dev.pocketllama.MemorySnapshot;
 import dev.pocketllama.core.GgufReader;
 import dev.pocketllama.security.GateSession;
 import dev.pocketllama.voice.VoiceActivity;
@@ -143,6 +144,8 @@ public final class ModelDownloadService extends Service {
             ModelCatalog.Entry entry = repo.load().find(run.id);
             if (entry.minAppCode > DistributionConfig.code(this))
                 throw new IOException("Обновите Pocket для этой модели");
+            if (!CatalogRepository.capacity(MemorySnapshot.capture(this)).compatible(entry))
+                throw new IOException("Для этой модели недостаточно оперативной памяти");
             File part = repo.partial(entry);
             run.status =
                     new Status("downloading", run.status.stage, "", part.length(), entry.bytes);

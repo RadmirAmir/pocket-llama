@@ -82,15 +82,49 @@ public final class ModelCatalog {
         throw new IOException("Модель отсутствует в каталоге");
     }
 
-    public Entry recommend(long ram, long available, int appCode) {
+    /** The advertised hardware tier, kernel RAM and current headroom answer different questions. */
+    public static final class Memory {
+        private static final long MIB = 1024L * 1024;
+        private final long capacity, kernel, available, reserve;
+        private final boolean lowRamDevice;
+
+        public Memory(
+                long total,
+                long advertised,
+                long available,
+                long threshold,
+                boolean lowMemory,
+                boolean lowRamDevice) {
+            kernel = Math.max(0, total);
+            // Only use a credible OEM figure. An absent value falls back to the kernel,
+            // without rounding up or counting swap or storage-backed expansion.
+            capacity =
+                    advertised > kernel && advertised - kernel <= Math.min(kernel / 4, 1024 * MIB)
+                            ? advertised
+                            : kernel;
+            this.available = lowMemory ? 0 : Math.max(0, Math.min(kernel, available));
+            reserve = Math.max(512 * MIB, threshold);
+            this.lowRamDevice = lowRamDevice;
+        }
+
+        public boolean compatible(Entry e) {
+            return capacity >= e.minRamBytes && kernel >= e.workingBytes;
+        }
+
+        public boolean hasHeadroom(Entry e) {
+            return compatible(e) && available >= reserve && available - reserve >= e.workingBytes;
+        }
+    }
+
+    /** Selecting and downloading remain manual, even when no model is a good fit right now. */
+    public Entry recommend(Memory memory, int appCode, Set<String> withSpace) {
         Entry fast = null, balanced = null;
-        for (Entry e : entries)
-            if (e.minAppCode <= appCode && ram >= e.minRamBytes) {
-                if (e.tier.equals("fast")) fast = e;
-                if (e.tier.equals("balanced")
-                        && available >= 512L * 1024 * 1024
-                        && available - 512L * 1024 * 1024 >= e.workingBytes) balanced = e;
-            }
+        for (Entry e : entries) {
+            if (e.minAppCode > appCode || !withSpace.contains(e.id) || !memory.hasHeadroom(e))
+                continue;
+            if (e.tier.equals("fast")) fast = e;
+            if (!memory.lowRamDevice && e.tier.equals("balanced")) balanced = e;
+        }
         return balanced != null ? balanced : fast;
     }
 

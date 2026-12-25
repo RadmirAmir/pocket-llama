@@ -165,6 +165,17 @@ const models = JSON.parse(
       (await page.locator('.catalogue-card.recommended').innerText()).includes('2B'),
       'balanced recommendation'
     );
+    const recommended = page.locator('.catalogue-card.recommended');
+    check(
+      (await recommended.locator('dt').allTextContents()).join('|') === 'Размер файла|ОЗУ для работы',
+      'separate size and working set labels'
+    );
+    check(
+      (await recommended.locator('dd').allTextContents()).join('|') === '1,5 ГБ|≈ 2,7 ГБ',
+      'model sizes use binary units and a localized decimal separator'
+    );
+    check((await recommended.innerText()).includes('Apache-2.0'), 'license visible');
+    await recommended.screenshot({ path: out + '/model-ru.png' });
     check(
       await page.getByRole('button', { name: 'Импортировать свой GGUF', exact: true }).isEnabled(),
       'custom import retained'
@@ -336,6 +347,40 @@ const models = JSON.parse(
     });
     const en = page.getByRole('button', { name: 'Cancel import', exact: true });
     await en.waitFor();
+    check(
+      (await recommended.locator('dt').allTextContents()).join('|') === 'File size|RAM needed',
+      'English catalog labels'
+    );
+    check(
+      (await recommended.locator('dd').allTextContents()).join('|') === '1.5 GB|≈ 2.7 GB',
+      'English memory estimate'
+    );
+    check(
+      await recommended.evaluate((n) => n.scrollWidth <= n.clientWidth),
+      'English model fits at 320px, 150% type'
+    );
+    check(
+      await recommended.locator('button').evaluateAll(
+        (buttons) =>
+          buttons.length === 2 &&
+          buttons.every((b) => {
+            const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+            let node;
+            while ((node = walker.nextNode())) {
+              if (!node.data.trim()) continue;
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              if (range.getClientRects().length > 1) return false;
+            }
+            return b.offsetHeight >= 48 && b.scrollWidth <= b.clientWidth;
+          })
+      ),
+      'Download and Source stay readable without breaking words'
+    );
+    await page.setViewportSize({ width: 320, height: 920 });
+    await recommended.evaluate((n) => n.scrollIntoView({ block: 'center' }));
+    await recommended.screenshot({ path: out + '/model-en.png' });
+    await page.setViewportSize({ width: 320, height: 640 });
     await en.scrollIntoViewIfNeeded();
     check(
       (await page.locator('#importBytes').innerText()).includes('64 MB of 256 MB'),
