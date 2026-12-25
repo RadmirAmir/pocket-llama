@@ -88,7 +88,16 @@ public final class RecordingPlaybackTest implements RecordingPlayer.Listener, Au
     public void failed(Exception e) {
         Log.e(
                 "PocketAudioTest",
-                "FAIL encrypted playback step " + stage + " " + e.getClass().getSimpleName());
+                "FAIL encrypted playback step "
+                        + stage
+                        + " "
+                        + e.getClass().getSimpleName()
+                        + " window="
+                        + activity.hasWindowFocus()
+                        + " visible="
+                        + visible()
+                        + " at "
+                        + (e.getStackTrace().length > 0 ? e.getStackTrace()[0] : "unknown"));
         close();
     }
 
@@ -144,7 +153,7 @@ public final class RecordingPlaybackTest implements RecordingPlayer.Listener, Au
                 Log.i(
                         "PocketAudioTest",
                         "PASS cue, cancel while opening, change pending seek, leave, reopen and"
-                            + " resume");
+                                + " resume");
                 player.pause();
                 player.close();
                 JSONObject stale = new JSONObject();

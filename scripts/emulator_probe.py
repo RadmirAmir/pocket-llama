@@ -59,6 +59,13 @@ def observe(package, activity, tag, success, timeout, requires_focus):
             print(*new, sep='\n', flush=True)
             lines += len(new)
         if 'FAIL' in log or 'FATAL EXCEPTION' in log:
+            if requires_focus:
+                focus()
+                # Only report the disposable package's own focus decisions, not system audio logs.
+                events = adb('shell', 'dumpsys', 'audio')
+                for entry in events.splitlines():
+                    if package in entry and 'focus' in entry.lower():
+                        print(entry.strip()[:220], flush=True)
             raise AssertionError(package + ' failed')
         if success in log:
             return

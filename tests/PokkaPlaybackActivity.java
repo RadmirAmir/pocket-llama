@@ -1,6 +1,7 @@
 package dev.pocketllama.tts;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -29,6 +30,7 @@ public final class PokkaPlaybackActivity extends Activity {
     private VoiceEnrollment enrollment;
     private boolean began, paused, resumed, secondPart, top;
     private long started;
+    private boolean foregroundObserved;
 
     @Override
     public void onCreate(Bundle state) {
@@ -46,7 +48,7 @@ public final class PokkaPlaybackActivity extends Activity {
                 Log.i(
                         TAG,
                         "PASS recorder and enrollment reject missing permission before audio"
-                            + " setup");
+                                + " setup");
             }
             SecretKey key = KeyGenerator.getInstance("AES").generateKey();
             profiles = new VoiceProfiles(getNoBackupFilesDir(), () -> key);
@@ -69,43 +71,42 @@ public final class PokkaPlaybackActivity extends Activity {
         main.post(this::waitForFocus);
     }
 
-    // On cold boot, focus may arrive while a permission or system window
-    // is being detached. Sample after the framework has committed focus.
-    private void waitForFocus() {
-        if (began || isDestroyed() || isFinishing()) return;
-        maybeStart();
-        main.postDelayed(this::waitForFocus, 500);
-    }
-
     @Override
     public void onTopResumedActivityChanged(boolean isTop) {
         super.onTopResumedActivityChanged(isTop);
         Log.i(TAG, "Top activity " + isTop);
         top = isTop;
-        maybeStart();
+        if (!isTop) foregroundObserved = false;
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         Log.i(TAG, "Focused window " + hasFocus);
-        if (hasFocus) maybeStart();
+        if (!hasFocus) foregroundObserved = false;
     }
 
-    // API 35+ grants focus only to a top app or an eligible foreground service.
-    // Cold emulator boot can take far longer than a fixed delay after onResume.
-    private void maybeStart() {
-        if (began || !top || !hasWindowFocus() || player == null) return;
-        main.post(
-                () -> {
-                    if (began || !top || !hasWindowFocus() || isDestroyed()) return;
-                    began = true;
-                    Log.i(TAG, "Top activity and window ready for playback");
-                    recording =
-                            new dev.pocketllama.voice.RecordingPlaybackTest(
-                                    this, () -> send(1, "start"));
-                    recording.start();
-                });
+    // On API 35 the window can receive focus before ActivityManager reports a foreground UID,
+    // particularly when a cold emulator recreates the activity during boot. Check both sides of
+    // this boundary on successive samples before the first action. Never retry a playback step.
+    private void waitForFocus() {
+        if (began || isDestroyed() || isFinishing()) return;
+        ActivityManager.RunningAppProcessInfo info = new ActivityManager.RunningAppProcessInfo();
+        ActivityManager.getMyMemoryState(info);
+        boolean ready =
+                top
+                        && hasWindowFocus()
+                        && info.importance
+                                == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+        if (!ready || !foregroundObserved) {
+            foregroundObserved = ready;
+            main.postDelayed(this::waitForFocus, 400);
+            return;
+        }
+        began = true;
+        Log.i(TAG, "Top activity and window ready for playback importance=" + info.importance);
+        recording = new dev.pocketllama.voice.RecordingPlaybackTest(this, () -> send(1, "start"));
+        recording.start();
     }
 
     private void send(long ticket, String action) {
