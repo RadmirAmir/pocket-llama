@@ -6,6 +6,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 CENTRAL = "https://repo.maven.apache.org/maven2/"
 CENTRAL_MIRRORS = ("https://repo1.maven.org/maven2/",
@@ -22,22 +23,59 @@ def matches(path, sha256, size=None):
             and digest(path) == sha256)
 
 
-def _write(response, path, expected, size):
-    if not response.geturl().startswith('https://'):
-        raise ValueError('Insecure dependency redirect')
-    h = hashlib.sha256()
+def _install(stream, target, expected, size):
+    """Verify while streaming. A short read, I/O error or bad hash leaves the old file intact."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
     total = 0
-    with path.open('wb') as output:
-        while chunk := response.read(1024 * 1024):
-            total += len(chunk)
-            if size is not None and total > size:
-                raise ValueError('Oversized dependency: ' + path.name)
-            output.write(chunk)
-            h.update(chunk)
-    if size is not None and total < size:
-        raise http.client.IncompleteRead(b'', size - total)
-    if h.hexdigest() != expected:
-        raise ValueError('Dependency checksum mismatch: ' + path.name)
+    out = tempfile.NamedTemporaryFile(dir=target.parent, prefix=target.name + '.',
+                                      suffix='.part', delete=False)
+    tmp = Path(out.name)
+    try:
+        with out:
+            while chunk := stream.read(256 * 1024):
+                total += len(chunk)
+                if size is not None and total > size:
+                    raise ValueError('Oversized dependency: ' + target.name)
+                out.write(chunk)
+                digest.update(chunk)
+        if size is not None and total < size:
+            raise http.client.IncompleteRead(b'', size - total)
+        if digest.hexdigest() != expected:
+            raise ValueError('Dependency checksum mismatch: ' + target.name)
+        tmp.replace(target)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def install_components(root, files, get_archive):
+    """Restore only missing or stale pinned ARM64 libraries and Java components."""
+    root = Path(root).resolve()
+    needed = []
+    for item in files:
+        target = root / item['path']
+        if not target.is_relative_to(root) or target.resolve() != target:
+            raise ValueError('Invalid component destination')
+        if not matches(target, item['sha256'], item['bytes']):
+            needed.append((target, item))
+    if not needed:
+        return
+    path = get_archive()
+    if path.suffix == '.jar':
+        if len(files) != 1 or files[0].get('entry'):
+            raise ValueError('Expected a standalone Java component')
+        target, item = needed[0]
+        with path.open('rb') as source:
+            _install(source, target, item['sha256'], item['bytes'])
+        return
+    with zipfile.ZipFile(path) as archive:
+        for target, item in needed:
+            name = item.get('entry') or ('classes.jar' if target.suffix == '.jar'
+                                         else 'jni/arm64-v8a/' + target.name)
+            if archive.getinfo(name).file_size != item['bytes']:
+                raise ValueError('Unexpected component size: ' + name)
+            with archive.open(name) as source:
+                _install(source, target, item['sha256'], item['bytes'])
 
 
 def fetch(url, target, sha256, size=None, *, timeout=120):
@@ -53,13 +91,11 @@ def fetch(url, target, sha256, size=None, *, timeout=120):
     for attempt in range(4):
         address = candidates[attempt % len(candidates)]
         delay = 2 ** attempt
-        with tempfile.NamedTemporaryFile(dir=target.parent, prefix=target.name + '.',
-                                         suffix='.part', delete=False) as file:
-            tmp = Path(file.name)
         try:
             with urllib.request.urlopen(address, timeout=timeout) as response:
-                _write(response, tmp, sha256, size)
-            tmp.replace(target)
+                if not response.geturl().startswith('https://'):
+                    raise ValueError('Insecure dependency redirect')
+                _install(response, target, sha256, size)
             return target
         except urllib.error.HTTPError as exc:
             exc.close()
@@ -74,8 +110,6 @@ def fetch(url, target, sha256, size=None, *, timeout=120):
                 http.client.IncompleteRead, http.client.RemoteDisconnected):
             if attempt == 3:
                 raise
-        finally:
-            tmp.unlink(missing_ok=True)
         print('Retrying verified dependency', target.name, 'after', delay, 's', flush=True)
         time.sleep(delay)
 

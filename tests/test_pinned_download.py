@@ -1,5 +1,9 @@
 """Offline fixtures for build-only dependencies. Never contact an artifact service."""
+import contextlib
 import hashlib
+import json
+import runpy
+from zipfile import ZipFile
 import io
 from pathlib import Path
 import sys
@@ -76,6 +80,67 @@ class PinTests(unittest.TestCase):
         self.open.side_effect = [TimeoutError(), Response(self.payload)]
         self.assertEqual(self.fetch(url), self.dest)
         self.assertTrue(all(c.args[0] == url for c in self.open.call_args_list))
+
+    def test_archive_streams_only_missing_components_and_checks_before_replace(self):
+        root = self.dest.parent
+        first = root / 'app/classes.jar'
+        second = root / 'app/native/worker.so'
+        first.parent.mkdir()
+        first.write_bytes(self.payload)
+        second.parent.mkdir()
+        second.write_bytes(b'old')
+        items = [{'path': path, 'sha256': self.digest, 'bytes': len(self.payload)}
+                 for path in ('app/classes.jar', 'app/native/worker.so')]
+        # A valid local component must not be read from the archive again.
+        for data in (self.payload + b'!', self.payload.upper(), self.payload):
+            with ZipFile(self.dest, 'w') as archive:
+                archive.writestr('jni/arm64-v8a/worker.so', data)
+            with patch.object(ZipFile, 'read', side_effect=AssertionError('whole-member allocation')):
+                if data != self.payload:
+                    with self.assertRaises(ValueError):
+                        downloads.install_components(root, items, lambda: self.dest)
+                    self.assertEqual(second.read_bytes(), b'old')
+                    self.assertFalse(list(root.rglob('*.part')))
+                else:
+                    downloads.install_components(root, items, lambda: self.dest)
+                    self.assertEqual(second.read_bytes(), data)
+        self.dest.unlink()
+        downloads.install_components(root, items, lambda: self.fail('unexpected cache miss'))
+
+    def test_component_layouts_and_reject_unexpected_destination(self):
+        root = self.dest.parent
+        jar = root / 'runtime.jar'
+        jar.write_bytes(self.payload)
+        item = {'path': 'app/libs/tiny.jar', 'bytes': len(self.payload), 'sha256': self.digest}
+        downloads.install_components(root, [item], lambda: jar)
+        target = root / item['path']
+        self.assertEqual(target.read_bytes(), self.payload)
+        target.unlink()
+        with ZipFile(self.dest, 'w') as archive:
+            archive.writestr('embedded/jar', self.payload)
+        downloads.install_components(root, [dict(item, entry='embedded/jar')], lambda: self.dest)
+        self.assertEqual(target.read_bytes(), self.payload)
+        with self.assertRaises(ValueError):
+            downloads.install_components(root, [dict(item, path='../foreign.jar')], lambda: jar)
+        self.open.assert_not_called()
+
+    def test_surya_opt_in_uses_both_locked_sizes_and_checksums(self):
+        script = Path(downloads.__file__).with_name('prepare-surya-weights.py')
+        with patch('pinned_download.fetch') as fetch:
+            main = runpy.run_path(str(script))['main']
+            with patch.object(sys, 'argv', [str(script)]), self.assertRaises(SystemExit), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                main()
+            fetch.assert_not_called()
+            with patch.object(sys, 'argv', [str(script), '--accept-model-license']):
+                main()
+            lock = json.loads((script.parents[1] / 'scanner-runtime.lock.json').read_bytes())['surya']
+            self.assertEqual(fetch.call_count, len(lock['models']))
+            for call, item in zip(fetch.call_args_list, lock['models']):
+                url, target, digest, size = call.args
+                self.assertTrue(url.endswith('/resolve/' + lock['revision'] + '/' + item['name']))
+                self.assertEqual((target.name, digest, size), (item['name'], item['sha256'], item['bytes']))
+        self.open.assert_not_called()
 
     def test_no_downgrade_or_permanent_retry(self):
         with self.assertRaises(ValueError):
