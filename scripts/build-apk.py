@@ -24,6 +24,17 @@ def source_files(directory, pattern):
 def run(*args):
     subprocess.run([str(a) for a in args], check=True)
 
+def package_classes(build):
+    # Keep D8 below the CreateProcessW limit even on long Windows workspaces.
+    # This JAR is temporary and contains only the fresh application classes.
+    classes = build / 'classes'
+    target = build / 'app-classes.jar'
+    with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_STORED) as archive:
+        for path in source_files(classes, '*.class'):
+            archive.write(path, path.relative_to(classes).as_posix())
+    return target
+
+
 def package_assets(archive, assets):
     # Check each actual ZIP input, including files that appear after staging.
     for asset in source_files(assets, '*'):
@@ -118,9 +129,9 @@ def main():
     java, javac = jdk / 'bin' / ('java'+suffix), jdk / 'bin' / ('javac'+suffix)
     sources = source_files(ROOT / 'app/src/main/java', '*.java') + source_files(build / 'generated', '*.java')
     run(javac, '--release', '11', '-encoding', 'UTF-8', '-cp', classpath, '-d', build / 'classes', *sources)
-    classes = source_files(build / 'classes', '*.class')
+    classes = package_classes(build)
     run(java, '-cp', tools / 'lib/d8.jar', 'com.android.tools.r8.D8', '--release', '--min-api', '29',
-        '--lib', android, '--output', build / 'dex', *classes, *jars)
+        '--lib', android, '--output', build / 'dex', classes, *jars)
     unsigned = build / 'unsigned.apk'
     shutil.copyfile(build / 'resources.ap_', unsigned)
     with zipfile.ZipFile(unsigned, 'a', compression=zipfile.ZIP_DEFLATED) as z:
