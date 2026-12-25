@@ -470,11 +470,17 @@ def await_chat_window():
     raise AssertionError('Chat window did not finish loading with focus')
 
 
+def focus_next_chat_control():
+    if not focused_activity('ChatActivity'):
+        raise AssertionError('Chat lost focus during keyboard traversal')
+    shell('input', 'keyevent', 'KEYCODE_TAB')
+
+
 def chat_editor(expected=None, observer=None):
     if observer:
         step = {None: 'new', 'chat42': 'saved', 'chat42x': 'edited'}[expected]
         try:
-            return observer.locate(step)
+            return observer.locate(step, focus_next_chat_control)
         except AssertionError:
             trace_back()
             raise
@@ -492,7 +498,7 @@ def chat_editor(expected=None, observer=None):
             if n.get('enabled') != 'true':
                 continue
             enabled = True
-            if expected is None or any(expected in s for s in strings(n)):
+            if expected is None or any(s == expected or s.startswith(expected + ', ') for s in strings(n)):
                 return n
         time.sleep(.35)
     trace_back()

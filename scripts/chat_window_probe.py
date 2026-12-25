@@ -67,10 +67,16 @@ class Observer:
                 time.sleep(.2)
         raise AssertionError('Observer stopped or stalled during ' + state)
 
-    def locate(self, state):
+    def locate(self, state, focus_next=None):
         if state not in ('nav', 'new', 'saved', 'edited', 'back'):
             raise ValueError('Unknown chat step')
-        for mode in ('full', 'compact'):
+        # An Android WebView can expose its landmarks before individual fields.
+        # For a missing editor only, also exercise the real hardware keyboard
+        # path. Never navigate past a disabled, hidden or incorrect draft.
+        tabs = 12 if focus_next and state in ('new', 'saved') else 0
+        for mode in ('full', 'compact') + ('tab',) * tabs:
+            if mode == 'tab':
+                focus_next()
             report = self.request(mode, state)
             trace, _, bounds = report.partition('\n')
             if not re.fullmatch(r'[a-z0-9= ]+', trace):

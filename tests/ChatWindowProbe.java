@@ -40,16 +40,17 @@ public final class ChatWindowProbe extends Instrumentation {
             // The host drives navigation. Only this temporary observer UID owns the mailbox.
             UiAutomation ui = getUiAutomation();
             File folder = getContext().getFilesDir();
-            for (int serial = 0; serial <= 40; serial++) {
+            for (int serial = 0; serial <= 120; serial++) {
                 String request = await(folder, serial);
                 if ("stop".equals(request)) {
                     finish(Activity.RESULT_OK, result);
                     return;
                 }
-                if (!request.matches("(full|compact)-(nav|new|saved|edited|back)"))
+                if (!request.matches("(full|compact|tab)-(nav|new|saved|edited|back)"))
                     throw new IOException();
                 state = request.substring(request.indexOf('-') + 1);
-                String response = locate(ui, request.startsWith("compact-"));
+                String response =
+                        locate(ui, request.startsWith("compact-"), request.startsWith("tab-"));
                 File temporary = new File(folder, "temp");
                 Files.write(temporary.toPath(), response.getBytes(StandardCharsets.UTF_8));
                 if (!temporary.renameTo(new File(folder, "answer-" + serial)))
@@ -75,7 +76,7 @@ public final class ChatWindowProbe extends Instrumentation {
         throw new IOException();
     }
 
-    private String locate(UiAutomation ui, boolean compact) {
+    private String locate(UiAutomation ui, boolean compact, boolean tab) {
         nav = web = composer = editor = enabled = toolbar = input = editable = visibleInput = false;
         AccessibilityServiceInfo info = ui.getServiceInfo();
         int initialFlags = info.flags;
@@ -83,12 +84,20 @@ public final class ChatWindowProbe extends Instrumentation {
         if (compact) info.flags &= ~AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
         else info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
         if (info.flags != initialFlags) ui.setServiceInfo(info);
-        long deadline = SystemClock.elapsedRealtime() + 12000;
+        long deadline = SystemClock.elapsedRealtime() + (tab ? 550 : 6000);
         boolean found;
         do {
             ui.clearCache();
             count = missing = 0;
-            found = visit(ui.getRootInActiveWindow(), 0);
+            // Chromium creates virtual views on demand. Query input focus
+            // directly after Tab if the form is missing from the tree.
+            AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+            found = visit(root, 0);
+            if (tab && !found && web && root != null) {
+                AccessibilityNodeInfo focused = ui.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                if (focused != null && focused.getWindowId() == root.getWindowId())
+                    found = visit(focused, 0);
+            }
             if (found) break;
             SystemClock.sleep(200);
         } while (SystemClock.elapsedRealtime() < deadline);

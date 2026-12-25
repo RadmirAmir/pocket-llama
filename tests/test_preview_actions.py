@@ -127,6 +127,36 @@ class PreviewActions(unittest.TestCase):
                 client.locate('back')
             request.assert_called_once()
 
+    def test_tab_requires_missing_editor_and_chat_window(self):
+        client = observer.Observer(None, None)
+        missing = ('nodes=27 web=true toolbar=true composer=true '
+                   'editor=false enabled=false input=false\nabsent')
+        ready = 'nodes=28 web=true editor=true enabled=true input=true\n[89,100][410,211]'
+        with patch.object(probe, 'focused_activity', return_value=True) as focus, \
+                patch.object(probe, 'shell') as event, \
+                patch.object(client, 'request', side_effect=[missing, missing, ready]) as request:
+            self.assertEqual(probe.chat_editor('chat42', client)['bounds'], '[89,100][410,211]')
+            event.assert_called_once_with('input', 'keyevent', 'KEYCODE_TAB')
+            focus.assert_called_once_with('ChatActivity')
+            self.assertEqual(request.call_args.args, ('tab', 'saved'))
+        with patch.object(probe, 'focused_activity', return_value=False), \
+                patch.object(probe, 'shell') as event, \
+                patch.object(client, 'request', return_value=missing):
+            with self.assertRaisesRegex(AssertionError, 'lost focus'):
+                client.locate('saved', probe.focus_next_chat_control)
+            event.assert_not_called()
+        for field in ('editor', 'enabled', 'input'):
+            with patch.object(client, 'request', return_value=missing.replace(field+'=false', field+'=true')), \
+                    patch.object(probe, 'shell') as event:
+                with self.assertRaises(AssertionError):
+                    client.locate('saved', probe.focus_next_chat_control)
+                event.assert_not_called()
+        with patch.object(client, 'request', return_value=missing), \
+                patch.object(probe, 'focused_activity', return_value=True), patch.object(probe, 'shell') as event:
+            with self.assertRaises(AssertionError):
+                client.locate('new', probe.focus_next_chat_control)
+            self.assertEqual(event.call_count, 12)
+
     def test_editor_must_show_the_saved_draft(self):
         view = {'package': probe.PACKAGE, 'class': 'android.view.View', 'resource-id': 'composer'}
         editor = dict(view, **{'class': 'android.widget.EditText', 'resource-id': 'input',
@@ -141,6 +171,7 @@ class PreviewActions(unittest.TestCase):
             (dict(editor, package='other'), 'Missing chat editor'),
             (dict(editor, enabled='false'), 'never enabled'),
             (dict(editor, text='chat42'), 'differs'),
+            (dict(editor, text='chat42xy'), 'differs'),
         ):
             with patch.object(probe, 'snapshot', return_value=[item]), patch('time.sleep'), \
                     patch.object(probe, 'trace_back') as trace, patch.object(probe, 'shell') as shell:
