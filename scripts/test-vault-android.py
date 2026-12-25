@@ -10,7 +10,7 @@ ACTIVITY = 'dev.pocketllama.security.VaultProbeActivity'
 
 
 def sources():
-    return [SRC / 'core/Digests.java', SRC / 'photo/EncryptedFiles.java',
+    return [SRC / 'I18n.java', SRC / 'core/Digests.java', SRC / 'photo/EncryptedFiles.java',
             ROOT / 'tests/VaultProbeActivity.java',
             *(SRC / 'security' / (cls + '.java') for cls in (
                 'PinCrypto', 'PinStore', 'GateSession', 'AccessSession', 'Vault', 'VaultMigration',
@@ -35,6 +35,7 @@ def build(tmp):
     base = tmp / 'base.apk'
     run(TOOLS / 'aapt2', 'link', '--manifest', manifest, '-I', ANDROID, '-o', base)
     with zipfile.ZipFile(base, 'a', compression=zipfile.ZIP_DEFLATED) as apk:
+        apk.write(ROOT / 'app/src/main/assets/i18n-en.json', 'assets/i18n-en.json')
         for dex in sorted(tmp.glob('classes*.dex')):
             apk.write(dex, dex.name)
         apk.writestr('lib/x86_64/libsqlcipher.so', emulator_sqlcipher())

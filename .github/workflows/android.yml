@@ -82,6 +82,7 @@ jobs:
           node scripts/test-chat-ui.cjs
           node scripts/test-tts-ui.cjs
           node scripts/test-scanner-ui.cjs
+          node scripts/test-translations.cjs
           node scripts/test-i18n-ui.cjs
           node scripts/test-search-ui.cjs
   android:

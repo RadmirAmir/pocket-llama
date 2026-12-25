@@ -581,17 +581,22 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 UiHost.appearance(this, root, web, a.optString("value", "auto"));
                 break;
             case "language":
-                I18n.setLanguage(a.getString("value"));
-                getIntent().putExtra("screen", "settings");
-                main.postDelayed(
+                prepare(
+                        request,
                         () -> {
-                            if (!destroyed) {
-                                web.setTag(I18n.language());
-                                web.reload();
-                            }
+                            I18n.setLanguage(a.getString("value"));
+                            return I18n.language();
                         },
-                        100);
-                break;
+                        value -> {
+                            getIntent().putExtra("screen", "settings");
+                            main.postDelayed(
+                                    () -> {
+                                        if (!destroyed && resumed && GateSession.isOpen())
+                                            UiHost.syncLanguage(web);
+                                    },
+                                    100);
+                        });
+                return;
             default:
                 enqueue(request, () -> data(action, a));
                 return;

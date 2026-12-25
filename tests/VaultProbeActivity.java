@@ -5,6 +5,8 @@ import android.database.Cursor;
 import android.os.Bundle;
 import android.util.Log;
 
+import dev.pocketllama.I18n;
+
 import net.zetetic.database.sqlcipher.SQLiteDatabase;
 
 import org.json.JSONObject;
@@ -50,6 +52,7 @@ public final class VaultProbeActivity extends Activity {
                                 if (!restart) migrate();
                                 else check(!GateSession.isOpen(), "new process must require PIN");
                                 verify();
+                                verifyLanguage(restart);
                                 Log.i(
                                         TAG,
                                         restart
@@ -68,6 +71,22 @@ public final class VaultProbeActivity extends Activity {
                         },
                         "vault-check")
                 .start();
+    }
+
+    private void verifyLanguage(boolean restart) throws Exception {
+        I18n.initialize(this);
+        check(I18n.language().equals(restart ? "en" : "ru"), "locale survives restart");
+        if (!restart) {
+            check(I18n.t("Готово").equals("Готово"), "Russian default");
+            I18n.setLanguage("en");
+        }
+        check(I18n.t("Готово").equals("Done"), "English label");
+        check(I18n.status("Готово · 3").equals("Done · 3"), "translated status");
+        check(I18n.status("CPU · 4").equals("CPU · 4"), "Latin text unchanged");
+        check(
+                new JSONObject(I18n.dictionary()).getString("Заметки").equals("Notes"),
+                "WebView dictionary");
+        Log.i(TAG, "PASS native language, status and local dictionary");
     }
 
     private void migrate() throws Exception {
@@ -112,7 +131,7 @@ public final class VaultProbeActivity extends Activity {
             db.enableWriteAheadLogging();
             db.execSQL(
                     "CREATE TABLE records(id INTEGER PRIMARY KEY,n TEXT,f REAL,extra BLOB,other"
-                        + " TEXT)");
+                            + " TEXT)");
             db.execSQL(
                     "INSERT INTO records VALUES(1,?,1.25,?,NULL)",
                     new Object[] {TEXT, new byte[] {17, 0, 99}});
@@ -222,6 +241,6 @@ public final class VaultProbeActivity extends Activity {
         Log.i(
                 TAG,
                 "PASS authenticated media, chat, preferences, Keystore and SQLCipher version and"
-                    + " rows");
+                        + " rows");
     }
 }
