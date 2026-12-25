@@ -120,3 +120,26 @@ html{overflow:hidden}body{overflow:hidden}#app{height:100%;max-width:760px;margi
 .model-import progress[value]::-webkit-progress-value {background:var(--green);border-radius:8px}
 .model-import .secondary {min-height:48px;margin-top:14px;overflow-wrap:anywhere}
 .model-import .model-caption {font-variant-numeric:tabular-nums}
+
+/* Recorded promises keep the same reading order at large font sizes. */
+.summary-prose .task-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: .6rem .9rem;
+  background: var(--surface-2);
+  border-radius: 14px;
+  margin: .55rem 0 1.4rem;
+  padding: .8rem .9rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.task-details dt {
+  color: var(--muted);
+  font-size: .75rem;
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+}
+.task-details .icon { width: .9rem; height: .9rem; flex: none; }
+.task-details dd { margin: .2rem 0 0; font-weight: 650; font-size: .875rem; }
+.task-details .task-missing { color: var(--muted); font-weight: 500; }

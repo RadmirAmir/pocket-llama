@@ -535,8 +535,34 @@
     }
     node.appendChild(document.createTextNode(text.slice(last)));
   }
+  // Keep the original Markdown for copying, export and speech. Only known task
+  // rows get this presentation. All transcript and speaker text stays inert.
+  function appendTask(item, line) {
+    const fields =
+      /^(.+?) · (Ответственный|Owner): ([^·]{1,96}) · (Срок|Due): ([^·]{1,96})((?: \[#\d{1,9}\])+)$/.exec(
+        line
+      );
+    if (!fields || fields.slice(1, 6).some((value) => value.includes('[#'))) return false;
+    const details = el('dl', 'task-details');
+    function field(label, value, glyph) {
+      const group = el('div'),
+        term = el('dt'),
+        definition = el('dd');
+      term.append(icon(glyph), document.createTextNode(label));
+      definition.append(el('bdi', '', value));
+      if (value === 'не указан' || value === 'not specified') definition.className = 'task-missing';
+      group.append(term, definition);
+      details.append(group);
+    }
+    field(fields[2], fields[3], 'people');
+    field(fields[4], fields[5], 'clock');
+    appendRefs(item, fields[1] + fields[6]);
+    item.append(details);
+    return true;
+  }
   function renderMarkdown(host, text) {
-    var list = null;
+    var list = null,
+      tasks = false;
     text.split('\n').forEach(function (line) {
       line = line.trim();
       if (!line) {
@@ -544,6 +570,7 @@
         return;
       }
       if (/^#{1,4}\s/.test(line)) {
+        tasks = !meeting.video && /^#{1,4}\s+(?:Задачи|Следующие шаги|Tasks|Next steps)$/.test(line);
         var h = el('h2');
         appendRefs(h, line.replace(/^#{1,4}\s+/, ''));
         host.appendChild(h);
@@ -554,7 +581,8 @@
           host.appendChild(list);
         }
         var li = el('li');
-        appendRefs(li, line.replace(/^[-*]\s+/, ''));
+        var content = line.replace(/^[-*]\s+/, '');
+        if (!tasks || !appendTask(li, content)) appendRefs(li, content);
         list.appendChild(li);
       } else {
         var p = el('p');

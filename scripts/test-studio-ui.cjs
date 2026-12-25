@@ -385,6 +385,59 @@ function fixture() {
     check((await page.locator('.source-ref').count()) === 4, 'citations');
     await page.screenshot({ path: out + '/meeting-light.png' });
     await a11y('meeting');
+    check(
+      (await page.locator('.task-details dt').allTextContents()).join('|') === 'Ответственный|Срок',
+      'task owner and due labels'
+    );
+    check(
+      (await page.locator('.task-details dd').allTextContents()).join('|') === 'Михаил|пятница',
+      'task values retain original text'
+    );
+    await page.locator('.task-details').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: out + '/meeting-task.png' });
+    await a11y('meeting-task');
+    await page.evaluate(() => {
+      qa.originalSummary = qa.meeting.summary;
+      qa.meeting.summary =
+        '## Tasks\n- Confirm. · Owner: <strong>Maria</strong> · Due: by Monday morning [#3]\n- Draft. · Owner: not specified · Due: not specified [#2]';
+      qa.meeting.summaryTag = 'task-english';
+      window.StudioEvents({ type: 'resume', data: {} });
+    });
+    await page.locator('.task-details').nth(1).waitFor();
+    check(
+      (await page.locator('.task-details dd').first().textContent()) === '<strong>Maria</strong>' &&
+        (await page.locator('.task-details strong').count()) === 0,
+      'summary names treated as text'
+    );
+    check((await page.locator('.task-missing').count()) === 2, 'unknown metadata explicitly labelled');
+    await page.setViewportSize({ width: 320, height: 660 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '150%';
+    });
+    await page.locator('.task-details').first().scrollIntoViewIfNeeded();
+    check(
+      await page.evaluate(() =>
+        Array.from(document.querySelectorAll('.task-details')).every(
+          (x) => x.scrollWidth <= x.clientWidth && x.getBoundingClientRect().right <= innerWidth
+        )
+      ),
+      'English task fields at large type on narrow screens'
+    );
+    await page.screenshot({ path: out + '/meeting-task-narrow.png' });
+    await a11y('meeting-task-narrow');
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty('font-size');
+      qa.meeting.summary = qa.originalSummary;
+      qa.meeting.summaryTag = 'test-original';
+      window.StudioEvents({ type: 'resume', data: {} });
+    });
+    await page.waitForFunction(() => document.querySelector('.task-details')?.textContent.includes('Михаил'));
+    await page.locator('.task-details').locator('..').locator('.source-ref').click();
+    await page.waitForFunction(() => document.activeElement.closest('.turn')?.dataset.index === '3');
+    check(await page.locator('#sheet').isHidden(), 'task citation opens the exact transcript turn');
+    await page.locator('#summaryTab').click();
+
     await page.evaluate(() => {
       qa.summaryBeforeRetry = qa.meeting.summary;
       Object.assign(qa.meeting, {
