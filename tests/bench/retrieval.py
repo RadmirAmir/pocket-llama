@@ -79,14 +79,33 @@ def fixture(name):
     return docs, questions
 
 
-def score(args, cases, docs, questions, pins):
+def ranker(args, work, src):
+    probe = HERE / "mobile/RetrievalProbe.java"
+    if args.rrf_source is None:
+        return src / "rag/RagRanker.java", probe
+    # Re-run the pre-fusion implementation from commit 0df3da1236dc5fadd06b012361e15831198edeeb.
+    # Only the old method signature differs at the call site.
+    previous = read(args.rrf_source)
+    if hashlib.sha256(previous.encode()).hexdigest() != "b912901158d700c3c18897d83944cc3f37be160eec35b3ff99b9222346b4615d":
+        raise ValueError("Expected the reference RagRanker.java from 0df3da12")
+    old = work / "RagRanker.java"
+    old.write_text(previous, encoding="utf8")
+    adapter = work / probe.name
+    call = "ranker.keyword(j, source[j], vectors[j], match.getDouble(1))"
+    code = read(probe)
+    if code.count(call) != 1:
+        raise ValueError("Check the three-argument ranker adapter")
+    adapter.write_text(code.replace(call, "ranker.keyword(j, source[j], vectors[j])"), encoding="utf8")
+    return old, adapter
+
+
+def compile_probe(args):
     work = args.out / "ranking"
     work.mkdir(exist_ok=True)
     src = ROOT / "app/src/main/java/dev/pocketllama"
     subprocess.run([
         "javac", "--release", "11", "-encoding", "UTF-8", "-d", work, "-cp", args.jar,
-        src / "core/Digests.java", src / "rag/RagText.java", src / "rag/RagRanker.java",
-        HERE / "mobile/RetrievalProbe.java",
+        src / "core/Digests.java", src / "rag/RagText.java", *ranker(args, work, src),
     ], check=True)
 
     def probe(task):
@@ -97,7 +116,10 @@ def score(args, cases, docs, questions, pins):
         ], check=True)
         return json.loads(read(work / "out.json"))
 
-    prepared = probe({"documents": docs, "queries": questions})
+    return probe
+
+
+def lexical(prepared):
     db = sqlite3.connect(":memory:")
     try:
         db.execute("CREATE VIRTUAL TABLE passages USING fts5(title, body, tokenize='unicode61 remove_diacritics 2')")
@@ -110,7 +132,12 @@ def score(args, cases, docs, questions, pins):
         )] if q["match"] else [] for q in prepared["queries"]]
     finally:
         db.close()
+    return matches
 
+
+def score(args, cases, docs, questions, pins):
+    probe = compile_probe(args)
+    matches = lexical(probe({"documents": docs, "queries": questions}))
     reports = []
     for file in cases:
         result = json.loads(read(file))
@@ -144,7 +171,7 @@ def score(args, cases, docs, questions, pins):
                 )
         print(row)
         reports.append({**row, "answers": details})
-    store(args.out / "report.json", {
+    store(args.out / ("rrf-report.json" if args.rrf_source else "report.json"), {
         "host": platform.system() + " " + platform.machine(), "sqlite": sqlite3.sqlite_version,
         "runtimeLock": read(ROOT / "llama.lock").strip(), "threads": 4,
         "documents": len(docs), "queries": len(questions), "trials": reports,
@@ -160,7 +187,10 @@ def main():
     p.add_argument("--holdout", action="store_true")
     p.add_argument("--trials", default=3, type=int)
     p.add_argument("--replay", action="store_true", help="Re-score existing synthetic vectors")
+    p.add_argument("--rrf-source", type=Path, help="Optional pinned pre-fusion RagRanker.java")
     args = p.parse_args()
+    if args.rrf_source and not args.replay:
+        p.error("compare the previous ranker with --replay on the same embeddings")
     if args.trials < 1:
         p.error("positive --trials required")
     if args.holdout:
