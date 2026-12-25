@@ -5,8 +5,8 @@ The Python archive uses Unix symlinks. Resolve them at build time so Android's
 ZipInputStream can install ordinary files without a shell or symlink APIs.
 """
 from pathlib import Path, PurePosixPath
-import hashlib,io,json,posixpath,shutil,stat,urllib.request,zipfile
-import time
+import hashlib,io,json,posixpath,shutil,stat,zipfile
+from pinned_download import fetch
 import video_bundle
 ROOT=Path(__file__).resolve().parents[1]
 lock=json.loads((ROOT/'video-runtime.lock.json').read_text())
@@ -15,22 +15,7 @@ assets=ROOT/'app/src/main/assets/video';assets.mkdir(parents=True,exist_ok=True)
 libs=ROOT/'app/src/main/jniLibs/arm64-v8a';libs.mkdir(parents=True,exist_ok=True)
 for item in lock['artifacts']:
     target=cache/item['name']
-    if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest()!=item['sha256']:
-        temp=target.with_suffix('.part')
-        for attempt in range(4):
-            try:
-                url=item['url']
-                if attempt % 2 and url.startswith('https://repo.maven.apache.org/maven2/'):
-                    url=url.replace('repo.maven.apache.org', 'repo1.maven.org', 1)
-                with urllib.request.urlopen(url,timeout=120) as response,temp.open('wb') as out:
-                    shutil.copyfileobj(response,out)
-                break
-            except OSError:
-                temp.unlink(missing_ok=True)
-                if attempt==3:raise
-                time.sleep(3 * (2 ** attempt))
-        if temp.stat().st_size!=item['bytes'] or hashlib.sha256(temp.read_bytes()).hexdigest()!=item['sha256']:raise ValueError('Runtime download checksum mismatch')
-        temp.replace(target)
+    fetch(item['url'],target,item['sha256'],item['bytes'])
 with zipfile.ZipFile(cache/'ytdl.aar') as aar:
     for name in ['libpython.so','libqjs.so']:(libs/name).write_bytes(aar.read('jni/arm64-v8a/'+name))
     with zipfile.ZipFile(io.BytesIO(aar.read('jni/arm64-v8a/libpython.zip.so'))) as source,zipfile.ZipFile(assets/'python.zip','w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as target:

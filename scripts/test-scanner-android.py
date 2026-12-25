@@ -6,15 +6,10 @@ under a fresh /data/local/tmp directory; never reads an installed app's data.
 Native dependencies are extracted from checksum-pinned upstream AARs.
 """
 from pathlib import Path
-import argparse,hashlib,os,shutil,subprocess,urllib.request,uuid,zipfile,json
+import argparse,os,shutil,subprocess,uuid,zipfile,json
+from pinned_download import scanner_archive, onnx_archive
 ROOT=Path(__file__).resolve().parents[1]
 def run(cmd,**kw):return subprocess.run(list(map(str,cmd)),check=True,**kw)
-def download(url,path,sha):
- if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==sha:return
- path.parent.mkdir(parents=True,exist_ok=True);part=path.with_suffix('.part')
- with urllib.request.urlopen(url,timeout=60) as src,part.open('wb') as out:shutil.copyfileobj(src,out)
- if hashlib.sha256(part.read_bytes()).hexdigest()!=sha:raise RuntimeError('Incomplete dependency download; retry: '+path.name)
- os.replace(part,path)
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--sdk',required=True);p.add_argument('--jdk',required=True);p.add_argument('--serial');a=p.parse_args();sdk,jdk=Path(a.sdk).resolve(),Path(a.jdk).resolve();adb=[sdk/'platform-tools/adb']+(['-s',a.serial] if a.serial else []);work=ROOT/'build/scanner-android';work.mkdir(parents=True,exist_ok=True)
  abi=run(adb+['shell','getprop','ro.product.cpu.abi'],capture_output=True,text=True).stdout.strip()
@@ -34,8 +29,7 @@ def main():
   z.write(ROOT/'app/src/main/assets/fonts/Manrope.ttf','assets/fonts/Manrope.ttf')
  native=work/'native';native.mkdir(exist_ok=True)
  scanner=json.loads((ROOT/'scanner-runtime.lock.json').read_text());ort=json.loads((ROOT/'speech-runtime.lock.json').read_text())
- for artifact in [{'url':scanner['artifacts'][0]['source'],'sha':scanner['artifacts'][0]['sha256'],'file':'opencv.aar'},{'url':ort['source'],'sha':ort['aar_sha256'],'file':'ort.aar'}]:
-  archive=work/artifact['file'];download(artifact['url'],archive,artifact['sha'])
+ for archive in (scanner_archive(ROOT,scanner['artifacts'][0]),onnx_archive(ROOT,ort)):
   with zipfile.ZipFile(archive) as z:
    for n in z.namelist():
     if n.startswith('jni/'+abi+'/') and n.endswith('.so'):(native/Path(n).name).write_bytes(z.read(n))

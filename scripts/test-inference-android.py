@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 import subprocess
 import tempfile
-import urllib.request
+from pinned_download import fetch, onnx_archive
 import uuid
 import wave
 import zipfile
@@ -28,14 +28,6 @@ SAMPLES = {
     'ru': ('https://huggingface.co/csukuangfj/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28/resolve/963201ca6ea635f0c37efa8b1d1ab62f9b47cdb1/test_wavs/example.wav',
            'd8aaaa18a5098d7c6de0595ae7ac1e64cacd0d4022af3595213bdaf23be77e69'),
 }
-
-
-def fetch(url, sha, path):
-    with urllib.request.urlopen(url, timeout=120) as response:
-        data = response.read()
-    if hashlib.sha256(data).hexdigest() != sha:
-        raise ValueError('Unexpected test dependency: ' + path.name)
-    path.write_bytes(data)
 
 
 def run(*args):
@@ -133,7 +125,7 @@ def test(work):
     files = [work / 'page.gray']
     for lang, (url, sha) in SAMPLES.items():
         path = work / (lang + '.wav')
-        fetch(url, sha, path)
+        fetch(url, path, sha)
         with wave.open(str(path)) as wav:
             assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (1, 2, 16000)
             pcm = work / (lang + '.pcm')
@@ -141,9 +133,8 @@ def test(work):
             files.append(pcm)
 
     ort = json.loads((ROOT / 'speech-runtime.lock.json').read_text())
-    fetch(ort['source'], ort['aar_sha256'], work / 'ort.aar')
     jar = work / 'classes.jar'
-    with zipfile.ZipFile(work / 'ort.aar') as archive:
+    with zipfile.ZipFile(onnx_archive(ROOT, ort)) as archive:
         jar.write_bytes(archive.read('classes.jar'))
         for name in ('libonnxruntime.so', 'libonnxruntime4j_jni.so'):
             path = work / name

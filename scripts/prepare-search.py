@@ -17,7 +17,7 @@ import re
 import shutil
 import subprocess
 import tarfile
-import urllib.request
+from pinned_download import digest, fetch
 import zipfile
 import search_bundle
 
@@ -26,23 +26,8 @@ CACHE = ROOT / '.cache/search'
 LOCK = json.loads((ROOT / 'search-runtime.lock.json').read_text())
 
 
-def digest(path):
-    with Path(path).open('rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
-
-
 def download(item):
-    target = CACHE / item['name']
-    if target.is_file() and target.stat().st_size == item['bytes'] and digest(target) == item['sha256']:
-        return target
-    part = target.with_suffix(target.suffix + '.part')
-    with urllib.request.urlopen(item['url'], timeout=90) as source, part.open('wb') as out:
-        shutil.copyfileobj(source, out)
-    if part.stat().st_size != item['bytes'] or digest(part) != item['sha256']:
-        part.unlink(missing_ok=True)
-        raise ValueError('Search dependency checksum mismatch: ' + item['name'])
-    part.replace(target)
-    return target
+    return fetch(item['url'], CACHE / item['name'], item['sha256'], item['bytes'])
 
 
 def unpack(name, directory):

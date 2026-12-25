@@ -1,25 +1,44 @@
 #!/usr/bin/env python3
-"""Restore reviewed runtime dependencies from lock files. Native llama binaries are built separately."""
+"""Restore reviewed runtime dependencies. Native llama binaries are built separately."""
+import argparse
+import hashlib
+import json
 from pathlib import Path
-import argparse,hashlib,json,subprocess,sys,urllib.request,zipfile
-ROOT=Path(__file__).resolve().parents[1]
-def digest(p):
- with p.open('rb') as r:return hashlib.file_digest(r,'sha256').hexdigest()
+import subprocess
+import sys
+import zipfile
+
+from pinned_download import matches, onnx_archive
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def prepare_onnx():
+    lock = json.loads((ROOT / 'speech-runtime.lock.json').read_text())
+    if all(matches(ROOT / f['path'], f['sha256'], f['bytes']) for f in lock['files']):
+        return
+    with zipfile.ZipFile(onnx_archive(ROOT, lock)) as archive:
+        for item in lock['files']:
+            target = ROOT / item['path']
+            name = 'classes.jar' if target.suffix == '.jar' else 'jni/arm64-v8a/' + target.name
+            data = archive.read(name)
+            if len(data) != item['bytes'] or hashlib.sha256(data).hexdigest() != item['sha256']:
+                raise ValueError('ONNX Runtime component mismatch')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+
+
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--personal',action='store_true');p.add_argument('--channel',choices=['community','play','personal'],default='community');a=p.parse_args()
- lock=json.loads((ROOT/'speech-runtime.lock.json').read_text());cache=ROOT/'.cache/runtime';cache.mkdir(parents=True,exist_ok=True)
- if any(not (ROOT/f['path']).is_file() or digest(ROOT/f['path'])!=f['sha256'] for f in lock['files']):
-  archive=cache/'onnxruntime.aar'
-  if not archive.is_file() or digest(archive)!=lock['aar_sha256']:
-   with urllib.request.urlopen(lock['source'],timeout=90) as r,archive.open('wb') as out:
-    while b:=r.read(1024*1024):out.write(b)
-   if digest(archive)!=lock['aar_sha256']:raise ValueError('ONNX Runtime checksum mismatch')
-  with zipfile.ZipFile(archive) as z:
-   for f in lock['files']:
-    dest=ROOT/f['path'];dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(z.read('classes.jar' if dest.suffix=='.jar' else 'jni/arm64-v8a/'+dest.name))
-    if dest.stat().st_size!=f['bytes'] or digest(dest)!=f['sha256']:raise ValueError('ONNX Runtime extracted file mismatch')
- for script,args in [('prepare-security.py',[]),('prepare-ocr.py',[]),('prepare-speech.py',[]),('prepare-diarization.py',[]),('prepare-scanner.py',[]),('prepare-video.py',[]),('prepare-search.py',[])]:
-  subprocess.run([sys.executable,str(ROOT/'scripts'/script),*args],cwd=ROOT,check=True)
- subprocess.run([sys.executable,str(ROOT/'scripts/prepare-pokka.py')],cwd=ROOT,check=True)
- print('Runtime restored. Build llama and Pokka before Gradle.')
-if __name__=='__main__':main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--personal', action='store_true')
+    parser.add_argument('--channel', choices=['community', 'play', 'personal'], default='community')
+    parser.parse_args()
+    prepare_onnx()
+    for runtime in ('security', 'ocr', 'speech', 'diarization', 'scanner', 'video', 'search', 'pokka'):
+        subprocess.run([sys.executable, str(ROOT / 'scripts' / f'prepare-{runtime}.py')],
+                       cwd=ROOT, check=True)
+    print('Runtime restored. Build llama and Pokka before Gradle.')
+
+
+if __name__ == '__main__':
+    main()

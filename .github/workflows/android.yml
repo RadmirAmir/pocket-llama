@@ -29,6 +29,8 @@ jobs:
             /app/src/main/java/dev/pocketllama/voice/PcmFile.java
       - name: Verify old and new encrypted files in both directions
         run: python3 scripts/test-media-compat.py build/compatibility-baseline
+      - name: Verify dependency fetch, retry and integrity guards
+        run: python3 tests/test_pinned_download.py
       - name: Prepare host test dependency
         run: python3 scripts/prepare-test-deps.py
       - name: Verify the portable ARM CPU dispatcher
@@ -105,6 +107,16 @@ jobs:
         run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
       - name: Build Pokka Mini CPU worker
         run: bash scripts/build-pokka.sh aarch64-linux-android
+      - name: Reuse locked ONNX Runtime archive
+        uses: actions/cache@v4
+        with:
+          path: .cache/runtime/onnxruntime.aar
+          key: ort-android-v1-${{ hashFiles('speech-runtime.lock.json') }}
+      - name: Reuse locked scanner archives
+        uses: actions/cache@v4
+        with:
+          path: build/scanner-download
+          key: scanner-v1-${{ hashFiles('scanner-runtime.lock.json') }}
       - name: Restore pinned runtimes and models
         run: python3 scripts/prepare-runtime.py
       - name: Scanner checkpoints, private gallery, searchable PDF and XLSX
@@ -185,6 +197,11 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
+      - name: Reuse locked ONNX Runtime archive
+        uses: actions/cache@v4
+        with:
+          path: .cache/runtime/onnxruntime.aar
+          key: ort-android-v1-${{ hashFiles('speech-runtime.lock.json') }}
       - name: Build Pokka and verify the offline models
         run: |
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
