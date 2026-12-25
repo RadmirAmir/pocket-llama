@@ -55,6 +55,7 @@ public final class ChatActivity extends SecureActivity {
     // Never persist web search consent, even when unlocking within the grace period.
     private volatile long webConsentEpoch = -1;
     private boolean interruptedByLock;
+    private int systemBack, pageReplies;
     private long loadingEpoch = -1;
     private WebView web;
     private FrameLayout root;
@@ -142,7 +143,7 @@ public final class ChatActivity extends SecureActivity {
 
         @JavascriptInterface
         public void back() {
-            ui(GateSession.epoch(), ChatActivity.this::finish);
+            ui(GateSession.epoch(), ChatActivity.this::finishChat);
         }
 
         @JavascriptInterface
@@ -705,14 +706,59 @@ public final class ChatActivity extends SecureActivity {
         emit(epoch, "error", object("message", ChatTurn.useful(e)));
     }
 
+    /** End the edit session here, before the window loses its IME connection. */
+    private void finishChat() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController controller = web.getWindowInsetsController();
+            if (controller != null) controller.hide(android.view.WindowInsets.Type.ime());
+        } else {
+            android.view.inputmethod.InputMethodManager imm =
+                    getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if (imm != null) imm.hideSoftInputFromWindow(web.getWindowToken(), 0);
+        }
+        web.clearFocus();
+        finish();
+    }
+
     private void leave() {
+        systemBack++;
         if (!chatBooted) {
-            finish();
+            finishChat();
             return;
         }
         long epoch = GateSession.epoch();
         web.evaluateJavascript(
-                CHAT.script("flush", new JSONObject()), ignored -> ui(epoch, this::finish));
+                CHAT.script("back", new JSONObject()),
+                consumed -> {
+                    pageReplies++;
+                    if (!"true".equals(consumed)) ui(epoch, this::finishChat);
+                });
+    }
+
+    @Override
+    public void dump(
+            String prefix, java.io.FileDescriptor fd, java.io.PrintWriter writer, String[] args) {
+        super.dump(prefix, fd, writer, args);
+        // Only navigation counters and window flags. Never include the draft or input events.
+        android.view.WindowInsets insets = web == null ? null : web.getRootWindowInsets();
+        boolean ime =
+                android.os.Build.VERSION.SDK_INT >= 30
+                        && insets != null
+                        && insets.isVisible(android.view.WindowInsets.Type.ime());
+        writer.println(
+                prefix
+                        + "PocketBack calls="
+                        + systemBack
+                        + " replies="
+                        + pageReplies
+                        + " ready="
+                        + chatBooted
+                        + " focus="
+                        + hasWindowFocus()
+                        + " ime="
+                        + ime
+                        + " finishing="
+                        + isFinishing());
     }
 
     @Override

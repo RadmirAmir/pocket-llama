@@ -22,6 +22,13 @@ class PreviewActions(unittest.TestCase):
         ):
             self.assertIs(probe.keyboard_visible(display, method), expected)
 
+    def test_navigation_diagnostics(self):
+        report = 'PocketBack calls=7 replies=4 ready=true focus=true ime=false finishing=false'
+        self.assertEqual(probe.back_state('private-a\n' + report + ' private-b\n'), {
+            'calls': '7', 'replies': '4', 'ready': 'true', 'focus': 'true',
+            'ime': 'false', 'finishing': 'false'})
+        self.assertEqual(probe.back_state('PocketBack unknown data'), {})
+
     def test_single_app_back(self):
         for shown in (True, False):
             key_events = []
@@ -29,6 +36,8 @@ class PreviewActions(unittest.TestCase):
             def shell(*args):
                 if args[0] == 'input':
                     key_events.append(args[-1])
+                    return ''
+                if args[:2] == ('dumpsys', 'activity'):
                     return ''
                 if args == ('dumpsys', 'window'):
                     return 'mCurrentFocus=' + probe.PACKAGE + '/dev.pocketllama.ChatActivity'

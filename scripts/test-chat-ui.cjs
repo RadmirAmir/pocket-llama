@@ -257,6 +257,14 @@ const assert = require('node:assert/strict');
       data: { ready: false, active: false, model: 'Qwen.gguf', context: 2048, backend: 'cpu' }
     })
   );
+  await page.locator('#tools').click();
+  assert(await page.locator('#toolsPanel').isVisible());
+  assert.equal(await page.evaluate(() => PocketEvents({ type: 'back' })), true);
+  assert(await page.locator('#toolsPanel').isHidden());
+  assert.equal(await page.locator('#input').inputValue(), 'Черновик сообщения');
+  await page.locator('#input').fill('Уйти сразу после ввода');
+  assert.equal(await page.evaluate(() => PocketEvents({ type: 'back' })), false);
+  assert.equal(JSON.parse(await page.evaluate(() => window.saved)).draft, 'Уйти сразу после ввода');
   await page.locator('#input').fill('Новый черновик перед блокировкой');
   await page.evaluate(() => {
     PocketEvents({ type: 'flush' });

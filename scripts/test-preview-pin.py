@@ -318,6 +318,20 @@ def keyboard_visible(display, input_method):
     return state[1] == 'true' if state else None
 
 
+def back_state(dump):
+    # Do not log unsanitized dumps. The platform also prints view contents.
+    summary = re.search(r'PocketBack calls=([0-9]+) replies=([0-9]+) ready=(true|false) '
+                        r'focus=(true|false) ime=(true|false) finishing=(true|false)', dump)
+    return dict(zip(('calls', 'replies', 'ready', 'focus', 'ime', 'finishing'), summary.groups())) if summary else {}
+
+
+def trace_back():
+    dump = shell('dumpsys', 'activity', PACKAGE + '/dev.pocketllama.ChatActivity')
+    print('Chat navigation', back_state(dump), 'IME registrations',
+          dump.count('ImeOnBackInvokedCallback'), 'dispatcher', 'OnBackInvokedDispatcher' in dump,
+          flush=True)
+
+
 def chat_back():
     # A toolbar navigation and WebView attachment can precede system window
     # focus. Never send a second app Back after an unexplained failed attempt.
@@ -343,8 +357,13 @@ def chat_back():
             stable += 1
             if stable >= 2:
                 print('Chat system Back, keyboard visible', visible, 'initial IME dismissed', hid_keyboard, flush=True)
+                trace_back()
                 shell('input', 'keyevent', 'KEYCODE_BACK')
-                await_activity('VoiceActivity')
+                try:
+                    await_activity('VoiceActivity')
+                except AssertionError:
+                    trace_back()
+                    raise
                 return
         time.sleep(.25)
     raise AssertionError('Chat did not take focus with a closed keyboard')
@@ -367,10 +386,18 @@ def chat():
     # check the system handler without a keyboard after a fresh reopen.
     tap(find('chat back', matches('back', 'Back to recordings', 'Назад к записям')))
     await_activity('VoiceActivity')
-    tap(find('chat tab after Back', open_chat))
-    await_activity('ChatActivity')
-    find('saved chat draft', draft)
-    chat_back()
+    for iteration in range(3):
+        tap(find('chat tab after Back', open_chat))
+        await_activity('ChatActivity')
+        saved = find('saved chat draft', draft)
+        if iteration == 1:
+            tap(saved)
+            shell('input', 'keyevent', 'KEYCODE_MOVE_END')
+            shell('input', 'text', 'x')
+            draft = lambda n: editable(n) and any('chat42x' in s for s in strings(n))
+            find('updated draft', draft)
+        chat_back()
+        print('PASS chat system Back on reopen', iteration + 1, flush=True)
     print('PASS installed chat, encrypted draft, Home, toolbar and system Back', flush=True)
 
 

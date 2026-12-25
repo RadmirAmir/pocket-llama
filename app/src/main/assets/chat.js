@@ -758,9 +758,13 @@
   }
   window.PocketEvents = function (event) {
     var data = event.data || {};
-    if (event.type === 'flush') {
+    if (event.type === 'back' && $('toolsPanel').open) {
+      $('toolsPanel').close();
+      return true;
+    }
+    if (event.type === 'flush' || event.type === 'back') {
       if (saveTimer) persist();
-      return;
+      return false;
     }
     if (event.type === 'lock') {
       webConnected = false;
