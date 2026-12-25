@@ -98,6 +98,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             models = new StudioModels(this, store, config, () -> importing);
             jobs = new StudioJobs(this, store, config, () -> importing);
             store.recover(this, SummaryService.speechAlive(this));
+            dev.pocketllama.photo.LegacyScannerCache.clean(getFilesDir());
         } catch (Exception e) {
             bootFailure = e;
         }

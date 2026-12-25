@@ -55,7 +55,6 @@ public final class AndroidLlmActivity extends Activity {
                 || policy.isCleartextTrafficPermitted("sub.127.0.0.1"))
             throw new AssertionError("HTTP policy");
         Log.i(TAG, "PASS Android cleartext policy restricted to the IPv4 loopback worker");
-        System.loadLibrary("sqlcipher");
         VaultMigration.run(this, step -> {});
         ConfigStore store = new ConfigStore(this);
         ServerConfig config = store.load();

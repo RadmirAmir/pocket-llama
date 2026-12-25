@@ -116,7 +116,24 @@ public final class Vault {
         return new File(root(c), "voice.db");
     }
 
+    // All three stores and both migration paths request the password before
+    // opening SQLCipher. Load once per process under the password lock, off the
+    // launcher path. A failed load must never create a replacement key.
+    private static boolean databaseRuntimeLoaded;
+
+    private static void loadDatabaseRuntime() {
+        if (databaseRuntimeLoaded) return;
+        try {
+            net.zetetic.database.Logger.setTarget(new net.zetetic.database.NoopTarget());
+            System.loadLibrary("sqlcipher");
+            databaseRuntimeLoaded = true;
+        } catch (LinkageError failure) {
+            throw new IllegalStateException("Не удалось открыть защиту. Данные сохранены.", failure);
+        }
+    }
+
     public static synchronized byte[] databasePassword(Context c) {
+        loadDatabaseRuntime();
         try {
             File dir = root(c);
             File file = new File(dir, "database-key.bin");

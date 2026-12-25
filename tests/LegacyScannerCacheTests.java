@@ -14,6 +14,11 @@ public final class LegacyScannerCacheTests {
             Path files = Files.createDirectories(root.resolve("files"));
             LegacyScannerCache.clean(files.toFile());
             ok(!Files.exists(files.resolve("surya-2")), "fresh installs create no retired cache");
+            Path parent = Files.createDirectory(files.resolve("surya-2"));
+            Path other = Files.write(parent.resolve("detector"), new byte[]{8});
+            LegacyScannerCache.clean(files.toFile());
+            ok(Files.size(other) == 1, "a regular file named detector is not the retired cache");
+            Files.delete(other);
             Path detector = Files.createDirectories(files.resolve("surya-2/detector"));
             for (String name : new String[]{"line-detector.onnx", "line-detector.onnx.part", "line-detector.onnx.verified", "line-detector.onnx.verified.tmp"})
                 Files.write(detector.resolve(name), new byte[]{1});

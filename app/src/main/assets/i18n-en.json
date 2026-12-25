@@ -640,6 +640,7 @@
   "Сохраняем защиту…": "Saving protection…",
   "Неверный код. После повторных ошибок включается задержка.": "Incorrect PIN. A delay applies after repeated errors.",
   "Код изменён": "PIN changed",
+  "Не удалось открыть защиту. Данные сохранены.": "Could not unlock. Your data is preserved.",
   "Не удалось открыть защиту. Данные сохранены. Повторите попытку; не удаляйте приложение.": "Could not unlock. Your data is preserved. Please try again; do not uninstall the app.",
   "Локальный диктофон": "Local recorder",
   "Pocket Llama · диктофон": "Pocket Llama · recorder",

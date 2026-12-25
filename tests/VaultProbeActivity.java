@@ -47,13 +47,13 @@ public final class VaultProbeActivity extends Activity {
         new Thread(
                         () -> {
                             try {
-                                System.loadLibrary("sqlcipher");
-                                net.zetetic.database.Logger.setTarget(
-                                        new net.zetetic.database.NoopTarget());
                                 boolean restart = Vault.ready(this);
+                                check(!loadedCipher(), "SQLCipher before vault access");
                                 if (!restart) migrate();
                                 else check(!GateSession.isOpen(), "new process must require PIN");
                                 verify();
+                                check(loadedCipher(), "SQLCipher on first database access");
+                                Log.i(TAG, "PASS lazy SQLCipher load on worker");
                                 verifyLanguage(restart);
                                 dev.pocketllama.ChatProbe.checkAll(this, CHAT);
                                 if (!restart)
@@ -77,6 +77,15 @@ public final class VaultProbeActivity extends Activity {
                         },
                         "vault-check")
                 .start();
+    }
+
+    private static boolean loadedCipher() throws IOException {
+        try (BufferedReader maps = new BufferedReader(new FileReader("/proc/self/maps"))) {
+            String line;
+            while ((line = maps.readLine()) != null)
+                if (line.endsWith("/libsqlcipher.so")) return true;
+            return false;
+        }
     }
 
     private void verifyLanguage(boolean restart) throws Exception {

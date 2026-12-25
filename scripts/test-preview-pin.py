@@ -20,9 +20,14 @@ def shell(*args):
 
 
 def launch(expect):
-    shell('am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c',
-          'android.intent.category.LAUNCHER', '-n', PACKAGE + '/dev.pocketllama.MainActivity')
+    report = shell('am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c',
+                   'android.intent.category.LAUNCHER', '-n', PACKAGE + '/dev.pocketllama.MainActivity')
     await_activity(expect)
+    # Include emulator launch observations, never the PIN, intents or view contents.
+    for label in ('TotalTime', 'WaitTime'):
+        match = re.search(r'^' + label + r':\s*(\d+)\s*$', report, re.M)
+        if match:
+            print(f'Launcher {expect} {label}={match.group(1)}ms', flush=True)
 
 
 def elapsed():
