@@ -1,9 +1,13 @@
 {
-  "release": "0.8.0",
+  "release": "0.17.0-preview.1",
   "approved": false,
   "devices": [],
   "requiredCases": [
     "fresh-install-offline-asr-ocr",
+    "offline-pokka-ru-en-numbers-and-summary-playback",
+    "voice-consent-audition-replace-delete-lock",
+    "pin-timeout-screen-off-manual-lock-and-process-restart",
+    "memory-recommendation-fallback-and-sustained-thermal-load",
     "model-download-pause-restart",
     "low-storage",
     "screen-locked-recording",
@@ -11,7 +15,9 @@
     "long-transcription-summary-thermal",
     "legacy-update-vault-pin",
     "16kb-device",
-    "play-internal-split-install"
+    "play-internal-split-install",
+    "web-and-private-knowledge-consent",
+    "reporting-and-generated-content-safeguards"
   ],
-  "note": "Host and interface checks do not replace physical-device acceptance."
+  "note": "Physical device acceptance pending. Record the model, chipset, physical RAM, Android version, exact tested build, observed cases, limits and regressions in devices. Host and emulator results are separate."
 }
