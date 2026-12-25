@@ -18,7 +18,7 @@ final class VideoSummaryEvidence {
             Pattern.compile("^([\\p{L}][\\p{L}\\p{N} _.-]{0,60}):\\s*");
     private static final Pattern TOPIC =
             Pattern.compile(
-                    "(?iu)^(?:(?:фрагмент|часть|эпизод|раздел|сюжет)(?:\\s+(?:видео|ролика|интервью))?\\s+(?:про|о|об)\\b|(?:segment|fragment|section|part)(?:\\s+of\\s+(?:the\\s+)?video)?\\s+about\\b|(?:тема|topic)\\s*:)");
+                    "(?iu)^(?:(?:фрагмент|часть|эпизод|раздел|сюжет)(?:\\s+(?:видео|ролика|интервью))?\\s+(?:про|о|об)(?![\\p{L}\\p{M}\\p{N}_])|(?:segment|fragment|section|part)(?:\\s+of\\s+(?:the\\s+)?video)?\\s+about(?![\\p{L}\\p{M}\\p{N}_])|(?:тема|topic)\\s*:)");
     private static final Pattern SENTENCE = Pattern.compile("(?<=[.!?…])\\s+(?=[\\p{Lu}«“\"\\d])");
     private static final int MAX_CHARS = 480;
     private static final Pattern WHITESPACE = Pattern.compile("[\\p{Cntrl}\\s]+");

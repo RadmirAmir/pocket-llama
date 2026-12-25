@@ -29,6 +29,9 @@ final class MeetingEvidence {
         }
     }
 
+    // All these cues end in a word character. Java 21 defaults to an ASCII boundary,
+    // unlike earlier JDKs and Android. Keep Cyrillic letters and combining marks together.
+    private static final String WORD_END = "(?![\\p{L}\\p{M}\\p{N}_])";
     private static final Pattern TIMECODE =
             Pattern.compile("(?m)^(\\[#\\d{1,9}]) +\\d{2,}:\\d\\d:\\d\\d +");
     // A dash denotes a verbatim selection forwarded by a previous pass.
@@ -60,7 +63,8 @@ final class MeetingEvidence {
                     "^(?:если|но|только при|поправка|отмена|точнее|кроме|нет(?=,)|correction|only"
                             + " when|no(?=,)|при"
                             + " условии|хотя|вообще-то|if|unless|but|except|provided|actually|only"
-                            + " if)\\b");
+                            + " if)"
+                            + WORD_END);
     private static final Pattern DECISION =
             words(
                     "^(?:(?:(?:мы|все|мы все)"
@@ -69,7 +73,8 @@ final class MeetingEvidence {
                             + " решение|we(?: have|['’]ve)?(?: all)?"
                             + " (?:decided|agreed|approved|chose|chosen|settled on|signed off"
                             + " on|reached (?:a decision|an agreement))|the (?:final )?decision"
-                            + " (?:is|was)|it was decided)\\b");
+                            + " (?:is|was)|it was decided)"
+                            + WORD_END);
     private static final Pattern DECISION_HINT =
             words(
                     "^(?:(?:итак, |итого, |тогда"
@@ -78,7 +83,8 @@ final class MeetingEvidence {
                         + " на)|agreed|final decision|we (?:keep|go"
                         + " with|choose|move|settle|adopt|use|pick|switch|change|drop|accept|reject|raise|roll"
                         + " out|set|launch|start|stick with)|we['’]re going with|we['’]ll go"
-                        + " with|it['’]s settled)\\b");
+                        + " with|it['’]s settled)"
+                            + WORD_END);
 
     private static final Pattern UNRESOLVED =
             words(
@@ -88,7 +94,8 @@ final class MeetingEvidence {
                         + " нет|(?:not|hasn['’]t|haven['’]t|isn['’]t|wasn['’]t|weren['’]t) (?:yet"
                         + " )?(?:been )?(?:approved|agreed|decided|resolved|adopted)|no decision"
                         + " (?:was|has been) (?:made|taken)|still"
-                        + " (?:undecided|open|unresolved)|remains open|open question)\\b");
+                        + " (?:undecided|open|unresolved)|remains open|open question)"
+                            + WORD_END);
     private static final String RU_ACTION =
             "(?:подготовлю|напишу|сделаю|проверю|соберу|пришлю|отправлю|вышлю|позвоню|обновлю|уточню|возьму"
                 + " на себя|займусь|сдам|назначу|организую|передам|напечатаю|добавлю|составлю|"
@@ -112,7 +119,8 @@ final class MeetingEvidence {
                             + RU_ACTION
                             + "|(?:and )?i(?: will|['’]ll| am going to|['’]m going to) "
                             + EN_ACTION
-                            + ")\\b");
+                            + ")"
+                            + WORD_END);
     // Imperatives are requests, not necessarily promises by the person speaking.
     private static final String REQUEST_RU =
             "(?:проверь|сделай|подготовь|пришли|отправь|согласуй|собери|уточни|обнови|напиши|передай|добавь|зафиксируй|организуй|составь|позвони|запроси|запиши|отдай|создай|разошли|внеси|покажи|посмотри|выложи|исправь|назначь|возьми|свяжись|свяжитесь|подпиши|заполни|предоставь|загрузи|проработай)(?:те)?";
@@ -122,7 +130,8 @@ final class MeetingEvidence {
                         + " )([А-ЯЁ][а-яё-]{1,39})"
                         + " (?:подготовит|пришл[её]т|отправит|собер[её]т|составит|согласует|заполнит|позвонит|уточнит|проверит|закажет|подпишет|вышлет|обновит|добавит|сделает|передаст|организует|купит|напишет|предоставит|возьм[её]т"
                         + " на себя|отвечает за|бер[её]т на"
-                        + " себя|зафиксирует|оформит|свяжется|назначит|укажет|запросит|разошл[её]т)\\b");
+                        + " себя|зафиксирует|оформит|свяжется|назначит|укажет|запросит|разошл[её]т)"
+                            + WORD_END);
     private static final Pattern REQUEST =
             words(
                     "^(?:(?:пожалуйста,? |коллеги, )?"
@@ -133,7 +142,8 @@ final class MeetingEvidence {
                             + " (?:must|need to|have to) |(?:you|we)(?: will|['’]ll| must| need to|"
                             + " have to|['’]re going to) )"
                             + EN_ACTION
-                            + "|action item)\\b");
+                            + "|action item)"
+                            + WORD_END);
     // "We'll present..." can describe a plan still under discussion. Require
     // a task vote for a collective future without a concrete deadline.
     private static final Pattern COLLECTIVE = words("^we(?: will|['’]ll|['’]re going to) ");
@@ -143,7 +153,8 @@ final class MeetingEvidence {
                     "^(?:i(?: will|['’]ll| can) (?!not\\b|be\\b|have\\b|try\\b)|please (?!do not"
                             + " |don['’]t |not )|"
                             + EN_ACTION
-                            + "\\b|(?:[\\p{L}-]+, )?(?:пожалуйста,?|прошу) (?!не )|я"
+                            + WORD_END
+                            + "|(?:[\\p{L}-]+, )?(?:пожалуйста,?|прошу) (?!не )|я"
                             + " (?:беру|планирую|могу) (?!не ))");
     private static final Pattern NEGATED_REQUEST =
             words(
@@ -155,10 +166,12 @@ final class MeetingEvidence {
                             + " |([\\p{Lu}][\\p{Ll}-]{1,39}), (?:[Pp]lease (?!do not |don['’]t"
                             + " )|[Пп]ожалуйста, (?!не )|"
                             + REQUEST_RU
-                            + "\\b)|(?!He |She |We |It |They |You |I |There |This"
+                            + WORD_END
+                            + ")|(?!He |She |We |It |They |You |I |There |This"
                             + " )([A-Z][a-z-]{1,39}) will "
                             + EN_ACTION
-                            + "\\b)");
+                            + WORD_END
+                            + ")");
 
     private static final Pattern UNKNOWN =
             words(
@@ -223,7 +236,9 @@ final class MeetingEvidence {
                             + RU_ACTION
                             + "|and "
                             + EN_ACTION
-                            + ")\\b)");
+                            + ")"
+                            + WORD_END
+                            + ")");
 
     private static Pattern words(String expression) {
         return Pattern.compile(expression, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);

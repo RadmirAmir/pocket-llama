@@ -516,6 +516,10 @@ jobs:
       - name: Compare pinned Pokka workers with synthetic profiles and GigaAM
         if: ${{ !cancelled() && steps.inputs.outcome == 'success' }}
         run: bash tests/bench/arm_cpu.sh reader
+      - name: Verify RU and EN word boundaries with Java 21
+        env:
+          CHAT_JSON_JAR: ${{ github.workspace }}/build/test-deps/json.jar
+        run: bash scripts/test-summary-pipeline.sh
       - name: Run the portable CPU dispatcher, Qwen chat and both kinds of summary
         if: ${{ !cancelled() }}
         run: bash tests/bench/arm_cpu.sh chat

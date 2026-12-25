@@ -40,7 +40,7 @@ public final class TranscriptHighlights {
     private static final Pattern FILLER =
             Pattern.compile(
                     "(?iu)^(?:спасибо за просмотр|подписывайтесь|ставьте лайк|всем привет|thanks?"
-                            + " for watching|please subscribe|welcome back)\\b");
+                            + " for watching|please subscribe|welcome back)(?![\\p{L}\\p{M}\\p{N}_])");
     // Short replies may indicate a useful exchange. They cannot establish a decision.
     private static final Pattern RESPONSE =
             Pattern.compile(
