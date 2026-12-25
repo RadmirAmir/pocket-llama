@@ -1,138 +1,69 @@
-# Architecture and extension boundaries
+# Architecture of Pocket Llama 0.17
 
-The [0.15.0 preview](RELEASE-NOTES-0.15.0.md) uses a separate Android package. The original signed APK and source snapshot remain available through [AGENTS.md](../AGENTS.md).
+[Build](BUILDING.md) · [Review and measurements](MOBILE-REVIEW-0.17.md) · [Model evaluation](MOBILE-MODELS-0.17.md) · [Release and rollback](RELEASE.md)
 
-## Current responsibilities
+The Android app hosts local HTML screens, Java platform code and CPU inference workers. The preview has an independent application ID and vault. The production ID, Keystore aliases, encrypted media formats and the [0.13.4 recovery point](../AGENTS.md) remain separate from preview installation.
 
-| Area | Policy / orchestration | Platform and runtime adapters |
+## Resource ownership
+
+| Resource | Owner | Lifetime and handoff |
 | --- | --- | --- |
-| Speech | `Transcription`, `SignalFeatures`, `SpeakerClusters`, `SpeechRecognizer.Word` | `SpeechService`, `VoiceStore`, encrypted `PcmFile`, `SpeechModels.Asr` (GigaAM v4/ORT) |
-| OCR | `SuryaPipeline`, `SuryaProtocol`, `SuryaPageHtml`, output/deadline guards, `ScanGeometry` | `OcrService`, `SuryaRuntime`, `OcrEngine`, `ScanImages`, `PhotoStore` / `DocumentStore` |
-| Summaries | `LocalSummary`, `SummarySource`, `VideoSummaryEvidence` | `SummaryService`, `VoiceSummarySource`, `ChatApi`, inference service |
-| Chat and knowledge | `ChatAgent`, intent/budget rules, `RagText` | activities, search/embedding runtimes, encrypted stores |
-| UI | HTML/CSS, screen controllers, `native-rpc.js` request correlation | activity bridges, `UiHost`, recording/playback, pickers and permissions |
+| UI access | `AccessSession`, `GateSession`, `SecureActivity` | Process-local grant and generation. Suspend access before leaving a screen. Verify the current generation before accepting delayed work. |
+| Screen requests | `UiHost`, `native-rpc.js`, activity bridges | Only approved local assets and actions. Each screen has its own pending requests and view state. |
+| Encrypted data | `Vault`, `VaultMigration`, keyed stores and `ChunkedFile` | Keep the vault key independent of the PIN. Publish a new file only after the writer closes successfully. |
+| Recording and playback | `RecorderService`, `RecordingPlayer`, `PokkaPlayer` | User-initiated recording can continue in the background. Interactive playback, auditions and voice enrollment belong to the visible session. |
+| Heavy jobs | `ModelLease`, job-specific services | A canonical path and a file lock exclude competing heavy workers within and across app processes. Stop requests remain observable while waiting. |
+| ASR and speakers | `SpeechService`, `RecognitionCheckpoints`, `SpeechModels` | Stream encrypted PCM through separate stages. Keep model sessions scoped to their stage. |
+| OCR | `OcrService`, `OcrEngine`, `SuryaPipeline` | Sequential pages, lazy CPU sessions, cancellable execution and per-page state. Manual corrections survive interrupted work. |
+| Chat and summaries | `ChatTurn`, `ChatApi`, `LocalSummary`, `SummaryService` | Bound context, validate citations and separate generated output from the last usable result. |
+| Private model processes | `PrivateModelServer`, runtime-specific adapters | Per-run launch, readiness, cancellation and retirement. Chat, embeddings and generative OCR have different deadlines and stop conditions. |
+| Model assets | `BundledAssets`, `VerifiedDownload`, `CatalogRepository` | Check length and digest against pinned metadata, keep partial files separate and publish complete assets atomically. |
 
-These are boundaries inside one application, not a new framework or module
-hierarchy. Some orchestration (especially OCR and activities) still depends on
-Android. The table does not claim that all domain code is portable today.
+## Lifecycle and UI
 
-## Speech: replace the runtime without rewriting the job
+The six-digit PIN gate and the encrypted data key have distinct lifetimes. On backgrounding, the UI is covered and the current grant is invalidated. Only the duration preference persists. A foreground return before the elapsed-time deadline on an unlocked phone can issue a new grant once. Screen off, manual lock and process death require the PIN again. Native dialogs also carry `FLAG_SECURE` and are dismissed on lock. An already running foreground service has its own lifetime. See [security](SECURITY.md).
 
-`SpeechRecognizer` owns no Android or ONNX types. It consumes mono 16 kHz PCM
-and returns words with absolute millisecond timestamps. GigaAM v4 handles both languages.
-The engine marker on a job keeps legacy partial transcripts separate.
-Starting those jobs from scratch requires explicit confirmation. Persistence consumes this contract instead of depending
-on the ONNX wrapper's nested classes. Historical schema test fixtures retain
-their old types intentionally.
+The local screens share correlation and cleanup through `PocketRpc.create`. An Android adapter sends `call(requestId, action, JSON.stringify(args))`. A reply resolves the corresponding promise. Duplicate, late and unknown replies are ignored. Timeouts release UI resources. A write can still finish on the native side, so a timeout must be reconciled against stored state before repeating a mutation. Permission callbacks recheck the open session and selected operation.
 
-`Transcription` handles one attempt, one window at a time, through four small
-ports: reading audio, querying/committing checkpoints, checking cancellation and
-device pressure, and reporting progress. There is no queue of audio windows,
-extra model session, executor or coroutine runtime. It does not own or close the
-recognizer, database or audio file. `SpeechService` owns these resources, Android
-notifications, wake lock, thermal/memory checks and the cross-process model lease.
-The recognizer has one try-with-resources owner, including failure paths.
+Studio reads run separately from controls. The library pages recordings before counting speakers. Progress updates retain cards, focus and scroll. Transcript text loads on demand and the visible window is bounded. Note edits stage incremental changes before their durable save. Back navigation closes the current surface first and releases the editor. A native adapter handles API 33 and newer, with a legacy path for Android 10–12.
 
-Persisted compatibility rules:
+## Speech and resumability
 
-- Feed VAD regions in stored order, including completed regions. Part IDs start
-  at zero and advance for every core, including skipped checkpoints.
-- Cores remain 192,000 samples (12 seconds); context is 3,840 samples (240 ms)
-  on each side, clipped against the recording, not against the VAD region.
-- The input offset and core bounds retain integer sample-to-millisecond
-  truncation. A partial final core is still a complete checkpoint.
-- `VoiceStore.part` atomically stores words and the completion marker. It keeps
-  the existing midpoint filter and overlap deduplication. Empty recognition
-  results are also completed parts.
-- Check cancellation before work and after inference, before committing. Some
-  native calls finish before they can observe cancellation; their late results
-  must not be persisted. Restart a failed attempt with a new `Transcription`
-  instance and the same regions.
+`SpeechService` owns notifications, wake lock, thermal and memory checks, the model lease, the encrypted file and the recognizer. `SpeechRecognizer` takes mono 16 kHz PCM and returns words with absolute millisecond timestamps. The Android-free `Transcription` loop borrows one buffer. Its four dependencies are audio reads, checkpoints, a cancellation guard and progress.
 
-The window constants are deliberately not exposed as user settings. Changing
-window geometry, VAD regions or their order while reusing old part IDs would
-silently corrupt resume behavior. Such experiments need versioned checkpoints
-or an explicit clean restart policy first. The stored language remains the
-source of truth for resumed jobs.
+1. Silero receives 512-sample blocks. A fast and a slow peak envelope follow the recording. When the volume drops, the detector can boost its scratch buffer by at most 16×, with the boosted peak capped at 4% of full scale. Recognition, speaker grouping and playback keep the original signal. `SpeechRegions` converts its scores to ordered, padded sample ranges and commits up to 64 spans at once. A completed VAD pass is reused. Saved legacy engine markers require an explicit restart before mixing incompatible partial transcripts.
+2. For speaker grouping, reuse bounded PCM windows. Commit the final turns and completion state together. Speaker labels are approximate group assignments.
+3. Feed every stored region to `accept` in order, including completed regions, then call `finish`. The next region provides the midpoint of the intervening silence. One pair of pending offsets is sufficient.
+4. Number each 192,000-sample core (12 seconds) from zero, including skipped parts. With at most 3 seconds left after a core, GigaAM can decode both in one call. Each core still has an independent completion marker. Grouping is determined by the region, so resuming a missing tail sees the same signal.
+5. Decode with up to 320 ms beyond region edges and 640 ms on internal edges, clipped to the recording. At most 255,360 samples fit in the reusable buffer. Word midpoints choose the owning half-open interval. Outer bounds cannot cross the midpoint of a silence shared with another region.
+6. Check the guard after inference. Commit the eligible words and the completion marker atomically, including empty output. Clear the borrowed samples on success or error. Recreate the loop for a retry.
 
-## UI: one request lifecycle, separate screen behavior
+Changing the VAD span order or the 12-second core would change the meaning of stored part IDs and needs a migration or an explicit clean restart. Widening model context can change text on pending parts. Completed text stays in place.
 
-`PocketRpc.create` accepts a transport function. Android's existing adapters
-still send `call(requestId, action, JSON.stringify(args))`; each screen routes
-the `data` of a `reply` event to `receive`. Action names, response shapes,
-native event handlers and UI state stay in their existing screen controllers.
+## Local speech synthesis and voice profiles
 
-The shared client owns unique per-page IDs, pending promises, deadlines and
-cleanup. Replies may arrive out of order; unknown, duplicate and timed-out
-replies are ignored. Serialization and synchronous transport errors release
-pending state. This fixes the scanner's retained callback/timer after a thrown
-native call. Studio/notes keep 30-second deadlines; scanner keeps 60 seconds.
-Screens retain their existing localized error messages.
+`SpeechText` produces bounded phrases for the standalone reader, a recording summary or video takeaways. Original Markdown, links, display text and citation positions remain untouched. Android sends the optional profile and the request to the Pokka process over stdin. Text, microphone audio and profile values stay out of command arguments. The native worker picks the language per phrase, expands spoken forms and delegates tokenization to the pinned Pokka frontend. It streams framed 24 kHz mono samples back with the original phrase index. Pausing waits for a signal and cancellation can release a blocked pipe off the main thread.
 
-A timeout only stops waiting in the UI. It does not roll back a native change,
-cancel model inference, or automatically repeat an import/delete/save. UI code
-must refresh authoritative state before offering to repeat a mutation.
+After consent, `VoiceEnrollment` accepts a short microphone sample or an excerpt from an encrypted recording. The 16 kHz path resamples to the 24 kHz Mimi input. The worker rejects quiet or clipped samples. It checks the header, frame count and finite values of the PKV1 profile. Audition precedes explicit encrypted save. One saved profile can be replaced or deleted independently of its source recording.
 
-Load the shared script before each screen controller and include it in
-`UiHost`'s explicit asset allowlist. Keep the closed local origin, restrictive
-CSP and native vault/argument checks. The common client is not an authorization
-boundary. Notes' synchronous draft staging, initial `ready` calls, playback and
-unsolicited events remain native contracts outside this request client.
+## Scanner and OCR
 
-## Deliberately retained boundaries
+Camera2 ownership, rotation, edge previews and shutter deadlines are serialized. The scanner bounds input size, transforms the page once and reads gallery metadata without loading every page. The normal CPU recognizer runs one tiny PP-OCRv6 detector and chooses between two bilingual recognition graphs. It starts with the mobile PP-OCRv5 recognizer, checks script evidence after region one and if needed after region five, and uses the wider Cyrillic PP-OCRv6 recognizer for the remaining regions of a Cyrillic page. Sparse pages stay on the first graph.
 
-- **Different model lifecycles:** ASR, autoregressive OCR, chat and embeddings
-  have different input/output, deadlines, cancellation and checkpoint behavior.
-  A universal inference interface now would hide those distinctions. Add a
-  narrow runtime adapter when an actual second implementation needs it.
-- **OCR orchestration:** Surya already has separate protocol, HTML parsing,
-  geometry, output guards and recovery tests. `SuryaPipeline` still uses Android
-  bitmaps/stores and a concrete runtime. A future second OCR backend can justify
-  a typed runtime boundary; moving those dependencies now adds risk without
-  enabling a current feature.
-- **Process lifetime and encryption:** keep isolated workers, `ModelLease`,
-  encrypted storage, PIN gates and current database migrations. A generic
-  service superclass or combined model process would change resource/privacy
-  behavior and needs separate device evidence.
-- **Large screen controllers:** move a cohesive operation behind a tested
-  contract when changing that operation. Avoid a bulk rewrite or formatting-only
-  churn across unrelated activities while their behavior is accepted.
+Both graphs share a verified alphabet. The sampler preserves the full quadrilateral, including for lines wider than 3,200 input columns. Reducing horizontal resolution can still lose characters. Detection components use scanline spans. Adjacent equal strides can share a batch, with at most four regions and a combined 1,280-column batch budget. Each recognizer calibrates separately on real 320-column lines. Keep batching only if the first four-line batch saves at least 5% per line against the best warmed single. If a batch fails, retry as single lines before publishing any row from that batch.
 
-## Performance experiments
+Optional Surya uses its own generation limits, layout parser and HTML allowlist. The public Play profile excludes it. PDF and workbook export stream their output, preserving edited text and rejecting conflicting table spans.
 
-Use a separate candidate and one measurable change at a time. Record model and
-input hashes, runtime/backend, phone/OS, threads, warm/cold state, thermal state,
-stage times, peak memory, time to first useful result and output quality. For
-speech include timestamp alignment, diarization and resume/cancel cases; for
-OCR include full-page text, tables, reading order and partial recovery.
+## Language models and evidence
 
-Preserve a portable CPU route. Accelerator-specific setup belongs in the
-relevant runtime adapter; it must not leak vendor checks into stores or UI.
-Graph conversion, numerical changes and changed windowing are experiments,
-not behavior-preserving refactoring. Host timings do not establish phone speed,
-and mock tests do not establish model accuracy. This refactor claims neither
-a measured speedup nor NPU support.
+CPU selection uses Linux capability masks and a portable ARMv8-A dispatcher. The launcher requires FP16 and DOTPROD for the middle tier. The highest tier also requires I8MM. The worker checks the parent lifetime. The generic profile remains available when acceleration is disabled or unsupported. The catalog uses credible device capacity, live headroom, the low-RAM flag and free storage. The startup estimate and live memory pressure checks have separate roles. See [device profiles](COMPATIBILITY.md).
 
-## Future iOS work
+The [chat planner](AGENT.md) validates a completed action before executing any enabled tool. [Web search](SEARCH.md) receives a bounded query. A local model can include pieces of personal context in that query. [Personal search](RAG.md) runs the embedder and chat model sequentially. The index retains a bounded set of semantic and lexical candidates, then discounts redundant excerpts. Final evidence has an exact tokenizer budget.
 
-The web assets and documented request/reply protocol provide a reusable UI
-boundary. An iOS host would need its own transport, lifecycle/events, secure
-storage, audio import/recording/playback, background-work policy and runtime
-integration. In particular, notes' synchronous staging needs explicit design
-for an asynchronous host bridge.
+Recording summaries validate decisions and commitments against cited speech. Video summarization groups adjacent turns, shares repeated speaker labels inside a prompt and keeps the original positions of selected quotes. An interrupted refresh leaves the previous summary available. Reading a saved result needs no second LLM generation.
 
-Plain Java is Android-independent here, not automatically Swift-compatible.
-The ASR contract and fixtures can guide an iOS implementation, or inform a
-future decision to share a suitable native core. Do not introduce a second
-language/framework or pretend Android service/process APIs exist on iOS before
-that implementation is chosen. No iOS app or adapter is included in this change.
+## Extension and verification
 
-## Verification
+Keep the Android-specific service, database and permission boundaries explicit. A new runtime should implement the smallest matching contract and carry its own lifecycle and cancellation tests. Reusing the web screens on another OS still requires native storage, playback, background processing and transport adapters.
 
-See [BUILDING.md](BUILDING.md) for toolchain setup. The extraction adds host
-tests for window boundaries, unchanged part IDs, resume, empty output, corrupt
-regions, read/model/store failures and cancellation during inference. The RPC
-tests cover correlation, errors, deadlines, cleanup, wire compatibility and
-Android asset inclusion. Existing UI scenarios exercise real screen assets
-against scripted native responses. They complement, rather than replace,
-Android/device testing and owner acceptance before a merge.
+Run the [host comparisons](../tests/bench/README.md), the Android workflow and the [physical-device checks](RELEASE.md) for the relevant path. Compare cold and warm resource use with task outputs. Host throughput, Linux ARM benchmarks and emulator navigation answer different questions. Physical phone latency, battery use and thermal behavior remain hardware measurements.

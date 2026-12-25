@@ -1,25 +1,15 @@
 # Background search on the phone
 
-Web search is an optional tool inside the complete Pocket app. It runs in the
-background: no search WebView, browser session, CAPTCHA window or companion app
-is created. The chat shows agent actions and source links. Opening a source is
-an explicit user action.
+Web search is an optional chat tool. The conversation shows the tool's actions and source links. Only a tap on a link opens a source.
 
 ## Providers
 
-The real embedded SearXNG scheduler uses public feeds and APIs:
+The embedded SearXNG scheduler requests public feeds and APIs.
 
-- News: Google News RSS first, Bing News RSS as a fallback. Undated news uses
-  the past week; «today» uses a rolling day. Explicit date/range terms remain.
-- General queries: Bing RSS and Wikipedia's public search API run together,
-  within the same bounded lookup. A failed provider does not discard useful
-  results from the other.
+- For news, try Google News RSS first. Add a one-week filter to undated Google queries or a one-day filter for requests about today. Preserve explicit date operators and years. If Google returns no usable evidence, Bing News RSS receives the original query with a Russian or English language header. This fallback can cover a different time period.
+- For general questions, query Bing RSS and the Wikipedia API concurrently. Keep valid results from a provider even if another fails.
 
-Browser search-page scraping and its automatic browser fallback are removed.
-Requests identify the app as PocketLlama; no browser/TLS impersonation, CAPTCHA
-solving, IP rotation or external scraping proxy is used. Providers can still
-limit or reject requests. Such failures remain inline errors; they never open
-another window.
+The app identifies itself as PocketLlama. It rejects browser pages and script responses even when the provider labels them as XML. No provider page is rendered inside the app. Rate limits and provider failures can still interrupt search. The chat displays failures inline.
 
 At most six public results are returned per lookup. News is sorted by supplied
 publication time. Google News descriptions commonly repeat headlines: those

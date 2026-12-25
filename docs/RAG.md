@@ -10,7 +10,7 @@ Answers show source cards and clickable references such as **[S1]**. A source op
 
 The tool is **off by default** and a new conversation disconnects it. Connecting it makes local search available to the model, which decides when it is useful and can refine its query. Disconnect it in Tools to stop adding knowledge to new requests. Existing answers and their quoted source cards remain part of the encrypted conversation history.
 
-**RC.3:** notes containing only a title are included in the index. After updating from RC.2, the next connected search or **Update index** picks them up automatically.
+Notes that contain only a title are also searchable after indexing.
 
 ## Download, indexing and memory
 
@@ -20,7 +20,7 @@ The tool is **off by default** and a new conversation disconnects it. Connecting
 - **Memory:** Pocket releases the chat model before running the CPU embedder, then restores the same model and settings. This adds reload time, but avoids keeping two models in memory together. Repeated identical questions can reuse their query vector. Keep Pocket open during indexing; Stop, leaving the screen, or locking the app can interrupt work safely.
 - **Context:** only a bounded set of relevant passages is passed to the chat model. Pocket counts tokens using that model's own template and tokenizer. If there is no space, use a shorter answer, a new conversation or a larger context. Shortened evidence is marked. Model-generated tool queries are limited to 1,000 characters.
 
-The index stores 768-dimensional normalized float vectors. Exact full-text search (FTS5) and cosine search are combined by reciprocal rank fusion, followed by diversity selection. IDs, dates, names and amounts benefit from the text branch; paraphrases and cross-language questions benefit from embeddings. There is no cloud vector database or remote reranker.
+The index stores 768-dimensional normalized vectors. The app scans them once, retaining up to 40 candidates with cosine similarity of at least 0.36. It also considers up to 40 FTS5 keyword matches, including IDs, dates and amounts. For each distinct passage the score is `max(0, cosine − 0.36) + 0.06 × w / (3 + w)`, where `w` is the negative of SQLite's BM25 score, or zero without a keyword match. This preserves strong cross-language matches and limits the effect of common words. Selection penalizes redundancy with already accepted passages and caps each source at three excerpts. See [retrieval results](MOBILE-MODELS-0.17.md) and the [SQLite BM25 convention](https://sqlite.org/fts5.html#the_bm25_function).
 
 ## Embedded MCP tool
 
@@ -34,7 +34,7 @@ Pocket downloads the search model from the Hugging Face revision in [rag-model.l
 
 ## Русский
 
-**В RC.3 заметки с одним заголовком тоже попадают в индекс.** После обновления с RC.2 они добавятся при следующем поиске с подключённым инструментом или по кнопке **Обновить индекс**.
+После индексации можно найти и заметки, у которых есть только заголовок.
 
 В чате откройте **Инструменты → Личная база знаний**. Скачайте модель поиска, ознакомьтесь с условиями Gemma и включите переключатель для этого диалога. Нажмите **Обновить индекс** или задайте первый вопрос — индекс построится автоматически. Например: «Когда договорились сдать Атлас?» или «Найди сумму и срок оплаты счёта 773311».
 
@@ -45,6 +45,8 @@ Pocket downloads the search model from the Hugging Face revision in [rag-model.l
 Инструмент изначально выключен. Его включение разрешает локальный поиск для следующих вопросов в этом диалоге; новый диалог отключает инструмент. Старые ответы и карточки с цитатами сохраняются в зашифрованной истории чата.
 
 Модель Q8 занимает около **329 МБ**, скачивается отдельно с докачкой и проверкой SHA-256. Индекс зашифрован. При обновлении повторно считаются только изменившиеся фрагменты; удаления учитываются перед поиском. **Удалить индекс** очищает поисковые данные, сохраняя исходные материалы.
+
+Поиск учитывает и смысл фрагмента, и точные совпадения слов. Например, можно спросить по-русски о встрече, которую записали на английском. Близкие по смыслу фрагменты получают преимущество, а повторы из одного источника ограничены. [Как проверяли поиск](MOBILE-MODELS-0.17.md).
 
 Первая индексация может занять время. Во время смыслового поиска модель чата выгружается и затем запускается с прежними настройками — это экономит память, но добавляет время загрузки. Держите приложение открытым; работу можно остановить и продолжить позднее. Если источники не помещаются в контекст, уменьшите длину ответа, начните новый диалог или увеличьте контекст модели. Вопрос для поиска — до 1 000 символов.
 

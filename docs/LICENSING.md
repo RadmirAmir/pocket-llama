@@ -12,12 +12,13 @@ Pocket's own code is Apache-2.0. Preserve all third-party notices. This document
 | CAM++ / 3D-Speaker | Retains its upstream notice; the exact conversion is pinned in `speech-models.lock.json` |
 | Nemotron 3 Diarization Q8 | OpenMDW-1.1, with the complete agreement and NVIDIA origin notice in `notices/Nemotron-3-Diarization.txt`; model bytes/revision pinned in `diarization.lock.json` |
 | NeMo-Speech.cpp diarization runtime | Apache-2.0 with derived MIT portions; the upstream license/notice inventory and ggml license are bundled in `notices/NeMo-Speech.txt` and `notices/NeMo-ggml.txt` |
-| PaddleOCR and OpenCV | Apache-2.0; preserve notices |
+| [PP-OCRv6 tiny detection](https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx), [PP-OCRv5 mobile Cyrillic recognition](https://huggingface.co/PaddlePaddle/cyrillic_PP-OCRv5_mobile_rec_onnx), [PP-OCRv6 small Cyrillic recognition](https://huggingface.co/metrika-labs/PP-OCRv6_small_rec_cyrillic_onnx), OpenCV | Apache-2.0. Retain the PaddleOCR, OpenCV and [Metrika Labs and vladlinv](../notices/Metrika-Labs-OCR.txt) notices. The [OCR lock](../ocr-models.lock.json) pins both recognizers and the detector. |
+| [SearXNG](../notices/SearXNG.txt) and the adapted search worker | AGPL-3.0-or-later. Retain the license and corresponding source for the shipped version. See [search](SEARCH.md). |
 | SQLCipher, AndroidX, Kotlin, jsoup | Retain the notices and source links in `notices/` |
 | Video runtime | Mixed upstream licenses, including the GPL-3.0 notice supplied by the runtime project. Preserve source links, build recipes and modifications; distribution review must cover corresponding-source obligations. Pocket does not relicense this runtime. |
 | Surya OCR 2 weights | Modified AI Pubs OpenRAIL-M; optional direct upstream download in free community, after displaying and accepting the full terms |
 
-Community 0.9.2 is a free personal assistant with no ads, payments or hosted OCR service. The separate Surya `line_detector0` model, its ONNX conversion, runtime, export dependencies and line-overlay UI have been removed. New APKs neither bundle nor download that model. On upgrade, only its known private cache files are removed; existing documents, OCR results and Surya VLM/projector files are preserved. Earlier releases retain their original notices and conditions.
+The 0.17 community preview is a free personal assistant with no ads, payments or hosted OCR service. The separate Surya `line_detector0` model, its ONNX conversion, runtime, export dependencies and line-overlay UI have been removed. New APKs neither bundle nor download that model. On upgrade, only its known private cache files are removed; existing documents, OCR results and Surya VLM/projector files are preserved. Earlier releases retain their original notices and conditions.
 
 Surya's complete pinned license is in `notices/Surya-weights.txt`. It includes restrictions on competing products, organization revenue/funding thresholds with personal/research exceptions, and wording applying ShareAlike to output. Personal use does not waive every clause. Moving its download to a separate button does not remove any terms. Before setup, the app displays the full model license and requires an explicit acceptance action. Refusing does not download models. See `notices/Surya-community.txt` for the exact scope and sources. This records our packaging decision; it is not a claim of special permission or a blanket clearance for third-party commercial use.
 
@@ -25,16 +26,9 @@ Surya's complete pinned license is in `notices/Surya-weights.txt`. It includes r
 
 The `suryaRedistribution` approval flag remains false. It is only for separately documented additional rights, such as a broader licensed public/Play build; no permission document has been fabricated. Play keeps Surya disabled by default. The personal package must not be uploaded as the public app. Removing the separate line detector does not remove the main Surya model's license conditions.
 
-Primary references:
+The speech sources and conversion notices are listed in [GigaAM](../notices/GigaAM.txt) and [Pokka](../notices/Pokka.txt). Preserve the [Moonshine license](../notices/MOONSHINE.txt) and historical pins for earlier packages. Also retain the [Surya license](https://huggingface.co/datalab-to/surya-ocr-2-gguf/blob/main/LICENSE), [video runtime](https://github.com/yausername/youtubedl-android/tree/0.18.1) and [yt-dlp sources](https://github.com/yt-dlp/yt-dlp/tree/2026.08.19).
 
-- https://github.com/moonshine-ai/moonshine
-- https://huggingface.co/moonshine-ai/moonshine-voice-assets
-
-- https://huggingface.co/ai-sage/GigaAM-v3
-- https://huggingface.co/vvpreo/gigaam-v3-onnx
-- https://huggingface.co/datalab-to/surya-ocr-2-gguf/blob/main/LICENSE
-- https://github.com/yausername/youtubedl-android/tree/0.18.1
-- https://github.com/yt-dlp/yt-dlp/tree/2026.08.19
+The [benchmark datasets and candidates](MOBILE-MODELS-0.17.md) have their own terms. Neither the optional comparison weights nor the external test corpora belong in a release archive. The reader uses Pocket's own numeric expansion code and the pinned Pokka normalizer. It has no dependency on ruNorm, WeText or their runtime assets.
 
 The release profile and the in-app license list must agree about what is actually bundled. Catalog LLM files are not included in the APK/AAB and retain their Apache-2.0 notices and pinned source links.
 
