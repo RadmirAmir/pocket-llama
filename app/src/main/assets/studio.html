@@ -57,7 +57,8 @@
  <header class="settings-heading"><div class="eyebrow">Всё на вашем телефоне</div><h1>Настройки<span class="accent-dot">.</span></h1><p>Ваш ритм. Ваши возможности.</p></header>
  <main id="settingsContent" class="settings-content"><div class="loading-line">Загружаем настройки…</div></main>
 </section>
-<div class="record-dock"><button id="newRecording" class="record-button"><span class="record-symbol"></span><span>Новая запись</span><span data-icon="plus"></span></button></div>
+<div id="recordDock" class="record-dock"><button id="newRecording" class="record-button"><span class="record-symbol"></span><span>Новая запись</span><span data-icon="plus"></span></button></div>
+<button id="recordingBanner" class="recording-banner" hidden><i></i><span>Идёт запись</span><span id="bannerTimer">00:00</span><span data-icon="up"></span></button>
 <nav id="bottomNav" class="bottom-nav" aria-label="Основная навигация"><button id="navLibrary" aria-current="page"><span data-icon="library"></span><span>Записи</span></button><button id="navPhotos"><span data-icon="image"></span><span>Сканер</span></button><button id="navNotes"><span data-icon="file"></span><span>Заметки</span></button><button id="navChat"><span data-icon="chat"></span><span>Чат</span></button><button id="navSettings"><span data-icon="settings"></span><span>Настройки</span></button></nav>
 </div>
 <section id="recordingScreen" class="recording-screen" hidden aria-label="Идёт запись" aria-modal="true" role="dialog">
@@ -65,7 +66,6 @@
  <div class="recording-body"><div id="recordingState" class="recording-state"><i></i><span>Слушаю вас</span></div><h1 id="recordingTitle">Пусть важное<br>останется.</h1><div id="recordingTimer" class="recording-timer" aria-label="Длительность записи">00:00</div><canvas id="wave" width="700" height="260" aria-label="Уровень микрофона"></canvas><p id="recordingHint">Можно говорить свободно.<br>Экран разрешается выключить.</p></div>
  <footer class="recording-actions"><button id="pauseRecording" class="pause-record"><span data-icon="pause"></span><span>Пауза</span></button><button id="finishRecording" class="finish-record"><span class="stop-symbol"></span><span>Завершить</span></button></footer>
 </section>
-<button id="recordingBanner" class="recording-banner" hidden><i></i><span>Идёт запись</span><span id="bannerTimer">00:00</span><span data-icon="up"></span></button>
 <div id="sheetOverlay" class="sheet-overlay" hidden><section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1"><div class="sheet-handle" aria-hidden="true"></div><header class="sheet-heading"><h2 id="sheetTitle"></h2><button id="closeSheet" class="icon-button" aria-label="Закрыть"><span data-icon="close"></span></button></header><div id="sheetContent"></div></section></div>
 <div id="toast" class="toast" role="status" hidden></div>
 </body></html>

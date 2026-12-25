@@ -89,7 +89,26 @@ function fixture(){const now=new Date('2026-10-15T12:40:00').getTime();return {i
   await page.locator('#navSettings').click();await page.locator('.model-card').waitFor();check(await page.locator('.record-dock').isHidden(),'record dock hidden in settings');await page.screenshot({path:out+'/settings-light.png'});await a11y('settings');await page.getByRole('button',{name:'Сменить код входа',exact:true}).click();await page.getByRole('button',{name:'Заблокировать Pocket',exact:true}).click();check(await page.evaluate(()=>qa.calls.some(c=>c.action==='security')&&qa.calls.some(c=>c.action==='lock')),'native PIN change and lock actions');check(await page.locator('#advancedFields').isHidden(),'advanced collapsed');await page.getByRole('button',{name:'Параметры и локальный API'}).click();await page.locator('input[data-key=threads]').fill('3');await page.locator('.save-settings').click();await page.waitForFunction(()=>qa.calls.some(c=>c.action==='saveConfig'&&c.args.threads===3));check(true,'advanced native config');
   await page.getByRole('button',{name:'Тёмная',exact:true}).click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');await page.locator('#navLibrary').click();await page.locator('.meeting-row').first().waitFor();await page.screenshot({path:out+'/library-dark.png'});check(true,'dark theme');
   await page.locator('#newRecording').click();await page.waitForFunction(()=>!document.querySelector('#recordingScreen').hidden);await page.waitForTimeout(1600);await page.screenshot({path:out+'/recording-dark.png'});await a11y('recording-dark');await page.locator('#pauseRecording').click();await page.waitForFunction(()=>document.querySelector('#recordingState').textContent.includes('На паузе'));check(true,'record pause');await page.locator('#pauseRecording').click();await page.waitForFunction(()=>document.querySelector('#recordingState').textContent.includes('Слушаю'));check(true,'record resume');
-  await page.locator('#minimizeRecord').click();check(await page.locator('#recordingBanner').isVisible(),'recording banner');await page.locator('#recordingBanner').click();await page.locator('#finishRecording').click();await page.waitForFunction(()=>document.querySelector('#recordingScreen').hidden);check(true,'finish recording');
+  await page.locator('#minimizeRecord').click();check(await page.locator('#recordingBanner').isVisible(),'recording banner');
+  async function checkBannerLayout(screen) {
+    const bounds = await page.evaluate(screen=>{
+      const box = s => document.querySelector(s).getBoundingClientRect();
+      const banner = box('#recordingBanner');
+      return banner.top>=box(screen).bottom-1 && banner.bottom<=box('#bottomNav').top+1 &&
+             banner.left>=0&&banner.right<=innerWidth&&box('#newRecording').height===0;
+    },screen);
+    check(bounds,screen+' has a dedicated recording control without covering content');
+  }
+  await checkBannerLayout('#libraryScreen');
+  check(await page.evaluate(()=>document.activeElement.id==='recordingBanner'),'restore focus after minimizing');
+  await page.locator('#importVideo').click();
+  check(await page.evaluate(()=>!!document.querySelector('#recordingBanner').closest('[inert]')),'inert banner under a dialog');
+  await page.keyboard.press('Escape');
+  check(await page.evaluate(()=>document.activeElement.id==='importVideo'),'return focus from dialog');
+  await page.locator('#navSettings').click();
+  await checkBannerLayout('#settingsScreen');
+  await page.locator('#navLibrary').click();
+  await page.locator('#recordingBanner').click();await page.locator('#finishRecording').click();await page.waitForFunction(()=>document.querySelector('#recordingScreen').hidden);check(true,'finish recording');
   await page.locator('#navLibrary').click();await page.evaluate(()=>{qa.empty=true;window.StudioEvents({type:'resume',data:{}})});await page.locator('.empty-library').waitFor();await page.evaluate(()=>PocketTheme.set('light'));await page.screenshot({path:out+'/empty-light.png'});check(await page.locator('#newRecording').isVisible(),'empty record action');
   for(const size of [{width:320,height:640},{width:360,height:640},{width:768,height:1024},{width:852,height:393}]){await page.setViewportSize(size);check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'viewport fits '+size.width);await checkLibraryLayout(size.width+'x'+size.height);await page.screenshot({path:out+'/empty-'+size.width+'.png'});}
   await page.setViewportSize({width:393,height:852});await page.emulateMedia({reducedMotion:'reduce'});await page.locator('#navSettings').click();await page.locator('.theme-picker').waitFor();await page.getByRole('button',{name:'Диагностика',exact:true}).isHidden();

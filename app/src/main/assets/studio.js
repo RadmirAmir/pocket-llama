@@ -22,6 +22,7 @@
   var turnNodes = new Map(),
     highlightedTurn = null,
     startingUntil = 0,
+    recordingRevision = 0,
     viewActive = true,
     turnsAgain = false;
   var detailsLoading = false,
@@ -216,6 +217,14 @@
                     ? _t('Распознано')
                     : _t('Аудиозапись');
   }
+  function observeRecorder(running, id) {
+    const confirmed = running && startingUntil !== 0;
+    if (running) startingUntil = 0;
+    const next = !!running || (recording && Date.now() < startingUntil);
+    if (confirmed || next !== recording || (id && id !== recordId)) recordingRevision++;
+    recording = next;
+    if (id) recordId = id;
+  }
   var booted = false;
   function visible() {
     return booted && viewActive && !document.hidden;
@@ -226,6 +235,7 @@
     onError: fail,
     async read(current, force) {
       const id = screen === 'detail' ? selected : '',
+        revision = recordingRevision,
         query = libraryQuery;
       const data = await call('snapshot', {
         id,
@@ -236,8 +246,8 @@
       if (!current()) return false;
       const wasBusy = localBusy;
       localBusy = !!data.busy;
-      recording = !!data.recording || (recording && Date.now() < startingUntil);
-      recordId = data.recordId || recordId;
+      // An older background snapshot cannot undo a recorder transition.
+      if (revision === recordingRevision) observeRecorder(data.recording, data.recordId);
       if (data.library && screen === 'library' && query === libraryQuery) renderLibrary(data.library);
       if (data.meeting && id === selected && screen === 'detail') applyMeeting(data.meeting, force);
       updateRecordUI();
@@ -1108,6 +1118,7 @@
     $('sheetTitle').textContent = title;
     $('sheetContent').replaceChildren(content);
     $('sheetOverlay').hidden = false;
+    $('sheet').scrollTop = 0;
     $('app').inert = true;
     $('recordingScreen').inert = true;
     requestAnimationFrame(function () {
@@ -1579,9 +1590,11 @@
     $('newRecording').disabled = true;
     try {
       var data = await call('record');
+      startingUntil = recording && recordId === data.id ? 0 : Date.now() + 1800;
+      recordingRevision++;
       recordId = data.id;
-      startingUntil = Date.now() + 1800;
       recording = true;
+      paused = false;
       recordSamples = 0;
       waveHistory.fill(0);
       showRecording();
@@ -1600,6 +1613,8 @@
       $('minimizeRecord').focus({ preventScroll: true });
     });
     $('recordingBanner').hidden = true;
+    $('recordDock').hidden = true;
+    updateRecordUI();
     drawWave();
     $('finishRecording').disabled = false;
     $('pauseRecording').disabled = false;
@@ -1609,41 +1624,45 @@
     if ($('sheetOverlay').hidden) $('app').inert = false;
     cancelAnimationFrame(waveFrame);
     updateRecordUI();
+    if (!$('recordingBanner').hidden) $('recordingBanner').focus({ preventScroll: true });
   }
   function updateRecordUI() {
     var active = recording || recordPending;
     var banner = $('recordingBanner');
-    banner.hidden = !active || !$('recordingScreen').hidden;
-    $('newRecording').disabled = recordPending || (!active && localBusy);
+    const hideBanner = !recording || !$('recordingScreen').hidden;
+    if (banner.hidden !== hideBanner) banner.hidden = hideBanner;
+    if ($('recordDock').hidden !== recording) $('recordDock').hidden = recording;
+    const disabled = recordPending || (!active && localBusy);
+    if ($('newRecording').disabled !== disabled) $('newRecording').disabled = disabled;
     if (!active && !$('recordingScreen').hidden) {
       minimizeRecord();
-      if (selected !== recordId) openMeeting(recordId);
+      if (screen !== 'detail' || selected !== recordId) openMeeting(recordId);
       else {
         navigate('detail');
         loadDetail();
       }
       setTab('transcript');
     }
-    $('recordingState').classList.toggle('paused', paused);
-    text($('recordingState').querySelector('span'), paused ? _t('На паузе') : _t('Слушаю вас'));
-    text(
-      $('recordingHint'),
-      paused
-        ? _t('Можно перевести дух.\nПродолжите, когда будете готовы.')
-        : _t('Можно говорить свободно.\nЭкран разрешается выключить.')
-    );
-    $('recordingHint').style.whiteSpace = 'pre-line';
+    if (!active) return;
     var p = $('pauseRecording');
     if (p._paused !== paused) {
+      $('recordingState').classList.toggle('paused', paused);
+      text($('recordingState').querySelector('span'), paused ? _t('На паузе') : _t('Слушаю вас'));
+      text(
+        $('recordingHint'),
+        paused
+          ? _t('Можно перевести дух.\nПродолжите, когда будете готовы.')
+          : _t('Можно говорить свободно.\nЭкран разрешается выключить.')
+      );
+      text(banner.querySelector('span'), paused ? _t('Запись на паузе') : _t('Идёт запись'));
       p._paused = paused;
       p.replaceChildren(
         icon(paused ? 'play' : 'pause'),
         el('span', '', paused ? _t('Продолжить') : _t('Пауза'))
       );
     }
-    text($('bannerTimer'), time(recordSamples / 16, true));
-    text($('recordingBanner').querySelector('span'), paused ? _t('Запись на паузе') : _t('Идёт запись'));
     var value = time(recordSamples / 16, true);
+    text($('bannerTimer'), value);
     text($('recordingTimer'), value);
     $('recordingTimer').classList.toggle('long', value.length > 5);
   }
@@ -1776,9 +1795,10 @@
         break;
       case 'pulse': {
         var wasRecording = recording;
-        recording = !!d.recording || (recording && Date.now() < startingUntil);
+        observeRecorder(d.recording, d.id);
         paused = !!d.paused;
-        if (d.id) recordId = d.id;
+        player.status(d);
+        if (!recording && !wasRecording && !recordPending) break;
         if (recording) recordSamples = d.samples || 0;
         waveHistory.shift();
         waveHistory.push(paused ? 0 : Math.max(0, Math.min(1, d.level || 0)));
@@ -1786,7 +1806,6 @@
           cancelAnimationFrame(waveFrame);
           waveFrame = requestAnimationFrame(drawWave);
         }
-        player.status(d);
         updateRecordUI();
         if (wasRecording && !recording) {
           libraryKey = '';
@@ -1937,8 +1956,11 @@
   $('finishRecording').onclick = function () {
     this.disabled = true;
     $('pauseRecording').disabled = true;
-    call('stopRecord', { id: recordId }).catch(function (e) {
+    const id = recordId;
+    call('stopRecord', { id }).catch(function (e) {
+      if (recordId !== id) return;
       $('finishRecording').disabled = false;
+      $('pauseRecording').disabled = false;
       fail(e);
     });
   };

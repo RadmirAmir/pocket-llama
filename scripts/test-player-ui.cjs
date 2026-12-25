@@ -38,6 +38,11 @@ function studio({ language, translations }) {
       let value = { ok: true };
       if (action === 'snapshot') value = args.library ? { library: { items } } : { meeting: item };
       if (action === 'detail') value = item;
+      if (action === 'record') value = { id: 'one' };
+      if (action === 'stopRecord' && state.rejectStop) {
+        queueMicrotask(() => emit('reply', { request, error: 'test' }));
+        return;
+      }
       if (action === 'turns')
         value = {
           id: args.id,
@@ -47,13 +52,53 @@ function studio({ language, translations }) {
           turns: [{ index: 1, start: 1000, end: 3500, speaker: 1, name: 'A', text: 'Turn' }]
         };
       const reply = () => emit('reply', { request, value });
-      if (action === 'play') state.resolvePlay = reply;
+      if (action === 'snapshot' && state.holdSnapshot) {
+        state.resolveSnapshot = reply;
+        state.holdSnapshot = false;
+      } else if (action === 'play') state.resolvePlay = reply;
       else queueMicrotask(reply);
     }
   };
 }
 
 run(async (open) => {
+  // A confirmed stop during the first second must not be suppressed by
+  // the launch grace period. Keep the clock still to reproduce this race.
+  const recorder = await open('studio', studio, { language: 'ru', clock: true });
+  const finish = await recorder.evaluate(async () => {
+    const byId = (id) => document.getElementById(id);
+    const flush = () => new Promise((resolve) => queueMicrotask(resolve));
+    byId('newRecording').click();
+    await flush();
+    await flush();
+    probe.holdSnapshot = true;
+    probe.emit('resume');
+    await flush();
+    probe.emit('pulse', { recording: true, id: 'one', samples: 10000 });
+    probe.resolveSnapshot();
+    await flush();
+    await flush();
+    const retained = !byId('recordingScreen').hidden;
+    probe.rejectStop = true;
+    byId('finishRecording').click();
+    await flush();
+    await flush();
+    const retryable = !byId('pauseRecording').disabled && !byId('finishRecording').disabled;
+    probe.rejectStop = false;
+    byId('finishRecording').click();
+    await flush();
+    probe.emit('pulse', { recording: false });
+    await flush();
+    return {
+      retained,
+      retryable,
+      closed: byId('recordingScreen').hidden,
+      detail: !byId('detailScreen').hidden,
+      stop: probe.calls.filter((c) => c.action === 'stopRecord').length
+    };
+  });
+  assert.deepEqual(finish, { retained: true, retryable: true, closed: true, detail: true, stop: 2 });
+  await recorder.close();
   for (const language of ['ru', 'en']) {
     const page = await open('studio', studio, { language });
     const pick = (s) => page.locator(s);
