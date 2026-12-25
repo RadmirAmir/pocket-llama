@@ -189,13 +189,13 @@ jobs:
           "$tools/apksigner" verify --verbose --print-certs "$apk"
           "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/aapt2" dump badging "$apk" > build/preview-badging.txt
-          grep -F "package: name='dev.pocketllama.preview.mobile17' versionCode='44' versionName='0.17.0-preview.1'" build/preview-badging.txt
+          grep -F "package: name='dev.pocketllama.preview.mobile171' versionCode='45' versionName='0.17.1-preview.1'" build/preview-badging.txt
           "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > build/preview-manifest.txt
           grep -E ':allowBackup\([^)]+\)=false' build/preview-manifest.txt
           grep -F ':dataExtractionRules(' build/preview-manifest.txt
           grep -F ':networkSecurityConfig(' build/preview-manifest.txt
           if grep -E ':usesCleartextTraffic\([^)]+\)=true' build/preview-manifest.txt; then exit 1; fi
-          grep -F "application-label:'Pocket Llama 17'" build/preview-badging.txt
+          grep -F "application-label:'Pocket Llama 17.1'" build/preview-badging.txt
           if grep -q '^application-debuggable' build/preview-badging.txt; then exit 1; fi
           python3 scripts/check-mobile-apk.py "$apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -551,16 +551,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.17.0-preview.1
-          apk=PocketLlama-0.17.0-preview.1-arm64.apk
+          tag=v0.17.1-preview.1
+          apk=PocketLlama-0.17.1-preview.1-arm64.apk
           cd build/preview
           sha256sum --check app-preview.apk.sha256
           if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
           mv app-preview.apk "$apk"
           sha256sum "$apk" > SHA256SUMS.txt
           gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Pocket Llama 0.17 preview 1 · Android ARM64" \
-            --notes-file ../../docs/RELEASE-NOTES-0.17.0.md "$apk" SHA256SUMS.txt
+            --title "Pocket Llama 0.17.1 preview 1 · Android ARM64" \
+            --notes-file ../../docs/RELEASE-NOTES-0.17.1.md "$apk" SHA256SUMS.txt
 
 # Preview builds use the temporary CI test certificate and an isolated package.
 # Production signing and store submission remain publisher-controlled.

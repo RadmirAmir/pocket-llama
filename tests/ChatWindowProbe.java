@@ -23,7 +23,7 @@ public final class ChatWindowProbe extends Instrumentation {
     private static final String TARGET =
             Build.VERSION.SDK_INT == 29
                     ? "dev.pocketllama.test.minapi"
-                    : "dev.pocketllama.preview.mobile17";
+                    : "dev.pocketllama.preview.mobile171";
     private String state;
     private boolean nav, focused, selection, caret, original, replacement, skipped, tabbed;
     private int count, missing;
