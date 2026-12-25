@@ -9,5 +9,6 @@ int llama_server(int argc, char ** argv) {
     char key[64] = {};
     if (!std::fgets(key, sizeof(key), stdin) || std::strcmp(key, "test-stdin-credential\n")) return 66;
     std::puts("JNI_SERVER_STUB_OK");
+    std::fflush(stdout);
     return 13;
 }

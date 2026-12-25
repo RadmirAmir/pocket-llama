@@ -11,8 +11,18 @@ import java.util.concurrent.TimeUnit;
 
 /** Standalone Android parent for the real production ART launcher and a synthetic native server. */
 public final class ServerJniProbe {
-    public static void main(String[] args) throws Exception {
-        File dir = new File(args[0]);
+    public static void main(String[] args) {
+        // Uncaught exceptions in an app_process main usually end with exit 137.
+        // Keep the actual test assertion on this fixture's own pipe.
+        try {
+            exercise(new File(args[0]));
+        } catch (Throwable failure) {
+            failure.printStackTrace(System.err);
+            System.exit(2);
+        }
+    }
+
+    private static void exercise(File dir) throws Exception {
         List<String> server =
                 Arrays.asList(
                         new File(dir, "libllama_vulkan.so").getAbsolutePath(),
@@ -35,8 +45,6 @@ public final class ServerJniProbe {
             try (OutputStream pipe = child.getOutputStream()) {
                 pipe.write("test-stdin-credential\n".getBytes(StandardCharsets.US_ASCII));
             }
-            if (!child.waitFor(30, TimeUnit.SECONDS))
-                throw new AssertionError("ART startup timed out");
             java.io.BufferedReader log =
                     new java.io.BufferedReader(
                             new java.io.InputStreamReader(
@@ -48,8 +56,12 @@ public final class ServerJniProbe {
                 pid |= line.contains("POCKET_LLAMA_PID=");
                 jni |= line.contains("Android ART/JNI runtime");
                 stub |= line.contains("JNI_SERVER_STUB_OK");
-                if (line.contains("Exception") || line.contains("Error")) System.err.println(line);
+                // The isolated child receives only the synthetic argument vector.
+                if (!line.isEmpty())
+                    System.err.println(
+                            "ART fixture " + line.substring(0, Math.min(280, line.length())));
             }
+            if (!child.waitFor(5, TimeUnit.SECONDS)) throw new AssertionError("ART exit timed out");
             if (child.exitValue() != 13 || !pid || !jni || !stub)
                 throw new AssertionError(
                         "Exit "

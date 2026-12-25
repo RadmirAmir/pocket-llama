@@ -64,9 +64,12 @@ def android(out, jdk):
     run('adb', 'shell', 'mkdir', remote)
     try:
         run('adb', 'push', lib, archive, remote + '/')
-        output = adb('shell', 'env', 'CLASSPATH=' + remote + '/probe.jar', 'app_process64',
-                     '/system/bin', 'ServerJniProbe', remote)
-        assert 'PASS ART_PARENT_CHILD_JNI' in output, output[-320:]
+        result = subprocess.run(['adb', 'shell', 'env', 'CLASSPATH=' + remote + '/probe.jar',
+                                 'app_process64', '/system/bin', 'ServerJniProbe', remote],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                timeout=45)
+        if result.returncode or 'PASS ART_PARENT_CHILD_JNI' not in result.stdout:
+            raise RuntimeError(f'ART probe exit {result.returncode}\n{result.stdout[-2400:]}')
         print('PASS: Android parent launched the packaged ART child, JNI and synthetic server')
     finally:
         run('adb', 'shell', 'rm', '-f', remote + '/probe.jar', remote + '/' + lib.name)
