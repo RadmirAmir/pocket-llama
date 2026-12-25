@@ -34,6 +34,10 @@ EN = {
     "ami": "4230c8f9922ba036813e8d34f36d82d858ded387e30a4af75e39df91d3f49fef",
     "synthetic": "a1065b1c056c4b449c5536512fd75a2afb7d13a4a2a691bc7e02fe8de5549964",
 }
+EN_VALIDATION = {
+    "ami": "97c1e1277278e48379c7fce67426f4f928966b3a4670647b8ab5b3adcc17d187",
+    "synthetic": "a40702cb0592b48e6939d36d42fb6e7bcd0baa49c6cc2837d6edff1d4345460c",
+}
 ROLES = {
     "Decisions": "decisions", "Решения": "decisions",
     "Tasks": "tasks", "Задачи": "tasks",
@@ -102,10 +106,11 @@ def russian(root, full):
             yield "ru-" + name + chr(97 + i), rows[start:start+20]
 
 
-def english(root, full):
+def english(root, full, partition=None):
     import pyarrow.parquet as pq
-    for corpus, sha in EN.items():
-        path = root / "data" / corpus / "sentences" / "test.parquet"
+    digests = EN_VALIDATION if partition == "validation" else EN
+    for corpus, sha in digests.items():
+        path = root / "data" / corpus / "sentences" / f"{partition or 'test'}.parquet"
         if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
             raise ValueError(f"Unexpected {corpus} data")
         groups = defaultdict(list)
@@ -115,19 +120,26 @@ def english(root, full):
             groups[d["note_id"]].append(d)
         ami = corpus == "ami"
         limit = (2 if ami else 8) if full else (20 if ami else 30)
-        for rank, note in enumerate(sorted(groups, key=lambda n: key(n, "test"))[:limit]):
+        ordered = sorted(groups, key=lambda n: key(n, "test"))
+        for rank, note in enumerate(ordered if partition else ordered[:limit]):
             rows = []
             for d in sorted(groups[note], key=lambda r: r["sentence_id"]):
                 label = {"action_item": "tasks", "decision": "decisions"}.get(d["zone"])
                 rows.append(row(d["speaker"], d["sentence_text"],
                                 [label] if label else [], bool(d["hard_negative"])))
+            name = f"{'ami' if ami else 'en'}-{rank:02d}"
+            if partition:
+                # Reset the offset at each note. Never join two conversations in a window.
+                for start in range(0, len(rows) - 19, 20):
+                    yield f"{name}-{start}", rows[start:start+20]
+                continue
             if not full:
                 anchors = [i for i, r in enumerate(rows) if r["labels"]]
                 center = (min(anchors, key=lambda a: key(note, a))
                           if ami and anchors else len(rows) // 2)
                 start = max(0, min(len(rows) - 20, center - 10))
                 rows = rows[start:start+20]
-            yield f"{'ami' if ami else 'en'}-{rank:02d}", rows
+            yield name, rows
 
 
 def fixtures(veche, notes, full=False):
@@ -162,6 +174,8 @@ def score(rows, summary, family):
         result["bullets"] += 1
         result["verbatim"] += int(bool(quote) and any(
             quote in normalized(rows[i-1]["text"]) for i in ids))
+    anywhere = set().union(*selected.values())
+    result["negativeAnywhere"] = sum(rows[i-1]["negative"] for i in anywhere)
     for role in ("tasks", "decisions"):
         if family == "ru" and role == "decisions":
             continue  # Veche annotates assignments only.
@@ -169,7 +183,7 @@ def score(rows, summary, family):
         result[role + "Cited"] = len(selected[role])
         result[role + "Gold"] = len(gold)
         result[role + "Hits"] = len(gold & selected[role])
-        result[role + "Anywhere"] = len(gold & set().union(*selected.values()))
+        result[role + "Anywhere"] = len(gold & anywhere)
         result["hardNegativeLinks"] += sum(rows[i-1]["negative"] for i in selected[role])
     return result
 
@@ -248,6 +262,7 @@ def run(args, cases):
         readings[result["case"]] = result
     report = {
         "model": args.name, "context": None if highlights else args.context, "long": args.long, "peakKiB": rss,
+        "partition": args.partition,
         "source": {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in zip(names, files)},
         "families": aggregate(cases, readings),
     }
@@ -257,9 +272,12 @@ def run(args, cases):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--veche", type=Path, required=True)
+    parser.add_argument("--veche", type=Path, help="Veche source, required outside --partition")
     parser.add_argument("--notes", type=Path, required=True)
-    parser.add_argument("--long", action="store_true", help="Use whole meetings instead of 20-turn groups")
+    sizes = parser.add_mutually_exclusive_group()
+    sizes.add_argument("--partition", choices=("validation", "test"),
+                       help="Every complete English 20-turn window for model-free highlights")
+    sizes.add_argument("--long", action="store_true", help="Use whole meetings instead of 20-turn groups")
     parser.add_argument("--engine", type=Path, default=ROOT, help="Trusted source checkout")
     parser.add_argument("--server", type=Path)
     parser.add_argument("--models", type=Path)
@@ -270,7 +288,14 @@ def main():
     parser.add_argument("--jar", type=Path, default=ROOT / "build/test-deps/json.jar")
     parser.add_argument("--out", type=Path, default=ROOT / "build/bench/meetings")
     args = parser.parse_args()
-    cases = fixtures(args.veche, args.notes, args.long)
+    if args.partition:
+        if args.name != "highlights" or args.family == "ru":
+            parser.error("--partition requires --name highlights and English data")
+        cases = dict(english(args.notes, False, args.partition))
+    else:
+        if args.veche is None:
+            parser.error("--veche is required outside --partition")
+        cases = fixtures(args.veche, args.notes, args.long)
     if args.family:
         cases = {name: rows for name, rows in cases.items() if name.startswith(args.family + "-")}
     if not cases:

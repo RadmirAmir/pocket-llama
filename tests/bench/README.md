@@ -246,6 +246,23 @@ The default selection takes up to two disjoint 20-turn windows per Russian meeti
 
 `verbatim` counts bullets whose text, after whitespace and NFC normalization and removal of the link, task fields and a terminal truncation mark, occurs in a cited turn. `tasksHits` and `decisionsHits` count labeled turn numbers cited in that section. `Anywhere` also counts matches in the overview and other sections. `hardNegativeLinks` counts marked distractors cited as tasks or decisions. These counts cannot certify that an action was agreed, that the speaker is correct, or that a useful paraphrase was wrong. The report stores source hashes and aggregates. The working directory contains a temporary copy of the public text.
 
+### Following a reply in key excerpts
+
+To compare the effect of the extra source after a short response, use [the earlier app files](https://github.com/RadmirAmir/pocket-llama/tree/95b081fdd9925436b96861376291df5dc395c8c6) in `BEFORE_REPLY`. Put the corresponding `validation.parquet` beside each English `test.parquet`. The following runs use every complete, non-overlapping group of 20 sentences starting at offset zero within each conversation. They discard the short remainder at the end of each conversation. They overlap earlier probes. The additional English results informed the final cue list.
+
+```bash
+for split in validation test; do
+  for variant in before after; do
+    src="$PWD"
+    if [[ $variant == before ]]; then src="$BEFORE_REPLY"; fi
+    python3 tests/bench/meetings.py --notes "$NOTES" --name highlights \
+      --partition "$split" --engine "$src" --out "build/bench/reply-$variant-$split"
+  done
+done
+```
+
+The additional quote may appear only in the overview. Check both the count of citations and the evidence found anywhere. `negativeAnywhere` counts unique marked distractors linked in any section. Only the overview can grow. `--partition` skips Veche and cannot be combined with model generation or `--long`.
+
 ### Optional Russian specialist
 
 The [vdovich Russian meeting model](https://huggingface.co/vdovich/Qwen3.5-0.8B-russian-summary/tree/1b76b50c8e894a4ebe28d60fe75b1c26a9fe2e94) provides MLX weights under Apache 2.0. Copy its six pinned `bf16/` files to `BF16`. Use NumPy and the converters from the [same llama.cpp revision as the server](https://github.com/ggml-org/llama.cpp/tree/1b70350c92563449576bcbbf552994b1d1ed847d). The conversion restores the HF names, 18 convolution axes and 61 normalization offsets for this specific text model. No remote Python code is required from the model repository.

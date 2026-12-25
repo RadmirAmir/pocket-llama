@@ -1,0 +1,1307 @@
+{
+  "version": "0.17.1-preview.1",
+  "appTestRevision": "f295d30354107536feac236446cac47a4606f3d2",
+  "reference": "96d3fed1b7ae83c9ece45af2fe65bf8e5d9cd876",
+  "before017": "914af3392469da539f3d823266204ecdf5ce03f8",
+  "scope": "Host probes only. No phone performance, licensing, safety or publication acceptance is implied. See MOBILE-UPDATE-0.17.1.md and tests/bench/README.md.",
+  "environment": {
+    "host": "Windows x86-64",
+    "serverRevision": "1b70350c92563449576bcbbf552994b1d1ed847d",
+    "llmThreads": 4,
+    "contextTokens": 2048,
+    "meetingBatch": 128,
+    "meetingMicrobatch": 32,
+    "diagnostics": "Timing and process high-water marks are observations only. Some concurrent tasks, differing warm-up states and OS scheduling. Do not compare times between runs."
+  },
+  "meetingSourceSha256": {
+    "core/Digests": "92de356005558b6ca38b84ba03b2a996c7a227a200cd9b970195cae10e5817f8",
+    "core/SseReader": "5885e9a786411fc4363ba09bb98998bdc57da60aa8563a4851e4126b57ab927d",
+    "core/TextAttachment": "0c0181012087f2076fee975b99735af0d082a288b267bceb332614310e3c8227",
+    "core/HttpConnections": "9bc7eeebf11f92d1a50d13cb1426784c4d155cd023a03ec1a6246c415a0f3343",
+    "core/LoopbackHttp": "fc7d48963f12f3a67525eeb7194f1709aa539394015505574b4a6bd06ae6b4af",
+    "core/GgufMetadata": "cfafad433907c0fa9d6d29374f78d530c87cd2e64857d62b8ba5226c315e96aa",
+    "core/GenerationProfile": "abf0813543ca7fd90e0a2e780aa9bd15912567c164bab1d1fc3efeb29f017cfe",
+    "ChatApi": "2fc351b4038b2b46e91c92daab85bb6cd07ca1cf832affcf1a9c19f2c57a5e27",
+    "voice/SummarySource": "655337706676ed03685f9be5e00168d64c5925d011cc0d0b1d20ba61357660d9",
+    "voice/MeetingEvidence": "8d9f07a94039ebeea3f75defeb5412a487f05428d15ee71ce9283268553543f7",
+    "voice/MeetingNotes": "e2461f75a527d0d04c65e8da8fb8d7ac65a55a2f32aa74a2b71f8da44aca29c6",
+    "voice/VideoSummaryEvidence": "473f6c836984069c21300ff68229890791194df0fb60d8762b4673957e6fa7af",
+    "voice/LocalSummary": "bafeaabfd3f954b50346fdf4f70bb7167b5eedbdc667f0fe46cbb8f904bf2222",
+    "voice/TranscriptHighlights": "e29a63670c898cea441be882140a7f46a165865fa9c30ed6e8712cfaab57dee7"
+  },
+  "replyComparison": {
+    "reference": "95b081fdd9925436b96861376291df5dc395c8c6",
+    "scope": "Diagnostic English partitions. These samples informed the cue list. See tests/bench/README.md.",
+    "before": {
+      "ami/clip": {
+        "turns": 400,
+        "clips": 20,
+        "bullets": 60,
+        "verbatim": 60,
+        "hardNegativeLinks": 0,
+        "tasksCited": 0,
+        "tasksGold": 20,
+        "tasksHits": 0,
+        "tasksAnywhere": 8,
+        "decisionsCited": 0,
+        "decisionsGold": 31,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 9,
+        "negativeAnywhere": 0
+      },
+      "en/clip": {
+        "turns": 600,
+        "clips": 30,
+        "bullets": 108,
+        "verbatim": 108,
+        "hardNegativeLinks": 0,
+        "tasksCited": 18,
+        "tasksGold": 98,
+        "tasksHits": 11,
+        "tasksAnywhere": 33,
+        "decisionsCited": 0,
+        "decisionsGold": 72,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 14,
+        "negativeAnywhere": 2
+      },
+      "ru/clip": {
+        "turns": 320,
+        "clips": 16,
+        "bullets": 73,
+        "verbatim": 73,
+        "hardNegativeLinks": 0,
+        "tasksCited": 20,
+        "tasksGold": 49,
+        "tasksHits": 9,
+        "tasksAnywhere": 22,
+        "negativeAnywhere": 0
+      },
+      "ami/full": {
+        "turns": 953,
+        "clips": 2,
+        "bullets": 10,
+        "verbatim": 10,
+        "hardNegativeLinks": 0,
+        "tasksCited": 4,
+        "tasksGold": 7,
+        "tasksHits": 0,
+        "tasksAnywhere": 0,
+        "decisionsCited": 0,
+        "decisionsGold": 6,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 1,
+        "negativeAnywhere": 0
+      },
+      "en/full": {
+        "turns": 732,
+        "clips": 8,
+        "bullets": 42,
+        "verbatim": 42,
+        "hardNegativeLinks": 0,
+        "tasksCited": 18,
+        "tasksGold": 97,
+        "tasksHits": 9,
+        "tasksAnywhere": 14,
+        "decisionsCited": 0,
+        "decisionsGold": 84,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 1,
+        "negativeAnywhere": 0
+      },
+      "ru/full": {
+        "turns": 1290,
+        "clips": 9,
+        "bullets": 65,
+        "verbatim": 65,
+        "hardNegativeLinks": 0,
+        "tasksCited": 31,
+        "tasksGold": 106,
+        "tasksHits": 12,
+        "tasksAnywhere": 17,
+        "negativeAnywhere": 0
+      },
+      "en/validation": {
+        "turns": 13360,
+        "clips": 668,
+        "bullets": 2384,
+        "verbatim": 2384,
+        "hardNegativeLinks": 0,
+        "tasksCited": 380,
+        "tasksGold": 2051,
+        "tasksHits": 380,
+        "tasksAnywhere": 740,
+        "decisionsCited": 0,
+        "decisionsGold": 1317,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 262,
+        "negativeAnywhere": 24
+      },
+      "en/test": {
+        "turns": 13080,
+        "clips": 654,
+        "bullets": 2271,
+        "verbatim": 2271,
+        "hardNegativeLinks": 0,
+        "tasksCited": 309,
+        "tasksGold": 1943,
+        "tasksHits": 174,
+        "tasksAnywhere": 581,
+        "decisionsCited": 0,
+        "decisionsGold": 1356,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 218,
+        "negativeAnywhere": 24
+      },
+      "ami/validation": {
+        "turns": 16260,
+        "clips": 813,
+        "bullets": 2494,
+        "verbatim": 2494,
+        "hardNegativeLinks": 0,
+        "tasksCited": 48,
+        "tasksGold": 58,
+        "tasksHits": 2,
+        "tasksAnywhere": 30,
+        "decisionsCited": 2,
+        "decisionsGold": 197,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 73,
+        "negativeAnywhere": 0
+      },
+      "ami/test": {
+        "turns": 15720,
+        "clips": 786,
+        "bullets": 2395,
+        "verbatim": 2395,
+        "hardNegativeLinks": 0,
+        "tasksCited": 23,
+        "tasksGold": 49,
+        "tasksHits": 1,
+        "tasksAnywhere": 17,
+        "decisionsCited": 14,
+        "decisionsGold": 210,
+        "decisionsHits": 3,
+        "decisionsAnywhere": 90,
+        "negativeAnywhere": 0
+      }
+    },
+    "after": {
+      "ami/clip": {
+        "turns": 400,
+        "clips": 20,
+        "bullets": 60,
+        "verbatim": 60,
+        "hardNegativeLinks": 0,
+        "tasksCited": 0,
+        "tasksGold": 20,
+        "tasksHits": 0,
+        "tasksAnywhere": 8,
+        "decisionsCited": 0,
+        "decisionsGold": 31,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 9,
+        "negativeAnywhere": 0
+      },
+      "en/clip": {
+        "turns": 600,
+        "clips": 30,
+        "bullets": 117,
+        "verbatim": 117,
+        "hardNegativeLinks": 0,
+        "tasksCited": 18,
+        "tasksGold": 98,
+        "tasksHits": 11,
+        "tasksAnywhere": 33,
+        "decisionsCited": 0,
+        "decisionsGold": 72,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 21,
+        "negativeAnywhere": 2
+      },
+      "ru/clip": {
+        "turns": 320,
+        "clips": 16,
+        "bullets": 75,
+        "verbatim": 75,
+        "hardNegativeLinks": 0,
+        "tasksCited": 20,
+        "tasksGold": 49,
+        "tasksHits": 9,
+        "tasksAnywhere": 23,
+        "negativeAnywhere": 0
+      },
+      "ami/full": {
+        "turns": 953,
+        "clips": 2,
+        "bullets": 12,
+        "verbatim": 12,
+        "hardNegativeLinks": 0,
+        "tasksCited": 4,
+        "tasksGold": 7,
+        "tasksHits": 0,
+        "tasksAnywhere": 0,
+        "decisionsCited": 0,
+        "decisionsGold": 6,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 1,
+        "negativeAnywhere": 0
+      },
+      "en/full": {
+        "turns": 732,
+        "clips": 8,
+        "bullets": 50,
+        "verbatim": 50,
+        "hardNegativeLinks": 0,
+        "tasksCited": 18,
+        "tasksGold": 97,
+        "tasksHits": 9,
+        "tasksAnywhere": 14,
+        "decisionsCited": 0,
+        "decisionsGold": 84,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 8,
+        "negativeAnywhere": 0
+      },
+      "ru/full": {
+        "turns": 1290,
+        "clips": 9,
+        "bullets": 69,
+        "verbatim": 69,
+        "hardNegativeLinks": 0,
+        "tasksCited": 31,
+        "tasksGold": 106,
+        "tasksHits": 12,
+        "tasksAnywhere": 17,
+        "negativeAnywhere": 0
+      },
+      "en/validation": {
+        "turns": 13360,
+        "clips": 668,
+        "bullets": 2526,
+        "verbatim": 2526,
+        "hardNegativeLinks": 0,
+        "tasksCited": 380,
+        "tasksGold": 2051,
+        "tasksHits": 380,
+        "tasksAnywhere": 755,
+        "decisionsCited": 0,
+        "decisionsGold": 1317,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 346,
+        "negativeAnywhere": 26
+      },
+      "en/test": {
+        "turns": 13080,
+        "clips": 654,
+        "bullets": 2502,
+        "verbatim": 2502,
+        "hardNegativeLinks": 0,
+        "tasksCited": 309,
+        "tasksGold": 1943,
+        "tasksHits": 174,
+        "tasksAnywhere": 581,
+        "decisionsCited": 0,
+        "decisionsGold": 1356,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 394,
+        "negativeAnywhere": 28
+      },
+      "ami/validation": {
+        "turns": 16260,
+        "clips": 813,
+        "bullets": 2505,
+        "verbatim": 2505,
+        "hardNegativeLinks": 0,
+        "tasksCited": 48,
+        "tasksGold": 58,
+        "tasksHits": 2,
+        "tasksAnywhere": 30,
+        "decisionsCited": 2,
+        "decisionsGold": 197,
+        "decisionsHits": 0,
+        "decisionsAnywhere": 73,
+        "negativeAnywhere": 0
+      },
+      "ami/test": {
+        "turns": 15720,
+        "clips": 786,
+        "bullets": 2404,
+        "verbatim": 2404,
+        "hardNegativeLinks": 0,
+        "tasksCited": 23,
+        "tasksGold": 49,
+        "tasksHits": 1,
+        "tasksAnywhere": 17,
+        "decisionsCited": 14,
+        "decisionsGold": 210,
+        "decisionsHits": 3,
+        "decisionsAnywhere": 90,
+        "negativeAnywhere": 0
+      }
+    }
+  },
+  "models": {
+    "balanced": {
+      "name": "Qwen3.5-2B-Q5_K_M-3f50d5f8.gguf",
+      "sha256": "3f50d5f830873c22d33558f69eb2c34aa59858f37e7a58a982aae88bb38ebe88",
+      "bytes": 1568476256,
+      "url": "https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/resolve/7d26695454df6de5fbcce2e58681e62dae06ce43/Qwen_Qwen3.5-2B-Q5_K_M.gguf"
+    },
+    "fast": {
+      "name": "Qwen3.5-0.8B-Q5_K_M-7f5b4185.gguf",
+      "sha256": "7f5b4185c9a3fd54daae8925927377c80e16e3afa094ea9444b3c0a9077136ab",
+      "bytes": 646093920,
+      "url": "https://huggingface.co/bartowski/Qwen_Qwen3.5-0.8B-GGUF/resolve/f36b1ea49a332ede8fe5f389bbf5b3575ef71f48/Qwen_Qwen3.5-0.8B-Q5_K_M.gguf"
+    },
+    "quality": {
+      "name": "Qwen3.5-4B-Q4_K_M-13c16f42.gguf",
+      "sha256": "13c16f426047e2de38cd075bdade4a7bcbc8c774384876f677740cda65f8a983",
+      "bytes": 3013027808,
+      "url": "https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF/resolve/4168f45a16a1290d65a4ec0fa312ae917a4c15d6/Qwen_Qwen3.5-4B-Q4_K_M.gguf"
+    },
+    "ruSpecial": {
+      "ru08-q5": {
+        "name": "ru08-q5.gguf",
+        "bytes": 577998368,
+        "sha256": "9dc58e505572125a1fed2a57b02fec34627cfb9d445fe3bd9599eb79c65723f9"
+      },
+      "ru08-bf16": {
+        "name": "ru08-bf16.gguf",
+        "bytes": 1516744224,
+        "sha256": "e8664de14b3b83c48cfd72a3211140a07418a25a1f837701def1fc45eba5c8ff"
+      }
+    }
+  },
+  "data": {
+    "veche": "a0ab08d6887b64995d076b475a87310953a51138",
+    "meetingNotes": "74d1a4c0e6594e6f53db4b5c878d15ffdfdbed44",
+    "SROIE": "bffe40c26759f3376ec2b3ae9031dbba54cd587c"
+  },
+  "meetingSelection": {
+    "before": {
+      "model": "balanced",
+      "context": 2048,
+      "long": false,
+      "peakKiB": 1750088,
+      "families": {
+        "ami": {
+          "turns": 400,
+          "clips": 20,
+          "bullets": 68,
+          "verbatim": 1,
+          "hardNegativeLinks": 0,
+          "tasksCited": 15,
+          "tasksGold": 20,
+          "tasksHits": 2,
+          "tasksAnywhere": 7,
+          "decisionsCited": 20,
+          "decisionsGold": 31,
+          "decisionsHits": 3,
+          "decisionsAnywhere": 16,
+          "calls": 20,
+          "medianMs": 17710
+        },
+        "en": {
+          "turns": 600,
+          "clips": 30,
+          "bullets": 156,
+          "verbatim": 21,
+          "hardNegativeLinks": 6,
+          "tasksCited": 65,
+          "tasksGold": 98,
+          "tasksHits": 29,
+          "tasksAnywhere": 43,
+          "decisionsCited": 40,
+          "decisionsGold": 72,
+          "decisionsHits": 16,
+          "decisionsAnywhere": 30,
+          "calls": 30,
+          "medianMs": 30376
+        },
+        "ru": {
+          "turns": 320,
+          "clips": 16,
+          "bullets": 80,
+          "verbatim": 4,
+          "hardNegativeLinks": 0,
+          "tasksCited": 23,
+          "tasksGold": 49,
+          "tasksHits": 8,
+          "tasksAnywhere": 18,
+          "calls": 22,
+          "medianMs": 41258.5
+        }
+      }
+    },
+    "final": {
+      "model": "balanced",
+      "context": 2048,
+      "long": false,
+      "peakKiB": 1692980,
+      "families": {
+        "ami": {
+          "turns": 400,
+          "clips": 20,
+          "bullets": 60,
+          "verbatim": 60,
+          "hardNegativeLinks": 0,
+          "tasksCited": 0,
+          "tasksGold": 20,
+          "tasksHits": 0,
+          "tasksAnywhere": 4,
+          "decisionsCited": 0,
+          "decisionsGold": 31,
+          "decisionsHits": 0,
+          "decisionsAnywhere": 8,
+          "calls": 20,
+          "medianMs": 11115.5
+        },
+        "en": {
+          "turns": 600,
+          "clips": 30,
+          "bullets": 112,
+          "verbatim": 112,
+          "hardNegativeLinks": 0,
+          "tasksCited": 22,
+          "tasksGold": 98,
+          "tasksHits": 13,
+          "tasksAnywhere": 29,
+          "decisionsCited": 0,
+          "decisionsGold": 72,
+          "decisionsHits": 0,
+          "decisionsAnywhere": 16,
+          "calls": 30,
+          "medianMs": 16991
+        },
+        "ru": {
+          "turns": 320,
+          "clips": 16,
+          "bullets": 75,
+          "verbatim": 75,
+          "hardNegativeLinks": 0,
+          "tasksCited": 21,
+          "tasksGold": 49,
+          "tasksHits": 9,
+          "tasksAnywhere": 13,
+          "calls": 16,
+          "medianMs": 25794
+        }
+      }
+    },
+    "quick-final": {
+      "model": "highlights",
+      "context": null,
+      "long": false,
+      "peakKiB": null,
+      "partition": null,
+      "families": {
+        "ami": {
+          "turns": 400,
+          "clips": 20,
+          "bullets": 60,
+          "verbatim": 60,
+          "hardNegativeLinks": 0,
+          "negativeAnywhere": 0,
+          "tasksCited": 0,
+          "tasksGold": 20,
+          "tasksHits": 0,
+          "tasksAnywhere": 8,
+          "decisionsCited": 0,
+          "decisionsGold": 31,
+          "decisionsHits": 0,
+          "decisionsAnywhere": 9,
+          "calls": 0,
+          "medianMs": 1
+        },
+        "en": {
+          "turns": 600,
+          "clips": 30,
+          "bullets": 117,
+          "verbatim": 117,
+          "hardNegativeLinks": 0,
+          "negativeAnywhere": 2,
+          "tasksCited": 18,
+          "tasksGold": 98,
+          "tasksHits": 11,
+          "tasksAnywhere": 33,
+          "decisionsCited": 0,
+          "decisionsGold": 72,
+          "decisionsHits": 0,
+          "decisionsAnywhere": 21,
+          "calls": 0,
+          "medianMs": 1
+        },
+        "ru": {
+          "turns": 320,
+          "clips": 16,
+          "bullets": 75,
+          "verbatim": 75,
+          "hardNegativeLinks": 0,
+          "negativeAnywhere": 0,
+          "tasksCited": 20,
+          "tasksGold": 49,
+          "tasksHits": 9,
+          "tasksAnywhere": 23,
+          "calls": 0,
+          "medianMs": 3
+        }
+      }
+    },
+    "quick-final-long": {
+      "model": "highlights",
+      "context": null,
+      "long": true,
+      "peakKiB": null,
+      "partition": null,
+      "families": {
+        "ami": {
+          "turns": 953,
+          "clips": 2,
+          "bullets": 12,
+          "verbatim": 12,
+          "hardNegativeLinks": 0,
+          "negativeAnywhere": 0,
+          "tasksCited": 4,
+          "tasksGold": 7,
+          "tasksHits": 0,
+          "tasksAnywhere": 0,
+          "decisionsCited": 0,
+          "decisionsGold": 6,
+          "decisionsHits": 0,
+          "decisionsAnywhere": 1,
+          "calls": 0,
+          "medianMs": 71
+        },
+        "en": {
+          "turns": 732,
+          "clips": 8,
+          "bullets": 50,
+          "verbatim": 50,
+          "hardNegativeLinks": 0,
+          "negativeAnywhere": 0,
+          "tasksCited": 18,
+          "tasksGold": 97,
+          "tasksHits": 9,
+          "tasksAnywhere": 14,
+          "decisionsCited": 0,
+          "decisionsGold": 84,
+          "decisionsHits": 0,
+          "decisionsAnywhere": 8,
+          "calls": 0,
+          "medianMs": 5.5
+        },
+        "ru": {
+          "turns": 1290,
+          "clips": 9,
+          "bullets": 69,
+          "verbatim": 69,
+          "hardNegativeLinks": 0,
+          "negativeAnywhere": 0,
+          "tasksCited": 31,
+          "tasksGold": 106,
+          "tasksHits": 12,
+          "tasksAnywhere": 17,
+          "calls": 0,
+          "medianMs": 15
+        }
+      }
+    },
+    "rufast": {
+      "model": "fast",
+      "context": 2048,
+      "long": false,
+      "peakKiB": 832216,
+      "families": {
+        "ru": {
+          "turns": 320,
+          "clips": 16,
+          "bullets": 74,
+          "verbatim": 74,
+          "hardNegativeLinks": 0,
+          "tasksCited": 20,
+          "tasksGold": 49,
+          "tasksHits": 9,
+          "tasksAnywhere": 13,
+          "calls": 16,
+          "medianMs": 8281.5
+        }
+      }
+    },
+    "ruspecial": {
+      "model": "ru-meeting",
+      "context": 2048,
+      "long": false,
+      "peakKiB": 787012,
+      "families": {
+        "ru": {
+          "turns": 320,
+          "clips": 16,
+          "bullets": 74,
+          "verbatim": 74,
+          "hardNegativeLinks": 0,
+          "tasksCited": 20,
+          "tasksGold": 49,
+          "tasksHits": 9,
+          "tasksAnywhere": 28,
+          "calls": 16,
+          "medianMs": 10930.5
+        }
+      }
+    },
+    "rufast-long": {
+      "model": "fast",
+      "context": 2048,
+      "long": true,
+      "peakKiB": 834128,
+      "families": {
+        "ru": {
+          "turns": 1290,
+          "clips": 9,
+          "bullets": 66,
+          "verbatim": 66,
+          "hardNegativeLinks": 0,
+          "tasksCited": 31,
+          "tasksGold": 106,
+          "tasksHits": 10,
+          "tasksAnywhere": 11,
+          "calls": 39,
+          "medianMs": 93097
+        }
+      }
+    },
+    "ruspecial-long": {
+      "model": "ru-meeting",
+      "context": 2048,
+      "long": true,
+      "peakKiB": 788560,
+      "families": {
+        "ru": {
+          "turns": 1290,
+          "clips": 9,
+          "bullets": 64,
+          "verbatim": 64,
+          "hardNegativeLinks": 0,
+          "tasksCited": 31,
+          "tasksGold": 106,
+          "tasksHits": 12,
+          "tasksAnywhere": 18,
+          "calls": 39,
+          "medianMs": 75363
+        }
+      }
+    }
+  },
+  "syntheticMeeting": {
+    "source": "Two nine-turn synthetic input recordings, one per language. GigaAM v4 and CAM++ with two speakers. One illustration of each condition.",
+    "observed": {
+      "beforeTurns": {
+        "ru": 9,
+        "en": 11
+      },
+      "afterTurns": {
+        "ru": 9,
+        "en": 9
+      },
+      "bothLanguagesAndThreeCatalogModels": {
+        "expectedTaskReferences": [
+          4,
+          5,
+          8
+        ],
+        "expectedDecisionReference": 3,
+        "expectedUnresolvedReference": 6,
+        "runsPassing": 6,
+        "runs": 6
+      }
+    },
+    "files": {
+      "RU/Meeting.wav": {
+        "seconds": 47.39,
+        "sha256": "a4e68df002401a795a607f5dd45fddb5f0a00760296fd09da7d9d8de7054ae3a"
+      },
+      "RU/Summary.wav": {
+        "seconds": 46.73,
+        "sha256": "1c8f778b57c898f7a64e6082c7cfc2d83008dddf81caa0157dd066dcb488de5c"
+      },
+      "EN/Meeting.wav": {
+        "seconds": 44.72,
+        "sha256": "50dc605a58304a913a28331f3d3b5a2cc988c1b0aa0c064d9e06ad17530b3e9d"
+      },
+      "EN/Summary.wav": {
+        "seconds": 34.04,
+        "sha256": "ebc7deb3c27cd9e8d4a2132436f61e437811cd5142bc2ccee93a017f4f21597a"
+      }
+    }
+  },
+  "chatComparison": {
+    "chat-special": {
+      "tasksSha256": "ba0c8b8c92a69748a4d4d3a94a9c9615f28cd586f894abd38e41838c0e9c6de8",
+      "trials": [
+        {
+          "seed": 42,
+          "ru": 1,
+          "en": 1,
+          "completed": 20,
+          "relaxed": 3
+        },
+        {
+          "seed": 43,
+          "ru": 0,
+          "en": 0,
+          "completed": 19,
+          "relaxed": 1
+        },
+        {
+          "seed": 44,
+          "ru": 1,
+          "en": 0,
+          "completed": 18,
+          "relaxed": 3
+        }
+      ]
+    },
+    "chat-fast": {
+      "tasksSha256": "ba0c8b8c92a69748a4d4d3a94a9c9615f28cd586f894abd38e41838c0e9c6de8",
+      "trials": [
+        {
+          "seed": 42,
+          "ru": 5,
+          "en": 7,
+          "completed": 20,
+          "relaxed": 12
+        },
+        {
+          "seed": 43,
+          "ru": 4,
+          "en": 5,
+          "completed": 20,
+          "relaxed": 10
+        },
+        {
+          "seed": 44,
+          "ru": 3,
+          "en": 5,
+          "completed": 20,
+          "relaxed": 9
+        }
+      ]
+    }
+  },
+  "ocr": {
+    "modelFiles": [
+      {
+        "name": "det.onnx",
+        "bytes": 1780590,
+        "sha256": "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8"
+      },
+      {
+        "name": "rec.onnx",
+        "bytes": 12520635,
+        "sha256": "2a65cb1e61be839195045783d6d85413374232cbaa7c9713a0c163c0ebf76e53"
+      },
+      {
+        "name": "standard.onnx",
+        "bytes": 8048799,
+        "sha256": "5371ee1ddaa7983cc62d0818d99e982b6804638c85e4f960d59a574094e172e5"
+      },
+      {
+        "name": "english.onnx",
+        "bytes": 7848423,
+        "sha256": "b5f833dfc5d0eb71da397b4efa06ebeee9b431b690a47d6af40d77d8eabc557f"
+      },
+      {
+        "name": "characters.txt",
+        "bytes": 2781,
+        "sha256": "db40aa52ceb112055be80c694afdf655d5d2c4f7873704524cc16a447ca913ba"
+      },
+      {
+        "name": "english-characters.txt",
+        "bytes": 1416,
+        "sha256": "e025a66d31f327ba0c232e03f407ae8d105e1e709e7ccb3f408aa778c24e70d6"
+      }
+    ],
+    "receipts": {
+      "before": {
+        "print": {
+          "pages": 361,
+          "rejected": 0,
+          "reference": 39065,
+          "predicted": 40419,
+          "correct": 32923,
+          "amountPresent": 354,
+          "tokenF1": 82.842
+        },
+        "sample": {
+          "pages": 37,
+          "rejected": 0,
+          "reference": 3949,
+          "predicted": 4128,
+          "correct": 3298,
+          "amountPresent": 35,
+          "tokenF1": 81.664
+        },
+        "held": {
+          "pages": 324,
+          "rejected": 0,
+          "reference": 35116,
+          "predicted": 36291,
+          "correct": 29625,
+          "amountPresent": 319,
+          "tokenF1": 82.975
+        }
+      },
+      "bilingual": {
+        "print": {
+          "pages": 361,
+          "rejected": 0,
+          "reference": 39065,
+          "predicted": 40747,
+          "correct": 32800,
+          "amountPresent": 349,
+          "tokenF1": 82.193
+        },
+        "sample": {
+          "pages": 37,
+          "rejected": 0,
+          "reference": 3949,
+          "predicted": 4172,
+          "correct": 3287,
+          "amountPresent": 35,
+          "tokenF1": 80.951
+        },
+        "held": {
+          "pages": 324,
+          "rejected": 0,
+          "reference": 35116,
+          "predicted": 36575,
+          "correct": 29513,
+          "amountPresent": 314,
+          "tokenF1": 82.334
+        }
+      },
+      "english": {
+        "print": {
+          "pages": 361,
+          "rejected": 0,
+          "reference": 39065,
+          "predicted": 41013,
+          "correct": 33830,
+          "amountPresent": 351,
+          "tokenF1": 84.493
+        },
+        "sample": {
+          "pages": 37,
+          "rejected": 0,
+          "reference": 3949,
+          "predicted": 4172,
+          "correct": 3410,
+          "amountPresent": 35,
+          "tokenF1": 83.98
+        },
+        "held": {
+          "pages": 324,
+          "rejected": 0,
+          "reference": 35116,
+          "predicted": 36841,
+          "correct": 30420,
+          "amountPresent": 316,
+          "tokenF1": 84.55
+        }
+      }
+    }
+  },
+  "speechSynthesis": {
+    "textOnly": {
+      "ru91": {
+        "current": 3671,
+        "digitsAfter": 113,
+        "digitsBefore": 113,
+        "gained": 0,
+        "lost": 0,
+        "n": 4733,
+        "original": 3671
+      },
+      "ru99": {
+        "current": 3738,
+        "digitsAfter": 121,
+        "digitsBefore": 121,
+        "gained": 0,
+        "lost": 0,
+        "n": 4790,
+        "original": 3738
+      },
+      "en91": {
+        "current": 4177,
+        "digitsAfter": 23,
+        "digitsBefore": 23,
+        "gained": 0,
+        "lost": 1,
+        "n": 4570,
+        "original": 4178
+      },
+      "en99": {
+        "current": 3916,
+        "digitsAfter": 33,
+        "digitsBefore": 33,
+        "gained": 0,
+        "lost": 1,
+        "n": 4302,
+        "original": 3917
+      }
+    },
+    "roundTrip": {
+      "codes/holdout/profiles": {
+        "v17-ru": {
+          "digits": 90,
+          "errors": 9,
+          "exact": 14,
+          "clips": 16
+        },
+        "v17-en": {
+          "digits": 82,
+          "errors": 2,
+          "exact": 14,
+          "clips": 16
+        },
+        "v171-ru": {
+          "digits": 90,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "v171-en": {
+          "digits": 82,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "matchedPcm": 8,
+        "sameVoicePreferred": {
+          "reference": 32,
+          "current": 32
+        }
+      },
+      "codes/holdout": {
+        "v17-ru": {
+          "digits": 90,
+          "errors": 8,
+          "exact": 13,
+          "clips": 16
+        },
+        "v17-en": {
+          "digits": 82,
+          "errors": 2,
+          "exact": 14,
+          "clips": 16
+        },
+        "v171-ru": {
+          "digits": 90,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "v171-en": {
+          "digits": 82,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "matchedPcm": 8
+      },
+      "codes": {
+        "v17-ru": {
+          "digits": 88,
+          "errors": 12,
+          "exact": 11,
+          "clips": 16
+        },
+        "v17-en": {
+          "digits": 80,
+          "errors": 4,
+          "exact": 12,
+          "clips": 16
+        },
+        "v171-ru": {
+          "digits": 88,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "v171-en": {
+          "digits": 80,
+          "errors": 1,
+          "exact": 15,
+          "clips": 16
+        },
+        "matchedPcm": 8
+      },
+      "holdout/profiles": {
+        "v17-ru": {
+          "words": 104,
+          "errors": 4,
+          "exact": 21,
+          "clips": 24
+        },
+        "v17-en": {
+          "words": 84,
+          "errors": 1,
+          "exact": 15,
+          "clips": 16
+        },
+        "v171-ru": {
+          "words": 104,
+          "errors": 4,
+          "exact": 21,
+          "clips": 24
+        },
+        "v171-en": {
+          "words": 84,
+          "errors": 1,
+          "exact": 15,
+          "clips": 16
+        },
+        "matchedPcm": 40,
+        "sameVoicePreferred": {
+          "reference": 40,
+          "current": 40
+        }
+      },
+      "holdout": {
+        "v17-ru": {
+          "words": 104,
+          "errors": 2,
+          "exact": 22,
+          "clips": 24
+        },
+        "v17-en": {
+          "words": 84,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "v171-ru": {
+          "words": 104,
+          "errors": 2,
+          "exact": 22,
+          "clips": 24
+        },
+        "v171-en": {
+          "words": 84,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "matchedPcm": 40
+      },
+      "codes/repeated/profiles": {
+        "v17-ru": {
+          "digits": 84,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "v17-en": {
+          "digits": 78,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "v171-ru": {
+          "digits": 84,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "v171-en": {
+          "digits": 78,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "matchedPcm": 0,
+        "sameVoicePreferred": {
+          "reference": 32,
+          "current": 32
+        }
+      },
+      "codes/repeated": {
+        "v17-ru": {
+          "digits": 84,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "v17-en": {
+          "digits": 78,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "v171-ru": {
+          "digits": 84,
+          "errors": 0,
+          "exact": 16,
+          "clips": 16
+        },
+        "v171-en": {
+          "digits": 78,
+          "errors": 1,
+          "exact": 15,
+          "clips": 16
+        },
+        "matchedPcm": 0
+      }
+    },
+    "pairedFrontends": {
+      "numbersDevelopment": {
+        "totals": {
+          "reference-ru": {
+            "words": 98,
+            "errors": 0,
+            "exact": 24,
+            "clips": 24
+          },
+          "reference-en": {
+            "words": 84,
+            "errors": 3,
+            "exact": 14,
+            "clips": 16
+          },
+          "current-ru": {
+            "words": 98,
+            "errors": 0,
+            "exact": 24,
+            "clips": 24
+          },
+          "current-en": {
+            "words": 84,
+            "errors": 18,
+            "exact": 10,
+            "clips": 16
+          }
+        },
+        "unchangedPcm": 24
+      },
+      "codesDevelopment": {
+        "totals": {
+          "reference-ru": {
+            "digits": 88,
+            "errors": 0,
+            "exact": 16,
+            "clips": 16
+          },
+          "reference-en": {
+            "digits": 80,
+            "errors": 1,
+            "exact": 15,
+            "clips": 16
+          },
+          "current-ru": {
+            "digits": 88,
+            "errors": 0,
+            "exact": 16,
+            "clips": 16
+          },
+          "current-en": {
+            "digits": 80,
+            "errors": 1,
+            "exact": 15,
+            "clips": 16
+          }
+        },
+        "unchangedPcm": 12
+      },
+      "codes/holdout": {
+        "samePcmAsMainProbe": 32,
+        "unchangedPcm": 12,
+        "totals": {
+          "reference-ru": {
+            "digits": 90,
+            "errors": 0,
+            "exact": 16,
+            "clips": 16
+          },
+          "reference-en": {
+            "digits": 82,
+            "errors": 0,
+            "exact": 16,
+            "clips": 16
+          },
+          "current-ru": {
+            "digits": 90,
+            "errors": 0,
+            "exact": 16,
+            "clips": 16
+          },
+          "current-en": {
+            "digits": 82,
+            "errors": 0,
+            "exact": 16,
+            "clips": 16
+          }
+        }
+      },
+      "codes/repeated": {
+        "samePcmAsMainProbe": 32,
+        "unchangedPcm": 0,
+        "totals": {
+          "reference-ru": {
+            "digits": 84,
+            "errors": 0,
+            "exact": 16,
+            "clips": 16
+          },
+          "reference-en": {
+            "digits": 78,
+            "errors": 1,
+            "exact": 15,
+            "clips": 16
+          },
+          "current-ru": {
+            "digits": 84,
+            "errors": 2,
+            "exact": 14,
+            "clips": 16
+          },
+          "current-en": {
+            "digits": 78,
+            "errors": 0,
+            "exact": 16,
+            "clips": 16
+          }
+        }
+      },
+      "holdout": {
+        "samePcmAsMainProbe": 40,
+        "unchangedPcm": 30,
+        "totals": {
+          "reference-ru": {
+            "words": 104,
+            "errors": 2,
+            "exact": 22,
+            "clips": 24
+          },
+          "reference-en": {
+            "words": 84,
+            "errors": 0,
+            "exact": 16,
+            "clips": 16
+          },
+          "current-ru": {
+            "words": 104,
+            "errors": 2,
+            "exact": 22,
+            "clips": 24
+          },
+          "current-en": {
+            "words": 84,
+            "errors": 16,
+            "exact": 12,
+            "clips": 16
+          }
+        }
+      }
+    }
+  }
+}
