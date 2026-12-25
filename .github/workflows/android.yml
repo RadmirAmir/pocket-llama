@@ -286,8 +286,66 @@ jobs:
           name: search-runtime-evidence
           path: build/search-android/evidence/
 
+  llm-runtime:
+    name: Local Qwen and Android CPU worker
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'RadmirAmir/pocket-llama' &&
+      github.ref == 'refs/heads/codex/mobile-architecture' &&
+      (contains(github.event.head_commit.message, '[verify-mobile-llm]') ||
+       contains(github.event.head_commit.message, '[publish-mobile-preview]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: actions/cache@v4
+        with:
+          path: build/llm-fixture
+          key: catalog-qwen-smoke-${{ hashFiles('distribution/model-catalog.json') }}
+      - name: Verify Qwen fixture and build the pinned emulator executable
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          python3 scripts/test-llm-android.py --prepare
+          python3 scripts/prepare-security.py
+          bash scripts/bootstrap.sh
+          cmake -S native -B build/llm-probe -G Ninja \
+            "-DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
+            -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_BMI2=OFF -DGGML_F16C=OFF -DGGML_FMA=OFF \
+            -DGGML_VULKAN=OFF -DGGML_OPENCL=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/llm-probe --target llama-server --parallel 4
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the Android child, run RU and EN through ChatApi, cancel and release
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          ram-size: 4096M
+          disk-size: 8192M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 scripts/test-llm-android.py
+
   publish-mobile-preview:
-    needs: [host, frontend, android, search-runtime, speech-runtime]
+    needs: [host, frontend, android, search-runtime, speech-runtime, llm-runtime]
     if: >-
       github.event_name == 'push' &&
       github.repository == 'RadmirAmir/pocket-llama' &&

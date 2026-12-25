@@ -1,4 +1,5 @@
-import dev.pocketllama.ChatApi;
+package dev.pocketllama;
+
 import dev.pocketllama.core.GenerationProfile;
 import dev.pocketllama.core.GgufReader;
 import dev.pocketllama.core.ModelFingerprint;
@@ -8,18 +9,22 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /** Exercise the production request builder and stream decoder with public synthetic facts. */
 public final class BilingualChatIntegration implements ChatApi.Listener {
     private final ChatApi api;
+    private final Consumer<String> output;
     private final boolean cancel;
     private final StringBuilder answer = new StringBuilder();
     private int thinking, chunks;
     private String finish = "";
     private JSONObject usage;
 
-    private BilingualChatIntegration(int port, boolean cancel) {
-        api = new ChatApi(port, "test-chat");
+    private BilingualChatIntegration(
+            int port, String secret, boolean cancel, Consumer<String> output) {
+        this.output = output;
+        api = new ChatApi(port, secret);
         this.cancel = cancel;
     }
 
@@ -68,7 +73,7 @@ public final class BilingualChatIntegration implements ChatApi.Listener {
                     || usage.optInt("completion_tokens") < 1)
                 throw new AssertionError("Unexpected " + name + " synthetic response: " + answer);
         }
-        System.out.println(
+        output.accept(
                 "PASS "
                         + name
                         + " finish="
@@ -87,7 +92,13 @@ public final class BilingualChatIntegration implements ChatApi.Listener {
         if (!ModelFingerprint.sha256(file, () -> false).equals(args[2]))
             throw new AssertionError("Fixture checksum mismatch");
         GenerationProfile profile = GenerationProfile.from(GgufReader.read(file));
-        BilingualChatIntegration ru = new BilingualChatIntegration(port, false);
+        verify(port, "test-chat", profile, System.out::println);
+    }
+
+    public static void verify(
+            int port, String secret, GenerationProfile profile, Consumer<String> output)
+            throws Exception {
+        BilingualChatIntegration ru = new BilingualChatIntegration(port, secret, false, output);
         JSONObject caps = ru.api.capabilities();
         if (caps.optInt("context") < 1024 || !caps.optBoolean("ready"))
             throw new AssertionError("Missing server capabilities");
@@ -96,10 +107,10 @@ public final class BilingualChatIntegration implements ChatApi.Listener {
                 "ru",
                 "Отвечай кратко по-русски.",
                 "Встреча перенесена из Казани в Самару. В каком городе будет встреча? Ответь одним"
-                    + " полным предложением.",
+                        + " полным предложением.",
                 "самар",
                 Character.UnicodeScript.CYRILLIC);
-        new BilingualChatIntegration(port, true)
+        new BilingualChatIntegration(port, secret, true, output)
                 .run(
                         profile,
                         "cancel",
@@ -107,13 +118,13 @@ public final class BilingualChatIntegration implements ChatApi.Listener {
                         "Write ten short sentences about an evening walk in a forest.",
                         "",
                         Character.UnicodeScript.LATIN);
-        new BilingualChatIntegration(port, false)
+        new BilingualChatIntegration(port, secret, false, output)
                 .run(
                         profile,
                         "en-after-cancel",
                         "Reply briefly in English.",
                         "The shipment was moved from Leeds to Bristol. Give its new city in one"
-                            + " sentence.",
+                                + " sentence.",
                         "bristol",
                         Character.UnicodeScript.LATIN);
     }

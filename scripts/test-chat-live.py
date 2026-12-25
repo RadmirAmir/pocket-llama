@@ -31,7 +31,7 @@ with (build/'server.log').open('w') as log:
                 if server.poll() is not None:raise RuntimeError('Server exited; inspect '+str(build/'server.log'))
                 time.sleep(.2)
         else:raise RuntimeError('Server not ready')
-        client=['java','-Dfile.encoding=UTF-8','-cp',str(build)+os.pathsep+args.json_jar,test_class,'18081',args.model,args.sha256]
+        client=['java','-Dfile.encoding=UTF-8','-cp',str(build)+os.pathsep+args.json_jar,'dev.pocketllama.'+test_class if args.bilingual else test_class,'18081',args.model,args.sha256]
         if args.reasoning_regression:client.append(str(build/'reasoning-result.json'))
         elif args.no_thinking_only:client.append('--no-thinking-only')
         subprocess.run(client,check=True,timeout=1200 if args.qemu else 600)

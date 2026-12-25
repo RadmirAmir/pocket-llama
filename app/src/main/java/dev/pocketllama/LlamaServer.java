@@ -218,7 +218,7 @@ final class LlamaServer {
             } catch (IOException error) {
                 result = "Не удалось запустить сервер: " + error.getMessage();
             } finally {
-                if (!stopping() && RuntimeState.ready) {
+                if (RuntimeState.ready) {
                     RuntimeState.ready = false;
                     RuntimeState.changed();
                 }
