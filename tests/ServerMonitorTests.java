@@ -38,6 +38,9 @@ public final class ServerMonitorTests {
             check(
                     !fallback.fastCpu() && fallback.cpuProfile().equals("обычный"),
                     "exec fallback marker");
+            String dot = "Pocket Llama CPU: fast (FP16 + DOTPROD)\n";
+            check(parse(dot + pid, false, segment).fastCpu(), "DOTPROD fallback on SIGILL");
+            check(!parse(dot + generic + pid, false, segment).fastCpu(), "missing DOTPROD worker");
             ServerSignals accelerated = parse(fast, false, segment);
             check(
                     accelerated.fastCpu() && accelerated.pid() == 0,

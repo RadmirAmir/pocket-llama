@@ -31,13 +31,13 @@ def check(apk):
         assert not any('assets/moonshine/' in name or '/libmoonshine' in name or
                        name.endswith(('/tokens.tsv', '/gigaam.int8.onnx')) for name in names)
         variants = set()
-        for flavor in ('cpu', 'cpu_generic', 'cpu_fast'):
+        for flavor in ('cpu', 'cpu_generic', 'cpu_dot', 'cpu_fast'):
             name = 'lib/arm64-v8a/libllama_' + flavor + '.so'
             assert names.count(name) == 1, name
             with archive.open(name) as binary:
                 variants.add(digest(binary))
                 print('Packaged', name, archive.getinfo(name).file_size)
-        assert len(variants) == 3, 'CPU binaries must be distinct'
+        assert len(variants) == 4, 'CPU binaries must be distinct'
         worker = 'lib/arm64-v8a/libpocket_pokka.so'
         assert names.count(worker) == 1 and archive.getinfo(worker).file_size > 100000
         with archive.open(worker) as binary:
@@ -45,7 +45,7 @@ def check(apk):
             assert header[:6] == b'\x7fELF\x02\x01' and header[16:20] == b'\x03\x00\xb7\x00', 'Android ARM64 PIE required'
         verify(ROOT, archive, 'community')
     apk.with_suffix('.apk.sha256').write_text(checksum + '  ' + apk.name + '\n')
-    print('PASS: both CPU profiles, dispatcher, ARM64 Pokka, GigaAM v4 DEX, all local screens and offline model digests')
+    print('PASS: three CPU profiles, dispatcher, ARM64 Pokka, GigaAM v4 DEX, all local screens and offline model digests')
 
 
 if __name__ == '__main__':

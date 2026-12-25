@@ -2,7 +2,7 @@
 set -euo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 backend="${1:-cpu}"
-case "$backend" in cpu|cpu-fast|vulkan|opencl) ;; *) echo 'Usage: build-native.sh cpu|cpu-fast|vulkan|opencl' >&2; exit 2 ;; esac
+case "$backend" in cpu|cpu-dot|cpu-fast|vulkan|opencl) ;; *) echo 'Usage: build-native.sh cpu|cpu-dot|cpu-fast|vulkan|opencl' >&2; exit 2 ;; esac
 bash "$project_dir/scripts/bootstrap.sh"
 python3 "$project_dir/scripts/apply-native-patches.py"
 ndk_dir="${ANDROID_NDK:-${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}/ndk/28.2.13676358}"
@@ -11,6 +11,8 @@ build_dir="$project_dir/build/native-$backend"
 options=(-DGGML_VULKAN=OFF -DGGML_OPENCL=OFF)
 if [[ "$backend" == cpu-fast ]]; then
     options+=('-DGGML_CPU_ARM_ARCH=armv8.2-a+fp16+dotprod+i8mm')
+elif [[ "$backend" == cpu-dot ]]; then
+    options+=('-DGGML_CPU_ARM_ARCH=armv8.2-a+fp16+dotprod')
 elif [[ "$backend" == cpu ]]; then
     options+=('-DGGML_CPU_ARM_ARCH=armv8-a')
 elif [[ "$backend" == vulkan ]]; then

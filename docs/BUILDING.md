@@ -13,12 +13,13 @@ python3 scripts/prepare-runtime.py
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
 bash scripts/build-pokka.sh aarch64-linux-android
 bash scripts/build-native.sh cpu
+bash scripts/build-native.sh cpu-dot
 bash scripts/build-native.sh cpu-fast
 python3 scripts/build-diarization.py
 ./gradlew -Ppocket.channel=community :app:assemblePreview
 ```
 
-The bootstrap verifies pinned runtime, speech and OCR assets. The ARMv8-A dispatcher uses the fast build only when the required CPU features are available. The non-debuggable `app/build/outputs/apk/preview/app-preview.apk` uses a test certificate and the isolated community ID `dev.pocketllama.preview.mobile17`. Debug builds use a `.preview` suffix. Release IDs follow the table below. Keep all weights, native outputs, caches and signing credentials out of git.
+The bootstrap verifies pinned runtime, speech and OCR assets. The ARMv8-A dispatcher chooses between the baseline build, FP16 with DOTPROD and FP16 with DOTPROD and I8MM. It requires every feature of a variant in the kernel capability masks. Disabling CPU acceleration selects the baseline build. The non-debuggable `app/build/outputs/apk/preview/app-preview.apk` uses a test certificate and the isolated community ID `dev.pocketllama.preview.mobile17`. Debug builds use a `.preview` suffix. Release IDs follow the table below. Keep all weights, native outputs, caches and signing credentials out of git.
 
 Pokka Mini Q8 includes the Mimi reference encoder and uses the runtime commit and 12 file hashes in `pokka.lock.json`. The build script installs the pinned Rust toolchain and builds the CPU worker with Cargo's locked dependencies. The community APK contains the models. Play installs them in the speech pack. The initial reader session verifies and copies about 158 MB to the app's private no-backup directory. Compressed dictionaries have a temporary extra suffix in the Android package to preserve their exact bytes.
 

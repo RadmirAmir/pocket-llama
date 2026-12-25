@@ -7,6 +7,22 @@ export PYTHONUTF8=1
 out="$PWD/build/bench/arm"
 ref=build/reference-016
 mkdir -p "$out"
+# A separate CMake cache per ISA is essential for the compiler feature checks.
+build_worker() {
+    local tier="$1" arch="$2" tree="build/arm-server-$1"
+    cmake -S native -B "$tree" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DPOCKET_ARM_BENCH=ON "-DGGML_CPU_ARM_ARCH=$arch" -DGGML_VULKAN=OFF -DGGML_OPENCL=OFF
+    cmake --build "$tree" --target llama-server --parallel 4
+    cp "$tree/bin/llama-server" "$out/libllama_cpu_$tier.so"
+}
+compare_chat() {
+    local folder="$out/$1" label="$2"
+    python3 tests/bench/chat.py --trials 2 --server "$out/pocket-cpu" --models "$out" \
+      --out "$folder" --names fast balanced
+    for log in "$folder"/*.log; do
+        grep -F "$label" "$log"
+    done
+}
 case "$1" in
   models)
     python3 scripts/prepare-test-deps.py
@@ -64,13 +80,9 @@ for tier in ("fast", "balanced"):
 PY
     bash scripts/bootstrap.sh
     c++ -O2 -march=armv8-a -std=c++17 native/cpu_dispatch.cpp -o "$out/pocket-cpu"
-    cmake -S native -B build/arm-server -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DPOCKET_ARM_BENCH=ON -DGGML_CPU_ARM_ARCH=armv8-a -DGGML_VULKAN=OFF -DGGML_OPENCL=OFF
-    cmake --build build/arm-server --target llama-server --parallel 4
-    cp "$(find build/arm-server -type f -name llama-server -print -quit)" "$out/libllama_cpu_generic.so"
+    build_worker generic armv8-a
     export POCKET_LLAMA_CPU_MODE=generic
-    python3 tests/bench/chat.py --trials 2 --server "$out/pocket-cpu" --models "$out" \
-      --out "$out/answers" --names fast balanced
+    compare_chat answers 'Pocket Llama CPU: generic (selected in settings)'
     model=$(python3 -c 'import json;print(json.load(open("tests/bench/chat-candidates.json"))["balanced"]["name"])')
     for scenario in ru en video-ru video-en; do
       extra=()
@@ -84,5 +96,26 @@ PY
       grep -F 'Pocket Llama CPU: generic' "$out/$scenario/server.log"
     done
     ;;
-  *) echo 'Expected models, paired, reader or chat' >&2; exit 2 ;;
+  accelerated)
+    # Auto detection is never bypassed. With only the middle worker present
+    # even an I8MM host can exercise fallback to the DOTPROD path.
+    unset POCKET_LLAMA_CPU_MODE
+    build_worker dot armv8.2-a+fp16+dotprod
+    "$out/pocket-cpu" --version > "$out/dot-version.log" 2>&1
+    if grep -F 'Pocket Llama CPU: fast (FP16 + DOTPROD)' "$out/dot-version.log"; then
+        compare_chat answers-dot 'Pocket Llama CPU: fast (FP16 + DOTPROD)'
+    else
+        echo 'DOTPROD unavailable on this ARM runner'
+    fi
+    build_worker fast armv8.2-a+fp16+dotprod+i8mm
+    "$out/pocket-cpu" --version > "$out/fast-version.log" 2>&1
+    if grep -F 'Pocket Llama CPU: fast (FP16 + DOTPROD + I8MM)' "$out/fast-version.log"; then
+        compare_chat answers-fast 'Pocket Llama CPU: fast (FP16 + DOTPROD + I8MM)'
+    else
+        echo 'I8MM unavailable on this ARM runner'
+    fi
+    POCKET_LLAMA_CPU_MODE=generic "$out/pocket-cpu" --version > "$out/forced.log" 2>&1
+    grep -F 'Pocket Llama CPU: generic (selected in settings)' "$out/forced.log"
+    ;;
+  *) echo 'Expected models, paired, reader, chat or accelerated' >&2; exit 2 ;;
 esac

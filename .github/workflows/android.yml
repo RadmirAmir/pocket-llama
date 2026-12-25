@@ -171,6 +171,7 @@ jobs:
       - name: Build portable and accelerated ARM64 CPU runtimes
         run: |
           bash scripts/build-native.sh cpu
+          bash scripts/build-native.sh cpu-dot
           bash scripts/build-native.sh cpu-fast
       - name: Build portable ARM64 speaker diarization
         run: python3 scripts/build-diarization.py
@@ -512,6 +513,8 @@ jobs:
       - name: Run the portable CPU dispatcher, Qwen chat and both kinds of summary
         if: ${{ !cancelled() }}
         run: bash tests/bench/arm_cpu.sh chat
+      - name: Compare the DOTPROD and I8MM paths where advertised by Linux
+        run: bash tests/bench/arm_cpu.sh accelerated
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
@@ -519,7 +522,7 @@ jobs:
           if-no-files-found: error
           path: |
             build/bench/arm/paired.json
-            build/bench/arm/answers/report.json
+            build/bench/arm/answers*/report.json
           retention-days: 14
 
   publish-mobile-preview:
