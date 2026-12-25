@@ -18,7 +18,7 @@ FILES = set("""
     .gitignore AGENTS.md LICENSE NOTICE README.md README-RU.md CHANGELOG.md SECURITY.md
     CONTRIBUTING.md build.gradle.kts settings.gradle.kts gradle.properties gradlew gradlew.bat
     requirements-build.txt llama.lock gradle/wrapper/gradle-wrapper.properties
-    tests/bench/README.md
+    tests/bench/README.md tests/bench/spoken_forms.rs
     gradle/wrapper/gradle-wrapper.jar tests/fixtures/video-tone.m4a tests/fixtures/scan-page.jpg
     app/src/main/assets/video/launcher.py app/src/main/assets/search/server.py
 """.split())

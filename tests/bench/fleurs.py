@@ -6,10 +6,12 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import statistics
 import struct
 import subprocess
 import sys
+import tempfile
 import unicodedata
 import wave
 import zipfile
@@ -25,6 +27,14 @@ PINS = {
     "ru/audio.zip": "8daae66d4baa0af189b75f506a53715ebc357f17a1a15c30b158150ec07d2384",
     "en/manifest.jsonl": "8910824476480c5899db030887e1b26e5a18b99869b6e19b57c2f1dc3de22a83",
     "en/audio.zip": "14f4e0433fc4b6096b22834b5b89660b803f358e233b498487cc2f822863e4f8",
+}
+
+
+# Same CTC E2E architecture and vocabulary. Never swap an app asset or alter its manifest.
+CTC = "https://huggingface.co/ai-babai/gigaam-v4-onnx/resolve/b383b237364db47ff2e0682cde51be5396c97b7b/ctc-e2e/"
+VARIANTS = {
+    "int4": (151972923, "35670961667f8cd01a02a07245384225d993e86591688b37d2c2a722c92db220"),
+    "fp16": (487691905, "4471c8b3b0c4001e3b566d3383a5e8c15bd4695ae1d7477296815a7aaeebb420"),
 }
 
 
@@ -125,7 +135,29 @@ def score_pcm(proc, pcm, text):
 
 def evaluate(args):
     cmd = inputs(args)
-    report = {"dataset": REV, "mode": args.mode, "series": args.series}
+    with tempfile.TemporaryDirectory(dir=args.out) as scratch:
+        if args.ctc != "int8":
+            size, sha = VARIANTS[args.ctc]
+            name = f"model.{args.ctc}.onnx"
+            path = args.variants / name
+            if args.prepare:
+                from pinned_download import fetch
+                fetch(CTC + name, path, sha, size, timeout=300)
+            # The Java worker expects a fixed name. Give it a disposable directory
+            # with the original VAD and vocabulary and a freshly verified copy.
+            root = Path(scratch)
+            for resource in ("tokens.txt", "silero.onnx"):
+                shutil.copyfile(args.speech / resource, root / resource)
+            target = root / "gigaam-v4.int8.onnx"
+            shutil.copyfile(verified(path, sha), target)
+            verified(target, sha)
+            cmd[-2] = root
+        run(args, cmd)
+
+
+def run(args, cmd):
+    report = {"dataset": REV, "mode": args.mode, "series": args.series, "ctc": args.ctc,
+              "calibrationOnly": args.calibration_only}
     if args.series:
         report["seriesInput"] = "three intact clips, 80 ms inserted between clips"
     with (args.out / "ort.log").open("wb") as log, subprocess.Popen(
@@ -138,6 +170,8 @@ def evaluate(args):
                 source = [json.loads(line) for line in source]
                 calibration_text = {tuple(tokens(r["text"])) for i, r in enumerate(source) if i % 3 == 0}
                 eligible = group(source, args.series, args.mode)
+                if args.calibration_only:
+                    eligible = [item for item in eligible if not item[0]]
                 if args.limit:
                     eligible = eligible[:args.limit]
                 with zipfile.ZipFile(root / "audio.zip") as archive:
@@ -186,10 +220,15 @@ if __name__ == "__main__":
     cli.add_argument("--mode", choices=["windows", "whole"], default="windows")
     cli.add_argument("--prepare", action="store_true", help="First fetch and verify the public test sets")
     cli.add_argument("--series", action="store_true", help="Join three unmodified held-out clips with 80 ms of extra silence")
+    cli.add_argument("--ctc", choices=["int8", *VARIANTS], default="int8")
+    cli.add_argument("--variants", type=Path, default=ROOT / "build/bench/asr-variants")
+    cli.add_argument("--calibration-only", action="store_true", help="Compare quantizations on every third clip")
     cli.add_argument("--limit", type=int, help="First N eligible clips per language for a quick smoke test")
     args = cli.parse_args()
     if args.limit is not None and args.limit < 1:
         cli.error("Expected a positive limit")
+    if args.series and args.calibration_only:
+        cli.error("The series test never uses calibration inputs")
     if args.series and args.mode != "windows":
         cli.error("The continuous test requires windowing")
     evaluate(args)
