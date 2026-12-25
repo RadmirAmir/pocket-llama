@@ -130,7 +130,7 @@ public final class VideoImportService extends Service {
                             "interrupted",
                             cancelled
                                     ? "Загрузка остановлена. Можно повторить; завершённое аудио"
-                                          + " сохранено."
+                                            + " сохранено."
                                     : "Импорт видео прерван: " + reason,
                             0);
                 } catch (Throwable ignored) {
@@ -185,7 +185,7 @@ public final class VideoImportService extends Service {
     private long download(String url, File original) throws Exception {
         original.delete();
         publish("Готовим загрузчик видео…", 0);
-        VideoRuntime runtime = VideoRuntime.prepare(this);
+        VideoRuntime runtime = VideoRuntime.prepare(this, this::guard);
         VideoDownloader worker = new VideoDownloader(runtime);
         downloader = worker;
         try {

@@ -2,8 +2,10 @@ package dev.pocketllama.video;
 
 import android.content.Context;
 
+import dev.pocketllama.core.RuntimeFiles;
+
 import java.io.*;
-import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.zip.*;
 
@@ -21,97 +23,47 @@ public final class VideoRuntime {
         temporary = new File(base, "tmp");
     }
 
-    public static synchronized VideoRuntime prepare(Context c) throws Exception {
-        File base = new File(c.getNoBackupFilesDir(), "video-runtime-v1");
-        if (!base.isDirectory() && !base.mkdirs())
-            throw new IOException("Нет места для загрузчика видео");
-        // All runtime contents are public program bytes. Personal bytes never go here.
-        try (RandomAccessFile lockFile =
-                        new RandomAccessFile(new File(base, "runtime.lock"), "rw");
-                java.nio.channels.FileLock lock = lockFile.getChannel().lock()) {
+    private static final String REQUIRED = "usr/lib/python3.12/encodings/__init__.py";
+
+    public static VideoRuntime prepare(Context context) throws Exception {
+        return prepare(context, () -> {});
+    }
+
+    public static synchronized VideoRuntime prepare(Context context, RuntimeFiles.Check check)
+            throws Exception {
+        check.run();
+        File base = new File(context.getNoBackupFilesDir(), "video-runtime-v1");
+        RuntimeFiles.directory(base);
+        try (RandomAccessFile file = new RandomAccessFile(new File(base, "runtime.lock"), "rw");
+                java.nio.channels.FileLock held = file.getChannel().lock()) {
+            check.run();
             String stamp;
-            try (InputStream in = asset(c, "video/runtime-id.txt")) {
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                copy(in, bytes);
-                stamp =
-                        new String(bytes.toByteArray(), java.nio.charset.StandardCharsets.UTF_8)
-                                .trim();
+            try (InputStream in = asset(context, "video/runtime-id.txt")) {
+                stamp = RuntimeFiles.stamp(in);
             }
-            if (!stamp.matches("[0-9a-f]{64}"))
-                throw new IOException(
-                        "Не удалось подготовить загрузчик видео. Установите обновление Pocket.");
-            File marker = new File(base, "ready.txt"), unpacked = new File(base, "python");
-            String previous =
-                    marker.isFile() && marker.length() == 64
-                            ? new String(
-                                    Files.readAllBytes(marker.toPath()),
-                                    java.nio.charset.StandardCharsets.UTF_8)
-                            : "";
-            if (!stamp.equals(previous)
-                    || !new File(base, "yt-dlp").isFile()
-                    || !new File(unpacked, "usr/lib/python3.12/encodings/__init__.py").isFile()) {
-                marker.delete();
-                remove(unpacked);
-                unpacked.mkdirs();
-                long total = 0;
-                byte[] buf = new byte[65536];
-                String prefix = unpacked.getCanonicalPath() + File.separator;
-                try (ZipInputStream zip = new ZipInputStream(asset(c, "video/python.zip"))) {
-                    ZipEntry entry;
-                    while ((entry = zip.getNextEntry()) != null) {
-                        File target = new File(unpacked, entry.getName());
-                        if (!target.getCanonicalPath().startsWith(prefix))
-                            throw new IOException("Повреждён комплект загрузчика");
-                        if (entry.isDirectory()) {
-                            target.mkdirs();
-                            continue;
-                        }
-                        target.getParentFile().mkdirs();
-                        try (OutputStream out = new FileOutputStream(target)) {
-                            int n;
-                            while ((n = zip.read(buf)) != -1) {
-                                total += n;
-                                if (total > 256L * 1024 * 1024)
-                                    throw new IOException("Комплект загрузчика слишком большой");
-                                out.write(buf, 0, n);
-                            }
-                        }
-                    }
+            File marker = new File(base, "ready.txt"),
+                    unpacked = new File(base, "python"),
+                    tool = new File(base, "yt-dlp");
+            if (!RuntimeFiles.ready(marker, stamp)
+                    || !tool.isFile()
+                    || !new File(unpacked, REQUIRED).isFile()) {
+                java.nio.file.Files.deleteIfExists(marker.toPath());
+                try (InputStream in = asset(context, "video/python.zip")) {
+                    RuntimeFiles.unpack(in, unpacked, REQUIRED, 256L * 1024 * 1024, null, check);
                 }
-                File tool = new File(base, "yt-dlp.part");
-                try (InputStream in = asset(c, "video/yt-dlp");
-                        OutputStream out = new FileOutputStream(tool)) {
-                    copy(in, out);
+                try (InputStream in = asset(context, "video/yt-dlp")) {
+                    RuntimeFiles.install(in, tool, check);
                 }
-                if (!tool.renameTo(new File(base, "yt-dlp")))
-                    throw new IOException("Не удалось подготовить загрузчик");
-                Files.write(
-                        marker.toPath(), stamp.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                RuntimeFiles.refresh(marker, stamp.getBytes(StandardCharsets.US_ASCII));
             }
-            // The launcher belongs to the application source rather than the
-            // interpreter lock. Refresh it only when its small payload changes.
-            File launcher = new File(base, "launcher.py");
-            byte[] script;
-            try (InputStream in = asset(c, "video/launcher.py");
-                    ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                copy(in, out);
-                script = out.toByteArray();
-            }
-            if (!launcher.isFile()
-                    || launcher.length() != script.length
-                    || !Arrays.equals(script, Files.readAllBytes(launcher.toPath()))) {
-                File temporary = new File(base, "launcher.py.part");
-                try {
-                    Files.write(temporary.toPath(), script);
-                    if (!temporary.renameTo(launcher))
-                        throw new IOException("Не удалось подготовить загрузчик");
-                } finally {
-                    temporary.delete();
-                }
+            try (InputStream in = asset(context, "video/launcher.py")) {
+                RuntimeFiles.refresh(
+                        new File(base, "launcher.py"), RuntimeFiles.read(in, 128 * 1024));
             }
         }
-        VideoRuntime runtime = new VideoRuntime(c, base);
-        runtime.temporary.mkdirs();
+        check.run();
+        VideoRuntime runtime = new VideoRuntime(context, base);
+        RuntimeFiles.directory(runtime.temporary);
         return runtime;
     }
 
@@ -179,17 +131,5 @@ public final class VideoRuntime {
             throw new IOException(
                     "Не удалось подготовить загрузчик видео. Установите обновление Pocket.", e);
         }
-    }
-
-    private static void copy(InputStream in, OutputStream out) throws IOException {
-        byte[] buffer = new byte[65536];
-        int n;
-        while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
-    }
-
-    private static void remove(File f) throws IOException {
-        File[] children = f.listFiles();
-        if (children != null) for (File child : children) remove(child);
-        if (f.exists() && !f.delete()) throw new IOException("Не удалось обновить загрузчик");
     }
 }

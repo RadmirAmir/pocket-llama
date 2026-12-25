@@ -57,7 +57,7 @@ public final class PrivateModelServer implements AutoCloseable {
     private final String alias;
     private final int port;
     private final Process child;
-    private final Thread output;
+    private Thread output;
     private final AtomicBoolean stopped = new AtomicBoolean();
 
     public PrivateModelServer(Context context, Role role, Check check, Command factory)
@@ -72,11 +72,9 @@ public final class PrivateModelServer implements AutoCloseable {
         File binary = new File(context.getApplicationInfo().nativeLibraryDir, "libllama_cpu.so");
         List<String> command = factory.build(binary, new File("/proc/self/fd/0"), config, alias);
         ProcessBuilder builder = NativeProcess.builder(context, command, config);
-        output = new Thread(this::drain, "private-model-output");
-        output.setDaemon(true);
         child = builder.start();
         try {
-            output.start();
+            output = NativeProcess.discard(child.getInputStream(), "private-model-output");
             sendKey();
             awaitReady(role, check);
         } catch (Exception | Error e) {
@@ -121,18 +119,6 @@ public final class PrivateModelServer implements AutoCloseable {
         }
     }
 
-    // A log line may include private text, or grow without a newline. Never store or display it.
-    private void drain() {
-        byte[] bytes = new byte[8192];
-        try (InputStream in = child.getInputStream()) {
-            while (in.read(bytes) != -1) {}
-        } catch (IOException ignored) {
-            /* Child stopped. */
-        } finally {
-            Arrays.fill(bytes, (byte) 0);
-        }
-    }
-
     public String alias() {
         return alias;
     }
@@ -160,7 +146,7 @@ public final class PrivateModelServer implements AutoCloseable {
         stopped.set(true);
         NativeProcess.terminate(child, 3);
         try {
-            output.join(1500);
+            if (output != null) output.join(1500);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }

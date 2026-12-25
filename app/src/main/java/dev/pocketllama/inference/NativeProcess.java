@@ -5,6 +5,9 @@ import android.content.Context;
 import dev.pocketllama.core.BackendEnvironment;
 import dev.pocketllama.core.ServerConfig;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -38,6 +41,26 @@ public final class NativeProcess {
         Thread stop = new Thread(process::destroyForcibly, "native-stop");
         stop.setDaemon(true);
         stop.start();
+    }
+
+    /** Never retain raw child output. It can contain personal text or grow without a newline. */
+    public static Thread discard(InputStream stream, String name) {
+        Thread drain =
+                new Thread(
+                        () -> {
+                            byte[] bytes = new byte[8192];
+                            try (InputStream in = stream) {
+                                while (in.read(bytes) != -1) {}
+                            } catch (IOException stopped) {
+                                /* Child closed. */
+                            } finally {
+                                Arrays.fill(bytes, (byte) 0);
+                            }
+                        },
+                        name);
+        drain.setDaemon(true);
+        drain.start();
+        return drain;
     }
 
     public static void terminate(Process process, int graceSeconds) {
