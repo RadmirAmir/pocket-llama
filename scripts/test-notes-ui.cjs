@@ -1,3 +1,4 @@
+const { checkAccessibility } = require('./ui-accessibility.cjs');
 const { chromium } = require('playwright');
 const fs = require('node:fs'),
   path = require('node:path'),
@@ -216,6 +217,7 @@ module.exports = async function notesUI() {
           (await page.locator('#listTitle').innerText()).includes(ui('Ваши заметки')),
           'localized heading'
         );
+        await checkAccessibility(page, language + ' note library');
         const tapTarget = async (selector) =>
           page.locator(selector).evaluate((e) => {
             const r = e.getBoundingClientRect();
@@ -422,16 +424,7 @@ module.exports = async function notesUI() {
           'editor fits large text and landscape'
         );
         await page.screenshot({ path: out + '/editor-' + language + '-large.png' });
-        if (process.env.STUDIO_AXE_PATH) {
-          await page.evaluate(fs.readFileSync(process.env.STUDIO_AXE_PATH, 'utf8'));
-          const failures = await page.evaluate(async () => {
-            const r = await axe.run(document, {
-              runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] }
-            });
-            return r.violations.map((v) => v.id);
-          });
-          check(failures.length === 0, 'notes accessibility: ' + failures.join(','));
-        }
+        await checkAccessibility(page, language + ' editor');
         await page.locator('#noteMenu').click();
         await page.getByRole('button', { name: ui('В корзину'), exact: true }).click();
         await page.locator('.notes-empty').waitFor();

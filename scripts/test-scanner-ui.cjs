@@ -1,3 +1,4 @@
+const { checkAccessibility } = require('./ui-accessibility.cjs');
 const { chromium } = require('playwright');
 const fs = require('node:fs'),
   path = require('node:path'),
@@ -242,6 +243,7 @@ fs.mkdirSync(out, { recursive: true });
   await page.goto('http://127.0.0.1:' + server.address().port + '/photos.html');
   await page.locator('.photo-card').waitFor();
   check((await page.locator('.page-badge').textContent()) === '3 стр.', 'multipage gallery');
+  await checkAccessibility(page, 'scanner gallery');
   await page.screenshot({ path: path.join(out, 'gallery.png'), fullPage: true });
   await page.locator('#camera').click();
   await page.locator('#importPhoto').click();
@@ -283,6 +285,7 @@ fs.mkdirSync(out, { recursive: true });
   check((await page.locator('#showLines').count()) === 0, 'retired line detection has no UI');
   await page.locator('#showGrid').check();
   check((await page.locator('#layoutBoxes .table-grid').count()) === 4, 'table rows and columns geometry');
+  await checkAccessibility(page, 'scanner layout');
   await page.screenshot({ path: path.join(out, 'layout.png'), fullPage: true });
   await page.evaluate(() => {
     qa.savedBlocks = qa.pages[0].analysis.blocks;
@@ -308,6 +311,7 @@ fs.mkdirSync(out, { recursive: true });
     await page.evaluate(() => !window.pwned && document.querySelectorAll('#tables script').length === 0),
     'model markup is inert text'
   );
+  await checkAccessibility(page, 'scanner tables');
   await page.screenshot({ path: path.join(out, 'tables.png'), fullPage: true });
   await page.locator('#xlsx').click();
   check(
@@ -324,6 +328,7 @@ fs.mkdirSync(out, { recursive: true });
   await page.waitForFunction(() => document.querySelector('#cropError').textContent.includes('найдены'));
   check((await page.locator('#cropSvg [data-corner]').count()) === 4, 'manual crop handles');
   await page.locator('#filter').selectOption('bw');
+  await checkAccessibility(page, 'scanner crop');
   await page.screenshot({ path: path.join(out, 'crop.png'), fullPage: true });
   await page.locator('#saveCrop').click();
   await page.locator('#dialog').waitFor();
@@ -362,6 +367,7 @@ fs.mkdirSync(out, { recursive: true });
     (await page.locator('#jobClock').getAttribute('aria-hidden')) === 'true',
     'clock ticks do not repeatedly announce live status'
   );
+  await checkAccessibility(page, 'scanner processing');
   await page.screenshot({ path: path.join(out, 'processing.png'), fullPage: true });
   await page.locator('#cancel').click();
   await page.waitForFunction(() => !document.querySelector('#recognize').hidden);
@@ -441,6 +447,7 @@ fs.mkdirSync(out, { recursive: true });
       }
     }
     check(!errors.length, language + ' OCR targets ' + JSON.stringify(errors.slice(0, 8)));
+    await checkAccessibility(page, language + ' OCR results');
     await page.locator('#textTab').focus();
     for (const [key, current] of [
       ['End', 'tablesTab'],
@@ -468,6 +475,7 @@ fs.mkdirSync(out, { recursive: true });
     document.documentElement.style.fontSize = '100%';
     document.documentElement.dataset.theme = 'dark';
   });
+  await checkAccessibility(page, 'scanner dark');
   await page.screenshot({ path: path.join(out, 'dark.png'), fullPage: true });
   await page.locator('#export').click();
   await page.locator('[data-format="pdf"]').click();

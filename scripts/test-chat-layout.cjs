@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const { checkAccessibility } = require('./ui-accessibility.cjs');
 const { run } = require('./ui-test.cjs');
 
 function chat({ language, translations }) {
@@ -35,6 +36,7 @@ run(async (open) => {
     const page = await open('chat', chat, { language });
     await page.waitForFunction(() => !document.getElementById('input').disabled);
     await page.evaluate(() => document.fonts.ready);
+    await checkAccessibility(page, language + ' chat');
     for (const attachments of [false, true]) {
       if (attachments)
         await page.evaluate(() => {
@@ -105,6 +107,7 @@ run(async (open) => {
     await page.setViewportSize({ width: 320, height: 360 });
     await page.locator('#tools').click();
     await page.locator('#toolsPanel .options').waitFor();
+    await checkAccessibility(page, language + ' chat tools');
     await page.locator('#maxTokens').selectOption('2048');
     await page.locator('#thinking').check();
     // A native IME can close or orientation change while the tools dialog has focus.
@@ -118,6 +121,7 @@ run(async (open) => {
     assert.equal(await page.locator('#maxTokens').inputValue(), '2048');
     assert(await page.locator('#thinking').isChecked());
     await page.setViewportSize({ width: 320, height: 360 });
+    await checkAccessibility(page, language + ' chat attachments');
     for (let i = 3; i >= 0; i--) {
       const remove = page.locator('#pending .remove');
       assert.equal(await remove.count(), i + 1);
