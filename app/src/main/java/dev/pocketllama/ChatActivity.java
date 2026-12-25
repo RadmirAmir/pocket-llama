@@ -134,7 +134,7 @@ public final class ChatActivity extends dev.pocketllama.security.SecureActivity 
                 if(generating.get())return;
                 long epoch=dev.pocketllama.security.GateSession.epoch();
                 new AlertDialog.Builder(ChatActivity.this).setTitle(I18n.t("Включить интернет-поиск?"))
-                    .setMessage(I18n.t("Поиск выполняется в фоне. Внешние сайты получают поисковые запросы и ваш IP-адрес. Модель может включить в запрос личные сведения из переписки, вложений и подключённой базы знаний. Включайте поиск только для данных, которые готовы отправить в интернет."))
+                    .setMessage(I18n.t("Поиск выполняется в фоне. Bing и Википедия получают обычные запросы, Google Новости и Bing News — запросы о новостях. Эти сервисы видят ваш IP-адрес. Модель может включить в запросы личные сведения из переписки, вложений и базы знаний. Включайте поиск только для данных, которыми готовы поделиться."))
                     .setNegativeButton(I18n.t("Отмена"),(d,w)->emit("webState",object("enabled",false)))
                     .setOnCancelListener(d->emit("webState",object("enabled",false)))
                     .setPositiveButton(I18n.t("Включить поиск"),(d,w)->{
