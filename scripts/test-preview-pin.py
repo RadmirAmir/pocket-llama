@@ -517,11 +517,13 @@ def prepare_chat_input(node, observer, *, append=False):
     if node.get('focused') != 'true':
         tap(node)
     if observer:
-        observer.locate('append' if append else 'typing')
-    if append:
-        # Collapse a hardware-keyboard selection, then move to the end.
-        shell('input', 'keyevent', 'KEYCODE_DPAD_RIGHT')
+        node = observer.locate('append' if append else 'typing')
+    if append and node.get('caret') != 'true':
+        # At the right edge DPAD_RIGHT can move focus out of the WebView
+        # field. Use End only for a selection or a misplaced caret.
         shell('input', 'keyevent', 'KEYCODE_MOVE_END')
+        if observer:
+            observer.locate('end')
 
 
 def chat():

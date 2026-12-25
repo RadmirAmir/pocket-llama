@@ -47,7 +47,7 @@ public final class ChatWindowProbe extends Instrumentation {
                     return;
                 }
                 if (!request.matches(
-                        "(full|compact|tab)-(nav|new|saved|edited|back|typing|append)"))
+                        "(full|compact|tab)-(nav|new|saved|edited|back|typing|append|end)"))
                     throw new IOException();
                 state = request.substring(request.indexOf('-') + 1);
                 String response =
@@ -196,6 +196,7 @@ public final class ChatWindowProbe extends Instrumentation {
         if ("new".equals(state)) return true;
         if ("typing".equals(state)) return focused;
         if ("append".equals(state)) return focused && original;
+        if ("end".equals(state)) return focused && original && caret;
         return "saved".equals(state) ? original : matches(text, "chat42x");
     }
 

@@ -159,15 +159,18 @@ class PreviewActions(unittest.TestCase):
 
     def test_tab_focused_editor_must_not_receive_a_second_tap(self):
         client = observer.Observer(None, None)
-        ready = 'nodes=27 web=true focused=true\n[89,100][410,211]'
+        ready = 'nodes=27 web=true focused=true caret=true\n[89,100][410,211]'
         with patch.object(client, 'request', return_value=ready) as request, \
                 patch.object(probe, 'shell') as event, patch.object(probe, 'tap') as tap:
             saved = client.locate('saved')
             probe.prepare_chat_input(saved, client, append=True)
             tap.assert_not_called()
             self.assertEqual(request.call_args.args, ('full', 'append'))
-            self.assertEqual([c.args[2] for c in event.call_args_list],
-                             ['KEYCODE_DPAD_RIGHT', 'KEYCODE_MOVE_END'])
+            event.assert_not_called()
+            request.return_value = ready.replace('caret=true', 'selection=true caret=false')
+            probe.prepare_chat_input(saved, client, append=True)
+            event.assert_called_once_with('input', 'keyevent', 'KEYCODE_MOVE_END')
+            self.assertEqual(request.call_args.args, ('full', 'end'))
             event.reset_mock()
             request.return_value = 'nodes=27 web=true input=true focused=false\nabsent'
             with self.assertRaises(AssertionError):

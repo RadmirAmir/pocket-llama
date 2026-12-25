@@ -68,7 +68,7 @@ class Observer:
         raise AssertionError('Observer stopped or stalled during ' + state)
 
     def locate(self, state, focus_next=None):
-        if state not in ('nav', 'new', 'saved', 'edited', 'back', 'typing', 'append'):
+        if state not in ('nav', 'new', 'saved', 'edited', 'back', 'typing', 'append', 'end'):
             raise ValueError('Unknown chat step')
         # An Android WebView can expose its landmarks before individual fields.
         # For a missing editor only, also exercise the real hardware keyboard
@@ -86,6 +86,8 @@ class Observer:
                 node = {'bounds': bounds, 'enabled': 'true'}
                 if 'focused=true' in trace.split():
                     node['focused'] = 'true'
+                if 'caret=true' in trace.split():
+                    node['caret'] = 'true'
                 return node
             absent = {'back': 'toolbar=false', 'nav': 'nav=false'}.get(
                 state, 'editor=false enabled=false input=false')
