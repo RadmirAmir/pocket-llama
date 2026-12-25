@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Execute the production Java/JNI entry point with a small host or Android server stub."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -64,6 +65,13 @@ def android(out, jdk):
     run('adb', 'shell', 'mkdir', remote)
     try:
         run('adb', 'push', lib, archive, remote + '/')
+        # Keep the fixture as immutable as the installed APK presented to ART.
+        for source in (archive, lib):
+            path = remote + '/' + source.name
+            run('adb', 'shell', 'chmod', '444', path)
+            actual = adb('shell', 'sha256sum', path).split()[0]
+            if actual != hashlib.sha256(source.read_bytes()).hexdigest():
+                raise RuntimeError('Incomplete Android test fixture: ' + source.name)
         result = subprocess.run(['adb', 'shell', 'env', 'CLASSPATH=' + remote + '/probe.jar',
                                  'app_process64', '/system/bin', 'ServerJniProbe', remote],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
