@@ -74,3 +74,99 @@ javac --release 11 -encoding UTF-8 -d build/meta \
 java -Xmx24m -cp build/meta dev.pocketllama.bench.GgufRead 151936 3
 java -Xmx24m -cp build/meta dev.pocketllama.bench.GgufRead --file path/to/model.gguf 3
 ```
+
+## 0.17 public speech and image tests
+
+Read [model results and data credits](../../docs/MOBILE-MODELS-0.17.md) before downloading. These are optional, multi-gigabyte local runs. Keep inputs, outputs, model caches and intermediate vectors outside version control. Make separate output directories for each experiment. Use Python 3.11+, Java 21, the jars above, Pillow, PyYAML, NumPy and PyArrow. The following snippets use Bash with JDK 21 on PATH and the models from the paired setup. The comparison checkouts require the full project history.
+
+### Speech
+
+The baseline checkout exposes the original windowing behavior through the same input protocol. The host probe starts a new VAD for each recording. Timing excludes initial ASR model loading. The series test joins three complete clips at a time, with 80 ms of additional silence. A lower real-time factor means faster processing on that host.
+
+```sh
+git worktree add --detach build/speech-before 1e0b434a32b0e78bb3521bdfed2fdbcc0112094e
+python3 tests/bench/fleurs.py --ort build/ort.jar --prepare --out build/bench/single
+python3 tests/bench/fleurs.py --ort build/ort.jar --engine build/speech-before --out build/bench/single-before
+python3 tests/bench/fleurs.py --ort build/ort.jar --series --out build/bench/series
+python3 tests/bench/fleurs.py --ort build/ort.jar --series --engine build/speech-before --out build/bench/series-before
+python3 tests/bench/fleurs_noise.py --ort build/ort.jar --prepare --out build/bench/noise
+for ctc in int8 int4 fp16; do
+  python3 tests/bench/fleurs.py --ort build/ort.jar --prepare --calibration-only \
+    --ctc "$ctc" --out "build/bench/asr-$ctc"
+done
+```
+
+`--prepare` downloads and verifies the specified public assets. Omit it for offline runs. The alternate CTC tests require the normal speech pack and isolate the selected weights in a temporary directory. They leave the packaged model unchanged. Per-clip JSONL includes error counts, duration, data split and timings. Keep clips in manifest order when pairing them. `unseenText` excludes matches to normalized calibration transcripts within each language.
+
+### Scanner
+
+Download [the pinned Russian corpus](https://huggingface.co/datasets/metrika-labs/ru-ocr-benchmark-hard/tree/35c69fc442c92fd9d208e74ac679b8989cea2751) to `$HARD` with its `pages/` directory intact and the [SROIE test parquet](https://huggingface.co/datasets/jsdnrs/ICDAR2019-SROIE/tree/bffe40c26759f3376ec2b3ae9031dbba54cd587c/data) to `$SROIE`. The scripts check the image manifest and parquet hashes. Only use the small `sample` subsets when tuning. The full report separates the held-out pages. Synthetic fixtures also require the pinned fonts.
+
+```sh
+git worktree add --detach build/ocr-before 07842ca8dc7c343d75aa72b53477d067dda87e11
+python3 tests/bench/prepare_ocr.py --names v5-v5 dt-rc dt-rs
+for rev in mobile before; do
+  args=(--ort build/ort.jar --out "build/bench/ocr-$rev")
+  if [[ $rev == before ]]; then
+    args+=(--engine build/ocr-before --names v5-v5)
+  fi
+  python3 tests/bench/ocr.py "${args[@]}"
+  python3 tests/bench/ocr.py "${args[@]}" --holdout
+  python3 tests/bench/ocr.py "${args[@]}" --perspective
+  python3 tests/bench/ocr.py "${args[@]}" --hard full --hard-root "$HARD"
+  python3 tests/bench/ocr.py "${args[@]}" --receipts full --sroie-file "$SROIE"
+done
+python3 -m unittest discover -s tests/bench -p 'test_ocr_metrics.py'
+```
+
+For other single-recognizer pairs select the corresponding source revision, assets from [ocr-candidates.json](ocr-candidates.json) and a fresh output directory. Never compare different scripts with a mismatched alphabet. The Java probe runs the app's CPU paths. Pillow's decoding, rasterization and JPEG pipeline are host specific.
+
+### ARM64 Linux and the reader
+
+The [Linux ARM64 job](../../.github/workflows/android.yml) specifies the JDK, Python and native toolchain dependencies. Use a Linux AArch64 CPU, the reference checkout above and a clean build directory. The accelerated run needs the same files as the preceding chat run. It tests only instruction sets supported by the kernel.
+
+```sh
+for mode in models paired reader chat accelerated; do
+  bash tests/bench/arm_cpu.sh "$mode" || exit 1
+done
+```
+
+The reader uses the same Pokka bundle in both revisions. It emits short synthetic clips and private test profiles under `build/`. Compare the independent [holdout prompts](spoken-holdout.json) with the [exploratory prompts](spoken-values.json). A transcription match checks how a second model hears a value. The CAM++ score checks an embedding preference for the source among two synthetic voices. Neither evaluates naturalness.
+
+For text only, copy [spoken_forms.rs](spoken_forms.rs) to the binary directory created by the reader job. Supply uncompressed slices of shard 99 from the [Google text normalization archive](https://www.kaggle.com/datasets/richardwilliamsproat/text-normalization-for-english-russian-and-polish). The script hashes the required prefix before reading labels. Use `--part 91` and the corresponding inputs for development.
+
+```sh
+src=build/pokka-aarch64-unknown-linux-gnu/rust
+cp tests/bench/spoken_forms.rs "$src/pokka-core/src/bin/"
+cargo +1.100.1 build --locked --release --manifest-path "$src/Cargo.toml" -p pokka-core --bin spoken_forms
+bundle=.cache/pokka/$(python3 -c 'import json; print(json.load(open("pokka.lock.json"))["revision"])')
+reader=(--worker "$src/target/release/spoken_forms" --bundle "$bundle")
+python3 tests/bench/spoken_forms.py --lang ru --part 99 --shard "$RU99" "${reader[@]}"
+python3 tests/bench/spoken_forms.py --lang en --part 99 --shard "$EN99" "${reader[@]}"
+```
+
+Optional standalone comparisons use isolated Python environments, `runorm==2.0.4` with locally prepared weights for Russian and `wetext==0.2.1` for English. Confirm the model terms and dependencies first. Replace the two reader options with `--external --runorm-root "$RUNORM_ROOT"` or `--external`, respectively. The external engines process the identical text without Pokka.
+
+### Local generation and retrieval
+
+Use a host `llama-server` from [llama.lock](../../llama.lock) and its matching libraries. Supply a trusted local binary as `$SERVER`. Preload the entries needed for your experiment into `$MODELS` with the exact filenames, revisions and digests in [chat-candidates.json](chat-candidates.json), [embedding-candidates.json](embedding-candidates.json) and [rag-model.lock.json](../../rag-model.lock.json). Check the terms for each model before retrieving it. These tests never send the fixture text to a model provider. They communicate with a temporary server on loopback.
+
+```sh
+local_args=(--server "$SERVER" --models "$MODELS")
+python3 tests/bench/chat.py "${local_args[@]}" --names fast balanced --trials 3
+python3 scripts/test-summary-live.py --server "$SERVER" --model "$BALANCED_GGUF" \
+  --json-jar build/test-deps/json.jar --context 2048 \
+  --video-fixture tests/fixtures/video-summary-varied-84.json --out build/bench/video-ru
+git show 0df3da1236dc5fadd06b012361e15831198edeeb:app/src/main/java/dev/pocketllama/rag/RagRanker.java > build/RagRanker.java
+old=(--replay --rrf-source build/RagRanker.java)
+for suite in retrieval xquad; do
+  extra=()
+  if [[ $suite == xquad ]]; then extra+=(--input "$XQUAD"); fi
+  python3 "tests/bench/$suite.py" "${local_args[@]}" "${extra[@]}"
+  python3 "tests/bench/$suite.py" "${local_args[@]}" "${extra[@]}" "${old[@]}"
+done
+python3 tests/bench/retrieval.py "${local_args[@]}" --holdout
+python3 tests/bench/retrieval.py "${local_args[@]}" --holdout "${old[@]}"
+```
+
+Set `$XQUAD` to the directory containing `xquad.en.json` and `xquad.ru.json` from the [pinned revision](https://github.com/google-deepmind/xquad/tree/7d30520c717524000f0d9d2f9c10a069acd9d285). The second pass reuses vectors and lexical matches to isolate ranking. The reports count each language direction separately. Remove the chat `--names fast balanced` filter only when the other six weights are available. For the meeting fixture omit `--video-fixture`. Repeat with `--english`, `--inject-length` or [the English video](../fixtures/video-summary-en-84.json) in a fresh output directory. See [the results](../../docs/MOBILE-MODELS-0.17.md) for interpretation.
