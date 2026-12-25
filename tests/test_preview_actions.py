@@ -1,5 +1,6 @@
 """Window dump variations and ownership checks for the disposable emulator."""
 import importlib.util
+import os
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -15,7 +16,29 @@ observer = importlib.util.module_from_spec(window_spec)
 window_spec.loader.exec_module(observer)
 
 
+emulator_spec = importlib.util.spec_from_file_location('emulator_probe', script.with_name('emulator_probe.py'))
+emulator = importlib.util.module_from_spec(emulator_spec)
+with patch.dict(os.environ, ANDROID_HOME='.'):
+    emulator_spec.loader.exec_module(emulator)
+
+
 class PreviewActions(unittest.TestCase):
+    def test_wait_is_limited_to_the_same_emulator_launcher_dialog(self):
+        dialog = 'mCurrentFocus=Window{123 u0 Application Not Responding: com.google.android.apps.nexuslauncher}'
+        xml = ('<hierarchy><node package="android" enabled="true" resource-id="android:id/aerr_wait" '
+               'bounds="[30,60][70,120]"/></hierarchy>UI hierarchy dumped to: /dev/tty')
+        calls = [dialog, '1', xml, dialog]
+        with patch.object(emulator, 'adb', side_effect=calls), patch.object(emulator, 'run') as run:
+            self.assertTrue(emulator.wait_for_launcher())
+            run.assert_called_once_with('adb', 'shell', 'input', 'tap', 50, 90)
+        for response in ([dialog.replace('com.google.android.apps.nexuslauncher', probe.PACKAGE)],
+                         [dialog, '0', '0'], [dialog, '1', xml.replace('aerr_wait', 'aerr_close')],
+                         [dialog, '1', xml.replace('android"', 'other"')], [dialog, '1', xml, ''],
+                         [dialog, '1', xml, dialog.replace('123', '321')]):
+            with patch.object(emulator, 'adb', side_effect=response), patch.object(emulator, 'run') as run:
+                self.assertFalse(emulator.wait_for_launcher())
+                run.assert_not_called()
+
     def test_observer_uses_only_control_bounds_and_expected_state(self):
         report = ('INSTRUMENTATION_RESULT: pocketBounds=[84,2300][1220,2540]\n'
                   'INSTRUMENTATION_RESULT: pocketTrace=nodes=9 missing=0 web=true\n'

@@ -1,5 +1,7 @@
 """Run only disposable test packages on a clean x86_64 emulator."""
 import os
+import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 import secrets
 import subprocess
@@ -45,6 +47,36 @@ def focus():
     return lines
 
 
+def wait_for_launcher():
+    """Allow an emulator launcher to finish booting. Never handle a Pocket ANR or crash."""
+    def launcher():
+        return next((line.strip() for line in adb('shell', 'dumpsys', 'window').splitlines()
+                     if 'mCurrentFocus=Window{' in line
+                     and line.strip().endswith(' Application Not Responding: com.google.android.apps.nexuslauncher}')), None)
+
+    dialog = launcher()
+    if not dialog or not any(adb('shell', 'getprop', key) == '1'
+                             for key in ('ro.kernel.qemu', 'ro.boot.qemu')):
+        return False
+    xml = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+    if '<hierarchy' not in xml or '</hierarchy>' not in xml:
+        return False
+    root = ET.fromstring(xml[xml.index('<hierarchy'):xml.index('</hierarchy>') + 12])
+    for node in root.iter('node'):
+        if (node.get('package') == 'android' and node.get('resource-id') == 'android:id/aerr_wait'
+                and node.get('enabled') == 'true'):
+            bounds = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds', ''))
+            if not bounds:
+                return False
+            left, top, right, bottom = map(int, bounds.groups())
+            if right <= left or bottom <= top or launcher() != dialog:
+                return False
+            print('Waiting for the Pixel emulator launcher during boot', flush=True)
+            run('adb', 'shell', 'input', 'tap', (left + right) // 2, (top + bottom) // 2)
+            return True
+    return False
+
+
 def observe(package, activity, tag, success, timeout, requires_focus):
     pid = adb('shell', 'pidof', package)
     if not pid.isnumeric():
@@ -52,6 +84,7 @@ def observe(package, activity, tag, success, timeout, requires_focus):
     start = time.monotonic()
     lines = 0
     report = 15
+    waited = False
     while time.monotonic() - start < timeout:
         log = adb('logcat', '-d', '--pid=' + pid, '-v', 'brief', tag + ':I', 'AndroidRuntime:E', '*:S')
         new = log.splitlines()[lines:]
@@ -77,7 +110,10 @@ def observe(package, activity, tag, success, timeout, requires_focus):
             # an in-progress scenario or retry a failed test.
             if (requires_focus and 'Foreground probe started' not in log
                     and not any('mCurrentFocus=' in line and package in line for line in window)):
-                foreground(package, activity)
+                if not waited and wait_for_launcher():
+                    waited = True
+                else:
+                    foreground(package, activity)
             report += 30
         time.sleep(1)
     focus()

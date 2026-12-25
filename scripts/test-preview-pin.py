@@ -123,10 +123,8 @@ def tap_widget(kind):
             # Android's explicit wait action, never dismiss permissions or a crash.
             if (node.get('package') == 'android' and resource == 'android:id/aerr_wait'
                     and not waited and node.get('enabled') == 'true'):
-                waited = True
-                x, y, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
-                shell('input','tap',(x+right)//2,(y+bottom)//2)
-                print('Waiting for the emulator to finish starting',flush=True)
+                from emulator_probe import wait_for_launcher
+                waited = wait_for_launcher()
                 break
             if (node.get('package') == PACKAGE and node.get('class') == 'android.widget.' + kind
                     and node.get('enabled') == 'true'):
@@ -169,6 +167,7 @@ def tap(node):
 
 
 def find(label, match, tries=7):
+    waited = False
     for _ in range(tries):
         nodes=snapshot()
         for node in nodes:
@@ -176,9 +175,9 @@ def find(label, match, tries=7):
                 return node
         wait=next((n for n in nodes if n.get('package')=='android' and
                   n.get('resource-id')=='android:id/aerr_wait' and n.get('enabled')=='true'),None)
-        if wait:
-            print('Emulator reported an Android wait prompt',flush=True)
-            tap(wait)
+        if wait and not waited:
+            from emulator_probe import wait_for_launcher
+            waited = wait_for_launcher()
         time.sleep(.45)
     # The emulator is a private throwaway with no supplied text. Exclude all
     # input contents, screenshots and native PIN controls from diagnostics.
