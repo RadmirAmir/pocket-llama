@@ -34,7 +34,7 @@ def prepare(target, pairs, fonts):
 
 
 if __name__ == "__main__":
-    choices = [d + "-" + r for d in ("v5", "dt", "ds") for r in ("v5", "rc", "rt", "rs", "rm")]
+    choices = [d + "-" + r for d in ("v5", "dt", "ds") for r in ("v5", "rc", "rt", "rs", "rm", "re", "rev6", "res6")]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "build/bench/ocr-assets")
     parser.add_argument("--names", nargs="+", choices=choices, default=choices)

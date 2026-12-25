@@ -327,7 +327,7 @@ def runner(args):
 
 
 def main():
-    pairs = [d + "-" + r for d in ("v5", "dt", "ds") for r in ("v5", "rc", "rt", "rs", "rm")]
+    pairs = [d + "-" + r for d in ("v5", "dt", "ds") for r in ("v5", "rc", "rt", "rs", "rm", "re", "rev6", "res6")]
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--models", type=Path, required=True)
     p.add_argument("--candidates", type=Path, required=True)
