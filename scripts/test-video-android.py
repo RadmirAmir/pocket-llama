@@ -62,7 +62,9 @@ def main():
   def do_HEAD(self):self.serve(False)
   def do_GET(self):self.serve(True)
   def log_message(self,*args):pass
- server=http.server.ThreadingHTTPServer(('0.0.0.0',0),Fixture);threading.Thread(target=server.serve_forever,daemon=True).start()
+ # Android Emulator maps 10.0.2.2 to the host loopback interface.
+ server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Fixture)
+ threading.Thread(target=server.serve_forever,daemon=True).start()
  remote='/data/local/tmp/pocket-video-qa-'+uuid.uuid4().hex
  try:
   print('Waiting for adb device',flush=True);run([adb,'wait-for-device'],timeout=600)
@@ -74,5 +76,8 @@ def main():
   print('Running native Android video and migration checks',flush=True)
   proxy='http://10.0.2.2:'+str(server.server_port)
   run([adb,'shell','env','http_proxy='+proxy,'HTTP_PROXY='+proxy,'CLASSPATH='+remote+'/regression.jar','app_process','/system/bin','AndroidVideoRegression',remote,hashlib.sha256(fixture).hexdigest()],timeout=300)
- finally:server.shutdown();subprocess.run([adb,'shell','rm','-rf',remote],timeout=20,check=False)
+ finally:
+  server.shutdown()
+  server.server_close()
+  subprocess.run([adb,'shell','rm','-rf',remote],timeout=20,check=False)
 if __name__=='__main__':main()
