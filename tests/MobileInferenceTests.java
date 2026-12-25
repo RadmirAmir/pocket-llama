@@ -99,9 +99,17 @@ public final class MobileInferenceTests {
                                             batches[1] = done;
                                         }
                                     });
+                    long end = System.nanoTime();
+                    if (i == 0) {
+                        int[] empty = new int[320 * 256];
+                        java.util.Arrays.fill(empty, 0xffffffff);
+                        check(
+                                ocr.recognize(new OcrRaster(320, 256, empty), (d, t, p) -> {})
+                                        .isEmpty(),
+                                "prior output leaked into a smaller page");
+                    }
                     StringBuilder text = new StringBuilder();
                     for (OcrEngine.Line line : lines) text.append(line.text).append(' ');
-                    long end = System.nanoTime();
                     System.out.println(
                             "OCR mode="
                                     + mode
@@ -139,7 +147,19 @@ public final class MobileInferenceTests {
                 check(
                         ocr.recognize(new OcrRaster(1120, 720, blank), (d, t, p) -> {}).isEmpty(),
                         "stale text on blank page");
-                ocr.cancel();
+                try {
+                    ocr.recognize(
+                            new OcrRaster(1120, 720, blank),
+                            (d, t, p) -> {
+                                check(d == 0 && t == 0, "blank progress");
+                                Thread cancel = new Thread(ocr::cancel, "cancel-ocr");
+                                cancel.start();
+                                cancel.join(3000);
+                                check(!cancel.isAlive(), "UI cancellation blocked by worker");
+                            });
+                    throw new AssertionError("cancelled page completed");
+                } catch (InterruptedException expected) {
+                }
                 try {
                     ocr.recognize(image, (d, t, p) -> {});
                     throw new AssertionError("ignored cancellation");
@@ -147,6 +167,7 @@ public final class MobileInferenceTests {
                 }
             }
         }
+        System.out.println("PASS OCR shape changes, cross-thread cancellation and repeated modes");
     }
 
     private static void embedding(File dir) throws Exception {
