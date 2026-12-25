@@ -305,7 +305,7 @@ public final class SpeechService extends Service {
                 Transcription transcription =
                         new Transcription(
                                 audio.samples(),
-                                audio::read,
+                                audio::readInto,
                                 asr,
                                 new Transcription.Checkpoints() {
                                     @Override
@@ -327,8 +327,9 @@ public final class SpeechService extends Service {
                                 (end, total) ->
                                         timedProgress("Распознавание", end, total, 0.32, 0.68));
                 while (regions.moveToNext()) {
-                    transcription.region(regions.getLong(1), regions.getLong(2));
+                    transcription.accept(regions.getLong(1), regions.getLong(2));
                 }
+                transcription.finish();
             } finally {
                 // The try-with-resources owner closes exactly once, including failures.
                 activeAsr = null;

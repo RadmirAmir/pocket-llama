@@ -9,7 +9,6 @@ import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /** Feed public test clips through the production VAD, windowing, feature and CTC code. */
@@ -17,7 +16,8 @@ public final class FleursProbe implements Transcription.Checkpoints {
     private final StringBuilder text = new StringBuilder();
     private String previous = "";
     private long previousEnd = -10000;
-    private int parts;
+    private int parts, calls;
+    private long samplesRead;
 
     @Override
     public boolean contains(int part) {
@@ -83,16 +83,24 @@ public final class FleursProbe implements Transcription.Checkpoints {
                 long split = System.nanoTime();
                 if (whole) {
                     output.commit(0, asr.recognize(pcm, 0), 0, samples / 16);
+                    output.calls = 1;
+                    output.samplesRead = samples;
                 } else {
                     Transcription pipeline =
                             new Transcription(
                                     samples,
-                                    (off, n) -> Arrays.copyOfRange(pcm, (int) off, (int) off + n),
+                                    (off, buffer, n) -> {
+                                        System.arraycopy(pcm, (int) off, buffer, 0, n);
+                                        output.calls++;
+                                        output.samplesRead += n;
+                                        return n;
+                                    },
                                     asr,
                                     output,
                                     () -> {},
                                     (done, total) -> {});
-                    for (SpeechRegions.Span span : spans) pipeline.region(span.start, span.end);
+                    for (SpeechRegions.Span span : spans) pipeline.accept(span.start, span.end);
+                    pipeline.finish();
                 }
                 long end = System.nanoTime();
                 report.println(
@@ -106,6 +114,10 @@ public final class FleursProbe implements Transcription.Checkpoints {
                                 + (split - begin)
                                 + "\t"
                                 + (end - split)
+                                + "\t"
+                                + output.calls
+                                + "\t"
+                                + output.samplesRead
                                 + "\t"
                                 + output.text.toString().trim());
             }

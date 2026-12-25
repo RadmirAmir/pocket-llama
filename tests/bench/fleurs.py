@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Local bilingual ASR check. Use the public Google FLEURS test split only."""
+from array import array
 import argparse
 import io
 import json
@@ -47,7 +48,7 @@ def inputs(args):
              "SpeakerClusters", "Transcription", "SpeechRegions"]
     subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-proc:none",
                     "-cp", jar, "-d", classes, *(src / (k + ".java") for k in names),
-                    HERE / "mobile/FleursProbe.java"], check=True)
+                    args.engine / "tests/bench/mobile/FleursProbe.java"], check=True)
     return [args.java21, *JVM, "-cp", os.pathsep.join(map(str, [classes, jar])),
             "dev.pocketllama.voice.FleursProbe", args.speech, args.mode]
 
@@ -61,6 +62,9 @@ def tokens(text):
 def summarize(rows):
     result = {key: sum(r[key] for r in rows) for key in ("words", "errors", "seconds", "parts")}
     result["seconds"] = round(result["seconds"], 3)
+    if all("calls" in r for r in rows):
+        result.update(calls=sum(r["calls"] for r in rows),
+                      decodedSamples=sum(r["decodedSamples"] for r in rows))
     result.update(clips=len(rows), exact=sum(r["errors"] == 0 for r in rows),
                   empty=sum(r["empty"] for r in rows),
                   wer=round(100 * result["errors"] / result["words"], 3),
@@ -68,7 +72,7 @@ def summarize(rows):
     return result
 
 
-def recognize(proc, archive, item):
+def audio(archive, item):
     with wave.open(io.BytesIO(archive.read(item["audio"]))) as wav:
         if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getnframes()) != (
                 1, 2, 16000, item["samples"]):
@@ -76,22 +80,55 @@ def recognize(proc, archive, item):
         pcm = wav.readframes(wav.getnframes())
     if len(pcm) != 2 * item["samples"]:
         raise ValueError("Truncated FLEURS WAV")
-    proc.stdin.write(struct.pack(">i", item["samples"]) + pcm)
+    return pcm
+
+
+def trim(block):
+    """Simulate a short speaker transition. Keep 80 ms on both sides of audible content."""
+    values = array("h", block)
+    if sys.byteorder == "big":
+        values.byteswap()
+    left = next((i for i, v in enumerate(values) if abs(v) >= 480), 0)
+    right = next((i for i, v in enumerate(reversed(values)) if abs(v) >= 480), 0)
+    left = max(0, left - 1280)
+    right = max(0, right - 1280)
+    return block[2 * left:len(block) - 2 * right]
+
+
+def group(source, series, mode):
+    # Keep every third clip separate for development. The series use only
+    # the other two thirds and fit the same 60 s public probe on both trees.
+    if series:
+        items = [r for i, r in enumerate(source) if i % 3 and r["samples"] <= 19 * 16000]
+        return [(True, items[k:k+3]) for k in range(0, len(items) - 2, 3)]
+    return [(i % 3 != 0, [r]) for i, r in enumerate(source)
+            if mode != "whole" or r["samples"] <= 480000]
+
+
+def recognize(proc, archive, batch):
+    if len(batch) == 1:
+        pcm = audio(archive, batch[0])
+    else:
+        pcm = bytes(2 * 1280).join(trim(audio(archive, item)) for item in batch)
+    samples = len(pcm) // 2
+    text = " ".join(r["text"] for r in batch)
+    proc.stdin.write(struct.pack(">i", samples) + pcm)
     proc.stdin.flush()
     line = proc.stdout.readline().decode("utf8").rstrip("\r\n").split("\t")
-    if len(line) != 7 or line[0] != "FLEURS" or int(line[1]) != item["samples"]:
+    if len(line) not in (7, 9) or line[0] != "FLEURS" or int(line[1]) != samples:
         raise ValueError("Unexpected ASR response, inspect ort.log")
-    reference, actual = tokens(item["text"]), tokens(line[-1])
-    duration = item["samples"] / 16000
+    reference, actual = tokens(text), tokens(line[-1])
+    duration = samples / 16000
+    extra = {} if len(line) == 7 else dict(calls=int(line[6]), decodedSamples=int(line[7]))
     return dict(words=len(reference), errors=distance(reference, actual), empty=not actual,
                 seconds=duration, parts=int(line[3]), spans=int(line[2]),
-                numbers=any(c.isdecimal() for c in item["text"]),
+                numbers=any(c.isdecimal() for c in text), **extra,
                 rtf=(int(line[4]) + int(line[5])) / 1e9 / duration)
 
 
 def evaluate(args):
     cmd = inputs(args)
-    report = {"dataset": REV, "mode": args.mode}
+    report = {"dataset": REV, "mode": args.mode, "series": args.series}
     with (args.out / "ort.log").open("wb") as log, subprocess.Popen(
             cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log) as proc:
         try:
@@ -100,24 +137,26 @@ def evaluate(args):
                 rows = []
                 source = (root / "manifest.jsonl").read_text(encoding="utf8").splitlines()
                 source = [json.loads(line) for line in source]
-                eligible = [r for r in source if args.mode != "whole" or r["samples"] <= 480000]
+                eligible = group(source, args.series, args.mode)
                 if args.limit:
                     eligible = eligible[:args.limit]
                 with zipfile.ZipFile(root / "audio.zip") as archive:
                     if len(source) != len(archive.namelist()) or len({s["audio"] for s in source}) != len(source):
                         raise ValueError("FLEURS clip count differs")
                     with (args.out / (locale + ".jsonl")).open("w", encoding="utf8") as out:
-                        for item in eligible:
-                            result = recognize(proc, archive, item)
+                        for held, batch in eligible:
+                            result = recognize(proc, archive, batch)
+                            result["held"] = held
                             rows.append(result)
                             print(json.dumps(result), file=out, flush=True)
                             if len(rows) % 100 == 0:
                                 print(locale, len(rows), summarize(rows), flush=True)
-                stats = {"all": summarize(rows), "excluded": len(source) - len(eligible)}
+                stats = {"all": summarize(rows), "excluded": len(source) - sum(len(b) for _, b in eligible)}
                 for name, test in (("long", lambda row: row["seconds"] > 12),
                                    ("short", lambda row: row["seconds"] <= 12),
                                    ("digits", lambda row: row["numbers"]),
-                                   ("plain", lambda row: not row["numbers"])):
+                                   ("plain", lambda row: not row["numbers"]),
+                                   ("held", lambda row: row["held"])):
                     selected = [r for r in rows if test(r)]
                     if selected:
                         stats[name] = summarize(selected)
@@ -143,8 +182,11 @@ if __name__ == "__main__":
     cli.add_argument("--data", type=Path, default=ROOT / "build/bench/fleurs")
     cli.add_argument("--mode", choices=["windows", "whole"], default="windows")
     cli.add_argument("--prepare", action="store_true", help="First fetch and verify the public test sets")
+    cli.add_argument("--series", action="store_true", help="Join held-out clips in threes with short gaps")
     cli.add_argument("--limit", type=int, help="First N eligible clips per language for a quick smoke test")
     args = cli.parse_args()
     if args.limit is not None and args.limit < 1:
         cli.error("Expected a positive limit")
+    if args.series and args.mode != "windows":
+        cli.error("The continuous test requires windowing")
     evaluate(args)
