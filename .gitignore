@@ -14,6 +14,19 @@ __pycache__/
 **/__pycache__/
 *.pyc
 *.aab
+
+# Speech profiles, recordings, local databases and imported model bytes.
+*.pka
+*.wav
+*.m4a
+!tests/fixtures/video-tone.m4a
+*.pcm
+*.db
+*.db-wal
+*.db-shm
+*.safetensors
+*.gguf
+*.onnx
 *.apks
 *.part
 app/libs/*.jar

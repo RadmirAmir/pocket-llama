@@ -1,36 +1,131 @@
 #!/usr/bin/env python3
-"""Export a reviewed source-only repository; never includes signing keys, weights or build products."""
+"""Create the public source snapshot from reviewed source paths and rollback assets."""
+import argparse
+import hashlib
+import json
+import os
 from pathlib import Path
-import argparse,hashlib,json,re,zipfile
-ROOT=Path(__file__).resolve().parents[1]
-DIRS={'app','native','scripts','tests','tools','notices','model-configs','gradle','distribution','docs','.github','speech_pack','ocr_pack','surya_pack','surya_vision_pack'}
-FILES={'.gitignore','LICENSE','NOTICE','README.md','README-RU.md','CHANGELOG.md','SECURITY.md','CONTRIBUTING.md','build.gradle.kts','settings.gradle.kts','gradle.properties','gradlew','gradlew.bat','requirements-build.txt'}
-DENY={'.git','.cache','.gradle','build','artifacts','vendor','node_modules','__pycache__','signing'}
-def selected():
- for p in sorted(ROOT.rglob('*')):
-  if not p.is_file():continue
-  rel=p.relative_to(ROOT)
-  if any(x in DENY for x in rel.parts):continue
-  if rel.as_posix().startswith('docs/internal/'):continue
-  if any(x.startswith('.') for x in rel.parts) and rel.parts[0]!='.github' and rel.as_posix()!='.gitignore':continue
-  if rel.parts[0] not in DIRS and rel.as_posix() not in FILES and not (len(rel.parts)==1 and (p.name.endswith('.lock.json') or p.name=='llama.lock')):continue
-  if p.suffix.lower() in {'.so','.onnx','.ort','.gguf','.apk','.aab','.apks','.zip','.part','.pem','.jks','.keystore','.p12','.pfx','.pyc'}:continue
-  if rel.as_posix().startswith('app/src/main/assets/moonshine/') and rel.name!='manifest.json':continue
-  if p.suffix=='.jar' and rel.as_posix()!='gradle/wrapper/gradle-wrapper.jar':continue
-  if rel.as_posix().startswith('app/src/main/assets/video/') and rel.name!='launcher.py':continue
-  if rel.as_posix().startswith('app/src/main/assets/search/') and rel.name!='server.py':continue
-  if len(rel.parts)>2 and rel.parts[0].endswith('_pack') and 'assets' in rel.parts:continue
-  if p.is_symlink():raise SystemExit('Review source symlink: '+str(rel))
-  if p.stat().st_size>8*1024*1024:raise SystemExit('Unexpected large source file: '+str(rel))
-  data=p.read_bytes()
-  if re.search(rb'^-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----',data,re.M):raise SystemExit('Private key in '+str(rel))
-  yield p,rel
+import re
+import subprocess
+import sys
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from app_assets import STATIC
+
+ROOT = Path(__file__).resolve().parents[1]
+FILES = set("""
+    .gitignore AGENTS.md LICENSE NOTICE README.md README-RU.md CHANGELOG.md SECURITY.md
+    CONTRIBUTING.md build.gradle.kts settings.gradle.kts gradle.properties gradlew gradlew.bat
+    requirements-build.txt llama.lock gradle/wrapper/gradle-wrapper.properties
+    gradle/wrapper/gradle-wrapper.jar tests/fixtures/video-tone.m4a tests/fixtures/scan-page.jpg
+    app/src/main/assets/video/launcher.py app/src/main/assets/search/server.py
+""".split())
+SOURCE_TYPES = {
+    '.github': {'.yml', '.yaml'},
+    'app': {'.java', '.kt', '.kts', '.xml', '.md'},
+    'native': {'.c', '.cc', '.cpp', '.h', '.hpp', '.rs', '.txt', '.cmake'},
+    'scripts': {'.py', '.sh', '.js', '.cjs', '.json'},
+    'tests': {'.java', '.kt', '.py', '.cpp', '.h', '.cjs', '.js', '.sh', '.json'},
+    'tools': {'.java', '.kt', '.xml', '.md', '.py'},
+    'docs': {'.md', '.json'},
+    'notices': {'.txt', '.md'},
+    'distribution': {'.json'},
+    'model-configs': {'.yml', '.yaml', '.json'},
+}
+PACKS = {'speech_pack', 'ocr_pack', 'surya_pack', 'surya_vision_pack'}
+DIRS = set(SOURCE_TYPES) | PACKS | {'gradle'}
+SKIP = {'build', 'artifacts', 'vendor', 'node_modules', '__pycache__', 'signing'}
+PRIVATE_KEY = re.compile(rb'-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----')
+LITERAL = re.compile(r'distribution/release-candidates/[0-9][A-Za-z0-9.-]*\.literal\.(?:bin|part\d+)')
+SCREEN = re.compile(r'docs/media/(?:hero-(?:ru|en)|(?:chat|library|recorder|scanner|settings)(?:-en)?)\.png')
+
+
+def public_path(rel):
+    name = rel.as_posix()
+    if name in FILES:
+        return True
+    top = rel.parts[0]
+    if any(part in SKIP or part.startswith('.') and part != '.github' for part in rel.parts):
+        return False
+    if len(rel.parts) == 1:
+        return name.endswith('.lock.json')
+    if top in PACKS:
+        return name == top + '/build.gradle.kts'
+    if name.startswith(('docs/internal/', 'docs/superpowers/', 'app/libs/', 'app/src/main/jniLibs/')):
+        return False
+    if name.startswith('app/src/main/assets/'):
+        asset = name[len('app/src/main/assets/'):]
+        return (asset in STATIC or asset in {'ocr/characters.txt', 'ocr/det.yml', 'ocr/rec.yml', 'speech/tokens.txt'}
+                or bool(re.fullmatch(r'(?:speech|moonshine|ocr|diarization)/manifest\.json', asset)))
+    return (rel.suffix in SOURCE_TYPES.get(top, set()) or
+            bool(LITERAL.fullmatch(name) or SCREEN.fullmatch(name)))
+
+
+def candidates(root):
+    # A checkout has an exact tracked file list. Also support unpacked source archives.
+    git = root / '.git'
+    if git.is_file() or (git / 'index').is_file():
+        listing = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z', '--cached'])
+        for raw in sorted(set(listing.split(b'\0')) - {b''}):
+            yield Path(os.fsdecode(raw))
+        return
+    for directory, dirs, files in os.walk(root):
+        parent = Path(directory)
+        dirs[:] = sorted(d for d in dirs if
+                         (d in DIRS if parent == root else d not in SKIP and not d.startswith('.'))
+                         and (parent / d).resolve() == parent / d)
+        for filename in sorted(files):
+            yield (parent / filename).relative_to(root)
+
+
+def check_file(root, rel):
+    source = root / rel
+    if not source.is_file() or source.resolve() != source:
+        raise SystemExit('Review missing file or link: ' + str(rel))
+    if source.stat().st_size > 8 * 1024 * 1024:
+        raise SystemExit('Unexpected large source file: ' + str(rel))
+    if PRIVATE_KEY.search(source.read_bytes()):
+        raise SystemExit('Private key in ' + str(rel))
+    return source
+
+
+def selected(root=ROOT):
+    root = root.resolve()
+    paths = set(candidates(root))
+    for rel in sorted(paths):
+        # The CI reconstruction joins parts locally. Keep the original split files only.
+        if rel.name.endswith('.literal.bin') and any(
+                rel.with_suffix(suffix) in paths for suffix in ('.part00', '.part000')):
+            continue
+        if public_path(rel):
+            yield check_file(root, rel), rel
+
+
+def write_archive(target, files, private_notice=None):
+    if target.suffix.lower() != '.zip' or target in files.values():
+        raise SystemExit('Select a separate .zip file')
+    with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        for rel, source in sorted(files.items()):
+            archive.write(source, 'pocket-llama/' + rel)
+        if private_notice:
+            archive.writestr('PRIVATE-REBUILD-NOT-FOR-PUBLICATION.txt', private_notice)
+    with zipfile.ZipFile(target) as archive:
+        if archive.testzip():
+            raise SystemExit('Source archive CRC failed')
+
+
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',required=True);a=p.parse_args();target=Path(a.output).resolve();target.parent.mkdir(parents=True,exist_ok=True)
- files=list(selected())
- with zipfile.ZipFile(target,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
-  for source,rel in files:z.write(source,'pocket-llama/'+rel.as_posix())
- with zipfile.ZipFile(target) as z:
-  if z.testzip():raise SystemExit('Source archive CRC failed')
- print(json.dumps({'files':len(files),'bytes':target.stat().st_size,'sha256':hashlib.sha256(target.read_bytes()).hexdigest()}))
-if __name__=='__main__':main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', required=True)
+    target = Path(parser.parse_args().output).resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    files = {rel.as_posix(): source for source, rel in selected()}
+    write_archive(target, files)
+    with target.open('rb') as stream:
+        digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+    print(json.dumps({'files': len(files), 'bytes': target.stat().st_size, 'sha256': digest}))
+
+
+if __name__ == '__main__':
+    main()
