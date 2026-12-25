@@ -1,3 +1,5 @@
+package dev.pocketllama.bench;
+
 import dev.pocketllama.core.GgufMetadata;
 import dev.pocketllama.core.GgufReader;
 
@@ -25,7 +27,7 @@ public final class GgufRead {
         out.write(value);
     }
 
-    static void fixture(File file, int size) throws IOException {
+    public static void fixture(File file, int size) throws IOException {
         try (DataOutputStream out =
                 new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))) {
             word(out, 0x46554747);
@@ -59,7 +61,37 @@ public final class GgufRead {
         }
     }
 
+    // A second mode runs on a local GGUF. Print only a parity checksum, never its metadata.
+    private static void existing(File model, int runs) throws Exception {
+        for (int i = 0; i < runs; i++) {
+            long start = System.nanoTime();
+            GgufMetadata meta = GgufReader.read(model);
+            long elapsed = System.nanoTime() - start;
+            java.util.Map<String, Object> fields = new java.util.TreeMap<>(meta.values);
+            fields.replaceAll(
+                    (key, value) ->
+                            value instanceof boolean[]
+                                    ? java.util.Arrays.toString((boolean[]) value)
+                                    : value);
+            byte[] digest =
+                    java.security.MessageDigest.getInstance("SHA-256")
+                            .digest(fields.toString().getBytes(StandardCharsets.UTF_8));
+            System.out.printf(
+                    Locale.ROOT,
+                    "{\"case\":\"metadata\",\"trial\":%d,\"size\":%d,\"fields\":%d,\"checksum\":\"%s\",\"ms\":%.3f}%n",
+                    i,
+                    meta.fileBytes,
+                    fields.size(),
+                    java.util.Base64.getEncoder().encodeToString(digest),
+                    elapsed / 1e6);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        if (args.length >= 2 && "--file".equals(args[0])) {
+            existing(new File(args[1]), args.length > 2 ? Integer.parseInt(args[2]) : 3);
+            return;
+        }
         int tokens = args.length > 0 ? Integer.parseInt(args[0]) : 151_936;
         int runs = args.length > 1 ? Integer.parseInt(args[1]) : 3;
         File file = Files.createTempFile("gguf-metadata-", ".tmp").toFile();

@@ -244,6 +244,14 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
+      - name: Restore the previous metadata reader for the emulator comparison
+        uses: actions/checkout@v4
+        with:
+          ref: 914af3392469da539f3d823266204ecdf5ce03f8
+          persist-credentials: false
+          path: build/benchmark-reference
+          sparse-checkout-cone-mode: false
+          sparse-checkout: app/src/main/java/dev/pocketllama/core/GgufReader.java
       - name: Build the native search probe
         run: |
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
@@ -260,6 +268,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: On-device CPython, native parsers, storage and cancellation
+        env:
+          POCKET_BENCH_REFERENCE: ${{ github.workspace }}/build/benchmark-reference
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

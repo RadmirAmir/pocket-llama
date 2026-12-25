@@ -56,6 +56,9 @@ public final class VaultProbeActivity extends Activity {
                                 verify();
                                 verifyLanguage(restart);
                                 dev.pocketllama.ChatProbe.checkAll(this, CHAT);
+                                if (!restart)
+                                    dev.pocketllama.AndroidGgufProbe.run(
+                                            this, dev.pocketllama.GgufTestOptions.COMPARE);
                                 Log.i(
                                         TAG,
                                         restart

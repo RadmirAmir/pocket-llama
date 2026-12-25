@@ -52,6 +52,25 @@ def background(seconds):
     print(f'Android background interval {delta:.2f}s after onStop', flush=True)
 
 
+def is_preview_crash(crashes, events, pid):
+    # AndroidRuntime reports every process in the system-wide crash buffer,
+    # including shell UI automation. Match this install and its named services.
+    package = re.escape(PACKAGE) + r'(?::[a-zA-Z0-9_.]+)?'
+    return (re.search(r'Process:\s*' + package + r',\s*PID:', crashes) is not None
+            or re.search(r'>>>\s*' + package + r'\s*<<<', crashes) is not None
+            or re.search(r'AndroidRuntime\(\s*' + re.escape(pid) + r'\): FATAL EXCEPTION', crashes) is not None
+            or re.search(r'am_crash[^\n]*,' + package + r',', events) is not None)
+
+
+def assert_healthy(pid):
+    if shell('pidof', PACKAGE) != pid:
+        raise AssertionError('The preview process died or restarted')
+    crashes = adb('logcat', '-d', '-b', 'crash', '-v', 'brief')
+    events = adb('logcat', '-d', '-b', 'events', '-v', 'brief', 'am_crash:I', '*:S')
+    if is_preview_crash(crashes, events, pid):
+        raise AssertionError('Android reported a preview crash')
+
+
 def diagnostics():
     # Report lifecycle and process status only, never input events, PIN or text.
     events = adb('logcat', '-d', '-b', 'events', '-v', 'brief', 'wm_on_stop_called:I',
@@ -210,7 +229,6 @@ def reader():
     launch('VoiceActivity')
     find('reader restored after cancellation',matches('Create my voice','Создать мой голос','+ Mine','+ Мой','+Mine','+Мой'))
     assert not any(button(n) for n in snapshot() if n.get('package')==PACKAGE)
-    assert 'FATAL EXCEPTION' not in adb('logcat','-d','-b','crash','-v','brief','AndroidRuntime:E','*:S')
     print('PASS stopped enrollment on background and returned to empty reader, no saved voice',flush=True)
 
 
@@ -326,6 +344,8 @@ def main():
     enter(pin)
     enter(pin)
     await_activity('VoiceActivity')
+    pid = shell('pidof', PACKAGE)
+    assert pid.isdecimal(), 'Missing app process'
     time.sleep(2)
     background(3)
     launch('VoiceActivity')
@@ -336,9 +356,12 @@ def main():
     await_activity('VoiceActivity')
     print('PASS: PIN required after one minute, encrypted storage reopened', flush=True)
     reader()
+    assert_healthy(pid)
     scanner()
     notes()
     chat()
+    assert_healthy(pid)
+    print('PASS process identity and app/service crash checks', flush=True)
     background(2)
     shell('am', 'force-stop', PACKAGE)
     launch('LockActivity')
