@@ -16,6 +16,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 public final class ChatWindowProbe extends Instrumentation {
     private static final String TARGET = "dev.pocketllama.preview.mobile17";
     private String state;
+    private boolean compact;
     private int count, missing;
     private boolean web, composer, editor, enabled, toolbar;
     private final Rect bounds = new Rect();
@@ -24,6 +25,7 @@ public final class ChatWindowProbe extends Instrumentation {
     public void onCreate(Bundle args) {
         super.onCreate(args);
         state = args.getString("state", "");
+        compact = "compact".equals(args.getString("tree"));
         start();
     }
 
@@ -38,9 +40,9 @@ public final class ChatWindowProbe extends Instrumentation {
                     || "back".equals(state))) throw new IllegalArgumentException();
             UiAutomation ui = getUiAutomation();
             AccessibilityServiceInfo info = ui.getServiceInfo();
-            info.flags |=
-                    AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
-                            | AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+            info.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+            if (compact) info.flags &= ~AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+            else info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
             ui.setServiceInfo(info);
             long deadline = SystemClock.elapsedRealtime() + 12000;
             // Keep one service connected as Chromium initializes its virtual tree.

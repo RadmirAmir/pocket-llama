@@ -72,6 +72,23 @@ class PreviewActions(unittest.TestCase):
         with self.assertRaises(ValueError):
             observer.locate(None, 'unexpected')
 
+    def test_reconnect_only_for_an_unpopulated_virtual_tree(self):
+        empty = ('INSTRUMENTATION_RESULT: pocketTrace=nodes=7 missing=0 web=true toolbar=false '
+                 'composer=false editor=false enabled=false\nINSTRUMENTATION_CODE: 0')
+        ready = ('INSTRUMENTATION_RESULT: pocketBounds=[84,2300][1220,2540]\n'
+                 'INSTRUMENTATION_CODE: -1')
+        with patch.object(probe, 'shell', side_effect=[empty, ready]) as shell:
+            self.assertEqual(observer.locate(shell, 'saved')['bounds'], '[84,2300][1220,2540]')
+            self.assertEqual([c.args[-5] for c in shell.call_args_list], ['full', 'compact'])
+            self.assertTrue(all(c.args[-2] == 'saved' for c in shell.call_args_list))
+        for value, attempts in [(empty, 2), (empty.replace('editor=false', 'editor=true'), 1),
+                                (empty.replace('web=true', 'web=false'), 1),
+                                ('INSTRUMENTATION_RESULT: probeError=RuntimeException\n' + empty, 1)]:
+            with patch.object(probe, 'shell', return_value=value) as shell:
+                with self.assertRaises(AssertionError):
+                    observer.locate(shell, 'edited')
+                self.assertEqual(shell.call_count, attempts)
+
     def test_editor_must_show_the_saved_draft(self):
         view = {'package': probe.PACKAGE, 'class': 'android.view.View', 'resource-id': 'composer'}
         editor = dict(view, **{'class': 'android.widget.EditText', 'resource-id': 'input',
