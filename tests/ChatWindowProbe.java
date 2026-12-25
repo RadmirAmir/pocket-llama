@@ -21,7 +21,7 @@ import java.nio.file.Files;
 public final class ChatWindowProbe extends Instrumentation {
     private static final String TARGET = "dev.pocketllama.preview.mobile17";
     private String state;
-    private boolean nav;
+    private boolean nav, focused, selection, caret, original, replacement, skipped, tabbed;
     private int count, missing;
     private boolean web, composer, editor, enabled, toolbar, input, editable, visibleInput;
     private final Rect bounds = new Rect();
@@ -46,7 +46,8 @@ public final class ChatWindowProbe extends Instrumentation {
                     finish(Activity.RESULT_OK, result);
                     return;
                 }
-                if (!request.matches("(full|compact|tab)-(nav|new|saved|edited|back)"))
+                if (!request.matches(
+                        "(full|compact|tab)-(nav|new|saved|edited|back|typing|append)"))
                     throw new IOException();
                 state = request.substring(request.indexOf('-') + 1);
                 String response =
@@ -78,6 +79,7 @@ public final class ChatWindowProbe extends Instrumentation {
 
     private String locate(UiAutomation ui, boolean compact, boolean tab) {
         nav = web = composer = editor = enabled = toolbar = input = editable = visibleInput = false;
+        focused = selection = caret = original = replacement = skipped = tabbed = false;
         AccessibilityServiceInfo info = ui.getServiceInfo();
         int initialFlags = info.flags;
         info.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
@@ -93,7 +95,7 @@ public final class ChatWindowProbe extends Instrumentation {
             // directly after Tab if the form is missing from the tree.
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
             found = visit(root, 0);
-            if (tab && !found && web && root != null) {
+            if (!found && web && root != null && !"nav".equals(state) && !"back".equals(state)) {
                 AccessibilityNodeInfo focused = ui.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
                 if (focused != null && focused.getWindowId() == root.getWindowId())
                     found = visit(focused, 0);
@@ -124,7 +126,21 @@ public final class ChatWindowProbe extends Instrumentation {
                         + " editable="
                         + editable
                         + " visible="
-                        + visibleInput;
+                        + visibleInput
+                        + " focused="
+                        + focused
+                        + " selection="
+                        + selection
+                        + " caret="
+                        + caret
+                        + " original="
+                        + original
+                        + " replacement="
+                        + replacement
+                        + " prefix="
+                        + skipped
+                        + " tabbed="
+                        + tabbed;
         return trace + "\n" + (found ? bounds.toShortString() : "absent");
     }
 
@@ -168,9 +184,22 @@ public final class ChatWindowProbe extends Instrumentation {
     }
 
     private boolean expectedText(AccessibilityNodeInfo node) {
-        if ("new".equals(state)) return true;
-        String expected = "saved".equals(state) ? "chat42" : "chat42x";
+        focused = node.isFocused();
+        int start = node.getTextSelectionStart(), end = node.getTextSelectionEnd();
+        selection = start >= 0 && end >= 0 && start != end;
+        caret = start == 6 && end == 6;
         String text = String.valueOf(node.getText());
+        original = matches(text, "chat42");
+        replacement = matches(text, "x");
+        skipped = matches(text, "xchat42");
+        tabbed = text.indexOf('\t') >= 0;
+        if ("new".equals(state)) return true;
+        if ("typing".equals(state)) return focused;
+        if ("append".equals(state)) return focused && original;
+        return "saved".equals(state) ? original : matches(text, "chat42x");
+    }
+
+    private static boolean matches(String text, String expected) {
         // WebView may expose the accessible name along with the value.
         return text.equals(expected) || text.startsWith(expected + ", ");
     }

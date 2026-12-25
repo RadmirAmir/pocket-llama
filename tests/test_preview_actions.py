@@ -157,6 +157,24 @@ class PreviewActions(unittest.TestCase):
                 client.locate('new', probe.focus_next_chat_control)
             self.assertEqual(event.call_count, 12)
 
+    def test_tab_focused_editor_must_not_receive_a_second_tap(self):
+        client = observer.Observer(None, None)
+        ready = 'nodes=27 web=true focused=true\n[89,100][410,211]'
+        with patch.object(client, 'request', return_value=ready) as request, \
+                patch.object(probe, 'shell') as event, patch.object(probe, 'tap') as tap:
+            saved = client.locate('saved')
+            probe.prepare_chat_input(saved, client, append=True)
+            tap.assert_not_called()
+            self.assertEqual(request.call_args.args, ('full', 'append'))
+            self.assertEqual([c.args[2] for c in event.call_args_list],
+                             ['KEYCODE_DPAD_RIGHT', 'KEYCODE_MOVE_END'])
+            event.reset_mock()
+            request.return_value = 'nodes=27 web=true input=true focused=false\nabsent'
+            with self.assertRaises(AssertionError):
+                probe.prepare_chat_input({'bounds': saved['bounds']}, client, append=True)
+            tap.assert_called_once()
+            event.assert_not_called()
+
     def test_editor_must_show_the_saved_draft(self):
         view = {'package': probe.PACKAGE, 'class': 'android.view.View', 'resource-id': 'composer'}
         editor = dict(view, **{'class': 'android.widget.EditText', 'resource-id': 'input',

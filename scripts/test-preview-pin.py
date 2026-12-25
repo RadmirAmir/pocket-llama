@@ -511,6 +511,19 @@ def chat_editor(expected=None, observer=None):
     raise AssertionError('Missing chat editor in the Android accessibility hierarchy')
 
 
+def prepare_chat_input(node, observer, *, append=False):
+    # Traversing a WebView with Tab can already place focus in the textarea
+    # and select its value. A second tap during IME resize can move the caret.
+    if node.get('focused') != 'true':
+        tap(node)
+    if observer:
+        observer.locate('append' if append else 'typing')
+    if append:
+        # Collapse a hardware-keyboard selection, then move to the end.
+        shell('input', 'keyevent', 'KEYCODE_DPAD_RIGHT')
+        shell('input', 'keyevent', 'KEYCODE_MOVE_END')
+
+
 def chat():
     if int(shell('getprop', 'ro.build.version.sdk')) >= 34:
         import chat_window_probe
@@ -526,8 +539,9 @@ def exercise_chat(observer):
     await_activity('ChatActivity')
     if observer:
         await_chat_window()
-    tap(chat_editor(observer=observer))
+    prepare_chat_input(chat_editor(observer=observer), observer)
     shell('input', 'text', 'chat42')
+    chat_editor('chat42', observer)
     shell('input', 'keyevent', 'KEYCODE_HOME')
     time.sleep(2)
     launch('ChatActivity')
@@ -547,8 +561,7 @@ def exercise_chat(observer):
             await_chat_window()
         saved = chat_editor(draft, observer)
         if iteration == 1:
-            tap(saved)
-            shell('input', 'keyevent', 'KEYCODE_MOVE_END')
+            prepare_chat_input(saved, observer, append=True)
             shell('input', 'text', 'x')
             draft = 'chat42x'
             chat_editor(draft, observer)

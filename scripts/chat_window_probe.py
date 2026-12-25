@@ -68,12 +68,12 @@ class Observer:
         raise AssertionError('Observer stopped or stalled during ' + state)
 
     def locate(self, state, focus_next=None):
-        if state not in ('nav', 'new', 'saved', 'edited', 'back'):
+        if state not in ('nav', 'new', 'saved', 'edited', 'back', 'typing', 'append'):
             raise ValueError('Unknown chat step')
         # An Android WebView can expose its landmarks before individual fields.
         # For a missing editor only, also exercise the real hardware keyboard
         # path. Never navigate past a disabled, hidden or incorrect draft.
-        tabs = 12 if focus_next and state in ('new', 'saved') else 0
+        tabs = 12 if focus_next and state in ('new', 'saved', 'edited') else 0
         for mode in ('full', 'compact') + ('tab',) * tabs:
             if mode == 'tab':
                 focus_next()
@@ -83,7 +83,10 @@ class Observer:
                 break
             print('Chat window', state, mode, trace, flush=True)
             if re.fullmatch(r'\[-?\d+,-?\d+\]\[-?\d+,-?\d+\]', bounds):
-                return {'bounds': bounds, 'enabled': 'true'}
+                node = {'bounds': bounds, 'enabled': 'true'}
+                if 'focused=true' in trace.split():
+                    node['focused'] = 'true'
+                return node
             absent = {'back': 'toolbar=false', 'nav': 'nav=false'}.get(
                 state, 'editor=false enabled=false input=false')
             if bounds != 'absent' or 'web=true' not in trace or absent not in trace:
