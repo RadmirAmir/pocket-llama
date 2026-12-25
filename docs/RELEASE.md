@@ -1,20 +1,23 @@
-# Publishing Pocket 0.9.3
+# Publishing Pocket Llama 0.17
 
-The code, personal update and public preview are prepared independently. Uploading to Google Play still requires the publisher's verified account, a production signature, real-device acceptance and completed store declarations.
+The CI download is a separately installed preview. Google Play publication still requires a verified publisher account, production signing, real-device results, supported distribution rights and store declarations.
 
-## One source tree, three channels
+## Package and delivery
 
-`personal` retains `dev.pocketllama.memoryfix`. Sign it with the previous private update key to install over 0.7.3. GigaAM and PaddleOCR are always bundled. The supplied compact APK is built with `scripts/build-apk.py --channel personal --no-bundled-surya`; it reuses verified Surya VLM/projector files. A fresh Surya setup downloads those large files separately.
+| Build | Package | Delivery |
+| --- | --- | --- |
+| Community preview | `dev.pocketllama.preview.mobile17` | Non-debuggable ARM64 APK labeled **Pocket Llama 17**. Isolated vault and per-build CI test certificate |
+| Community release | `dev.pocketllama` | ARM64 APK. Local speech, speaker labeling, Pokka and PaddleOCR. Optional Surya only under the [community terms](LICENSING.md) |
+| Play release | `dev.pocketllama` | Install-time `speech_pack` for speech, voice and diarization, and `ocr_pack` for OCR. Native code and both UI languages remain in the base. Surya disabled by default |
+| Personal | `dev.pocketllama.memoryfix` | Retain the original private signing key. Keep personal packages and restricted weights out of public distribution |
 
-Omit `--no-bundled-surya` for a fully bundled personal build, after restoring the permitted weights with `scripts/prepare-surya-weights.py --accept-model-license`. That larger APK copies and verifies the Surya files locally on first use without a network request. It needs additional disk space; bundled weights do not make inference faster. Broader licensed distribution still requires suitable rights for the model and projector; separate downloads do not remove model restrictions.
-
-`community` uses `dev.pocketllama`, includes both speech models and PaddleOCR, and has no Google Play dependency. The free personal-use profile restores optional Surya: its VLM/projector are downloaded directly from the author after explicit acceptance of the full local license texts. No ads, paid features or hosted OCR are part of this edition. Preserve the model licenses and attribution. It is a separate installation from the personal app. It does not migrate or erase the personal vault. Do not delete the personal app to try this preview.
-
-`play` uses the same public ID. GigaAM and its metadata are in `speech_pack`; OCR weights and metadata are in `ocr_pack`. Both are install-time AI packs. The paths inside AssetManager are unchanged, and no Play AI runtime SDK is required for this delivery mode. The installer obtains the model packs before first launch. Native libraries remain in the base module. Optional licensed Surya packs are split into VLM and vision-projector packs.
+Chat GGUF weights are separate from all four packages. The installed files are accessed through the same Android asset paths. Build using the [pinned toolchain and preparation steps](BUILDING.md). Never overwrite a release asset or a published tag. Give a new preview using a different test certificate its own installation ID.
 
 ## Publisher settings and signing
 
-Fill `distribution/release.json`: publisher name, support email, a hosted privacy policy and the HTTPS JSON endpoint for voluntary content reports. The catalog update URL is optional: without it, the signed catalog updates with the application.
+Set publisher name, support email, a hosted privacy policy and the HTTPS JSON endpoint for voluntary content reports in [release.json](../distribution/release.json). Without a catalog URL the signed catalog updates with the application.
+
+The report endpoint receives a JSON POST with `category` (integer 0–2), `comment` (up to 2,000 UTF-16 units) and `appVersion`. Chat sends an editable, reviewed `answer` (up to 12,000 units). Studio sends a `surface` of `summary` or `speech`. No files or profiles are attached. Accept requests of up to 64,000 bytes, handle HTTPS directly and test success, errors and revocation with synthetic content. See [ReportContent](../app/src/main/java/dev/pocketllama/ReportContent.java) and the [privacy draft](PRIVACY.md).
 
 Keep all keys outside the repository. Release signing reads these environment variables:
 
@@ -25,15 +28,15 @@ POCKET_STORE_PASSWORD
 POCKET_KEY_PASSWORD
 ```
 
-Use Play App Signing with a separate upload key. For the direct bundletool build, pass `--sign` to `scripts/build-play-bundle.py`; this signs the AAB using the environment variables above. The default output is deliberately unsigned. Decide whether to retain an app signing key usable for GitHub APK releases before enrolling. Cross-channel updates require the same package ID and compatible signing identity. Never include an upload or app-signing key in the repository, release ZIP or CI logs.
+Use Play App Signing with a separate upload key. For the direct bundletool build, pass `--sign` to `scripts/build-play-bundle.py`. This signs the AAB using the environment variables above. The default output is deliberately unsigned. Decide whether to retain an app signing key usable for GitHub APK releases before enrolling. Cross-channel updates require the same package ID and compatible signing identity. Never include an upload or app-signing key in the repository, release ZIP or CI logs.
 
-The supplied personal APK uses the old update certificate. A public preview signed with a test key is not a production signing identity. If the public ID or signature changes later, Android will not perform a normal in-place update; plan an explicit encrypted data migration before asking users to switch.
+The public preview certificate is temporary. In-place upgrades require the expected package and a compatible signer, as well as a safe data migration. Keep the accepted [0.13.4 release](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.13.4-rc.1), its evidence, model locks, reconstruction assets and the [frozen source branch](https://github.com/RadmirAmir/pocket-llama/tree/stable/0.13.4-2026-10-25) intact. Source rollback cannot reverse an on-device schema migration. Never uninstall a working vault to try to downgrade it.
 
 ## Catalog maintenance
 
 The manifest fixes each URL to a source revision, size, SHA-256, architecture, minimum app version and CPU/context defaults. Imported templates are not fetched as executable code. The app uses the GGUF template supported by its pinned runtime.
 
-Generate a private RSA key of at least 3072 bits outside the repository, update `distribution/model-catalog.json`, then sign:
+Use the established publisher key to sign updates. For a new catalog key, generate a private RSA key of at least 3072 bits outside the repository and ship the corresponding public key in an app release. Update `distribution/model-catalog.json` and sign the envelope.
 
 ```bash
 python3 scripts/sign-catalog.py --input distribution/model-catalog.json --key /secure/path/catalog-key.pem --output app/src/main/assets/model-catalog/catalog.signed.json --public-key app/src/main/assets/model-catalog/public-key.txt
@@ -43,21 +46,25 @@ Distribute the signed envelope at `catalogUrl` for updates. The app rejects inva
 
 ## Acceptance before production
 
-Run the app on Qualcomm, MediaTek and Exynos devices in the supported memory range. Verify a fresh install in airplane mode for ASR/OCR; download pause, process death, restart and low storage; recording with the screen locked; multi-page OCR cancellation; long transcription and summary; thermal interruption; updates without losing the PIN/vault; and all native libraries in a 16 KB environment. Record observed results in `distribution/device-validation.json` and set `approved` only after acceptance.
+Use physical hardware. Start with a Galaxy A with 8 GB of RAM, then include a lower-memory phone and the portable Snapdragon, Exynos, MediaTek and Tensor paths. Keep the observed device information and results in [device-validation.json](../distribution/device-validation.json) for the exact version. Each device entry should include its `model`, SoC, physical RAM, Android version, tested artifact identity, cases, observed failures and limits. Keep `approved` false until the results have been reviewed. This file currently contains no physical acceptance.
+
+Check offline first use, lock and recovery, consent, voice profile replacement and deletion, screen-off recording, low storage, paused downloads, camera rotation, OCR resume and long recordings. Measure time to first audible packet, total processing time, peak memory and thermal throttling. Test a signing-compatible update against a disposable encrypted vault. Include an actual 16 KiB page-size environment and a Play internal-track install.
 
 ```bash
 python3 scripts/release-check.py --production
 python3 scripts/prepare-build-tools.py
 ./gradlew -Ppocket.channel=play :app:buildReleasePreBundle :app:assetPackReleasePreBundleTask :app:lintVitalRelease
-python3 scripts/build-play-bundle.py --bundletool build/tools/bundletool.jar
+python3 scripts/build-play-bundle.py --bundletool build/tools/bundletool.jar --sign
+python3 scripts/test-play-delivery.py --bundletool build/tools/bundletool.jar \
+  --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2" artifacts/*-play.aab
 ```
 
-In Play Console complete Data safety, app access instructions for the locally created PIN, content rating, foreground-service declarations, generative-AI content handling and privacy policy. The specialUse services need their actual user-started purposes reviewed. New personal developer accounts may require 12 continuously opted-in testers for 14 days before requesting production access.
+The split check runs the official [bundletool](https://developer.android.com/tools/bundletool) against two device specifications. It verifies the selected package, model hashes, static assets and native binaries. Play performs its own optimization, signing and delivery. Check the actual download size and offline availability from the internal channel against [Play limits](https://support.google.com/googleplay/android-developer/answer/9859372) and [on-device AI delivery](https://developer.android.com/google/play/on-device-ai).
 
-Validate the generated AAB with bundletool and exercise the complete split installation through a Play internal test. Then submit a closed test and use staged rollout. Host-only tests and AAB validation do not establish that the Play installation or a physical phone works.
+Confirm [target API policy](https://support.google.com/googleplay/android-developer/answer/11926878), [16 KiB compatibility](https://developer.android.com/guide/practices/page-sizes), app access instructions for a locally created PIN, content rating, foreground service purposes, [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469) and the hosted privacy policy. Review the exact use of microphone, foreground processing and installed native code.
+
+Review [Google Play's AI-generated content policy](https://support.google.com/googleplay/android-developer/answer/13985936) and its [guidance on chat and voice](https://support.google.com/googleplay/android-developer/answer/14094294). Before submission the publisher needs working in-app reports, moderation procedures and safeguards against restricted generation. Check the actual configured flow in chat, summaries and speech. A working report button alone cannot establish compliance.
 
 ## Source publication
 
-`scripts/export-public-source.py` creates a source-only archive without keys, model weights, native outputs or caches. The GitHub workflow reconstructs reviewed dependencies. Create the publisher's repository, import this archive and run CI before tagging a public release. Repository creation and Play Console submission are separate external account operations.
-
-Primary delivery references: https://developer.android.com/google/play/on-device-ai and https://support.google.com/googleplay/android-developer/answer/9859372
+Use `scripts/export-public-source.py` for a source snapshot. It excludes private keys, model weights, native build output and caches. Keep the source, license texts and build instructions for redistributed components available. Check the release-specific obligations in [LICENSING.md](LICENSING.md).

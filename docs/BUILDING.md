@@ -18,30 +18,34 @@ python3 scripts/build-diarization.py
 ./gradlew -Ppocket.channel=community :app:assemblePreview
 ```
 
-The bootstrap verifies pinned runtime, speech and OCR assets. The ARMv8-A dispatcher uses the fast build only when the required CPU features are available. The non-debuggable `app/build/outputs/apk/preview/app-preview.apk` uses a test certificate and the isolated community ID `dev.pocketllama.preview.voices2`. Debug builds use a `.preview` suffix. Release IDs follow the table below. Keep all weights, native outputs, caches and signing credentials out of git.
+The bootstrap verifies pinned runtime, speech and OCR assets. The ARMv8-A dispatcher uses the fast build only when the required CPU features are available. The non-debuggable `app/build/outputs/apk/preview/app-preview.apk` uses a test certificate and the isolated community ID `dev.pocketllama.preview.mobile17`. Debug builds use a `.preview` suffix. Release IDs follow the table below. Keep all weights, native outputs, caches and signing credentials out of git.
 
 Pokka Mini Q8 includes the Mimi reference encoder and uses the runtime commit and 12 file hashes in `pokka.lock.json`. The build script installs the pinned Rust toolchain and builds the CPU worker with Cargo's locked dependencies. The community APK contains the models. Play installs them in the speech pack. The initial reader session verifies and copies about 158 MB to the app's private no-backup directory. Compressed dictionaries have a temporary extra suffix in the Android package to preserve their exact bytes.
 
 For playback checks on a fresh Android x86_64 emulator, run `bash scripts/build-pokka.sh x86_64-linux-android` and `python3 scripts/test-tts-android.py`. This creates an isolated test app without network permission and exercises Android audio focus, playback, cancellation and a locked session. The test also exercises the audition, encryption, loading and deletion of one private PKV1 voice profile. Run `python3 scripts/test-inference-android.py` for the separate synthesis and GigaAM round trip. Run `node scripts/test-tts-ui.cjs` with Playwright for the reader, recorded conversation and video views.
 
-The Nemotron candidate bundles an additional pinned Q8 speaker model and a
+The app bundles an additional pinned Q8 speaker model and a
 separate portable CPU JNI library. See [DIARIZATION.md](DIARIZATION.md).
 
-For an unsigned Play bundle:
+## Play bundle and install-time delivery
+
+Generate an unsigned bundle and check the APK sets selected by the pinned bundletool for Android 10 (Russian) and Android 16 (English). The test signs only temporary split APKs with a throwaway certificate. It uses no publishing credentials.
 
 ```bash
 python3 scripts/prepare-build-tools.py
 ./gradlew -Ppocket.channel=play :app:buildReleasePreBundle :app:assetPackReleasePreBundleTask :app:lintVitalRelease
 python3 scripts/build-play-bundle.py --bundletool build/tools/bundletool.jar
+python3 scripts/test-play-delivery.py --bundletool build/tools/bundletool.jar \
+  --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2" artifacts/*-play-unsigned.aab
 ```
 
 An unsigned bundle is for structural validation. Upload requires the publisher's signing setup and the remaining checks in [RELEASE.md](RELEASE.md).
 
 | Profile | Application ID | Model delivery |
 | --- | --- | --- |
-| `community` | `dev.pocketllama` | GigaAM v4 E2E CTC INT8 for RU/EN, Silero VAD, CAM++, Nemotron Q8 and PaddleOCR in the APK. Optional Surya weights download on demand. |
-| `play` | `dev.pocketllama` | The same models in install-time AI packs |
-| Personal | `dev.pocketllama.memoryfix` | Separate existing installation; restricted components require their own redistribution rights |
+| `community` | `dev.pocketllama` | GigaAM v4 E2E CTC INT8 for RU/EN, Silero VAD, CAM++, Nemotron Q8, Pokka Mini with Mimi and PaddleOCR in the APK. Optional Surya weights download on demand. |
+| `play` | `dev.pocketllama` | Built-in speech, voice, diarization and OCR models in install-time AI packs. Surya is disabled. |
+| Personal | `dev.pocketllama.memoryfix` | Separate existing installation. Restricted components require their own redistribution rights |
 
 The free community profile enables Surya for personal, noncommercial use. The VLM is downloaded from the author after the user accepts the full model terms. Play keeps Surya disabled by default. See [the license inventory](LICENSING.md). A personal package's vault does not automatically migrate to the public package.
 
@@ -65,7 +69,7 @@ node scripts/test-i18n-ui.cjs
 ```
 
 Set `CHAT_QA_BROWSER` if Chromium is installed outside Playwright's cache.
-UI tests use synthetic data and native responses; they do not run phone models.
+UI tests use synthetic data and native responses. They do not run phone models.
 
 ```bash
 CHAT_JSON_JAR=/path/to/json.jar bash scripts/test-distribution.sh
@@ -74,7 +78,7 @@ bash scripts/test-server-recovery.sh
 python3 scripts/release-check.py
 ```
 
-The [GitHub workflow](../.github/workflows/android.yml) restores pinned dependencies and checks the host, frontend and Android build. [Validation notes](VALIDATION-0.9.3.md) distinguish automated checks from the phone and Play-track checks still needed.
+The [GitHub workflow](../.github/workflows/android.yml) restores pinned dependencies and checks the host, frontend and Android build. [0.17 review notes](MOBILE-REVIEW-0.17.md) distinguish automated checks from the phone and Play-track checks still needed.
 
 ## Documentation graphics
 
@@ -86,4 +90,4 @@ With Playwright and Chromium installed:
 CHAT_QA_BROWSER=/path/to/chromium node scripts/render-marketing.cjs
 ```
 
-The renderer writes previews to `docs/media/`. These images and demo bridges are documentation assets; they are not packaged in the APK.
+The renderer writes previews to `docs/media/`. These images and demo bridges are documentation assets. They are not packaged in the APK.
