@@ -27,16 +27,25 @@ fn language(text: &str, choice: &str, previous: &'static str) -> &'static str {
     if ru > 0 && ru * 2 >= en { "ru" } else if en > 0 { "en" } else { previous }
 }
 
-fn write_audio(out: &mut impl Write, index: usize, samples: &[f32]) -> io::Result<()> {
-    for part in samples.chunks(8192) {
-        let mut bytes = Vec::with_capacity(8 + part.len() * 2);
+const PACKET_SAMPLES: usize = 8192;
+
+fn write_audio(
+    out: &mut impl Write,
+    bytes: &mut Vec<u8>,
+    index: usize,
+    samples: &[f32],
+) -> io::Result<()> {
+    for part in samples.chunks(PACKET_SAMPLES) {
+        bytes.clear();
         bytes.extend_from_slice(&(index as i32).to_be_bytes());
         bytes.extend_from_slice(&((part.len() * 2) as i32).to_be_bytes());
         for &v in part {
             let sample = (v.clamp(-1., 1.) * 32767.).round() as i16;
             bytes.extend_from_slice(&sample.to_le_bytes());
         }
-        out.write_all(&bytes)?;
+        let result = out.write_all(bytes);
+        bytes.fill(0);
+        result?;
     }
     out.flush()
 }
@@ -64,9 +73,12 @@ fn upsample(samples: &[f32]) -> Vec<f32> {
 }
 
 fn encode(bundle: &Path, rate: usize) -> Result<(), String> {
-    let mut pcm = Vec::new();
-    io::stdin().lock().take((rate * 10 + 1) as u64).read_to_end(&mut pcm).map_err(|_| "input")?;
-    if pcm.len() % 2 != 0 || !(rate*6..=rate*10).contains(&pcm.len()) {
+    // Reserve once so growing a vector cannot leave older copies of a clip.
+    let limit = rate * 10 + 1;
+    let mut pcm = Vec::with_capacity(limit);
+    let input = io::stdin().lock().take(limit as u64).read_to_end(&mut pcm);
+    if input.is_err() || pcm.len() % 2 != 0 || !(rate*6..=rate*10).contains(&pcm.len()) {
+        pcm.fill(0);
         return Err("duration".into());
     }
     let mut samples: Vec<f32> = pcm.chunks_exact(2).map(|v| {
@@ -79,23 +91,39 @@ fn encode(bundle: &Path, rate: usize) -> Result<(), String> {
     let audible = samples.chunks_exact(rate / 50).filter(|frame| {
         frame.iter().map(|v| v * v).sum::<f32>() > frame.len() as f32 * 0.004f32.powi(2)
     }).count();
-    if audible < 60 { return Err("quiet".into()); }
-    if clipped * 33 > samples.len() { return Err("clipped".into()); }
+    if audible < 60 || clipped * 33 > samples.len() {
+        samples.fill(0.);
+        let reason = if audible < 60 { "quiet" } else { "clipped" };
+        return Err(reason.into());
+    }
     let peak = samples.iter().fold(0f32, |a,b| a.max(b.abs()));
     let gain = (0.85 / peak).min(8.);
     for s in &mut samples { *s *= gain; }
-    if rate == 16000 { samples = upsample(&samples); }
-    let encoder = MimiEncoder::from_file(bundle.join("model.safetensors"))?;
-    let latents = encoder.encode(&samples)?;
+    if rate == 16000 {
+        let converted = upsample(&samples);
+        samples.fill(0.);
+        samples = converted;
+    }
+    let encoded = MimiEncoder::from_file(bundle.join("model.safetensors"))
+        .and_then(|encoder| encoder.encode(&samples));
     samples.fill(0.);
+    let mut latents = encoded?;
+    let result = write_profile(&mut io::stdout().lock(), &latents);
+    latents.fill(0.);
+    result
+}
+
+fn write_profile(out: &mut impl Write, latents: &[f32]) -> Result<(), String> {
     let frames = latents.len() / 32;
     if !(38..=63).contains(&frames) || latents.len() != frames * 32 ||
         !latents.iter().all(|v| v.is_finite()) { return Err("profile".into()); }
-    let mut out = io::stdout().lock();
-    out.write_all(b"PKV1").map_err(|_| "closed")?;
-    out.write_all(&(frames as u32).to_be_bytes()).map_err(|_| "closed")?;
-    for value in latents { out.write_all(&value.to_le_bytes()).map_err(|_| "closed")?; }
-    out.flush().map_err(|_| "closed".into())
+    let mut bytes = Vec::with_capacity(8 + latents.len() * 4);
+    bytes.extend_from_slice(b"PKV1");
+    bytes.extend_from_slice(&(frames as u32).to_be_bytes());
+    for value in latents { bytes.extend_from_slice(&value.to_le_bytes()); }
+    let output = out.write_all(&bytes).and_then(|_| out.flush());
+    bytes.fill(0);
+    output.map_err(|_| "closed".into())
 }
 
 fn profile(reader: &mut impl Read) -> Result<Vec<f32>, String> {
@@ -104,9 +132,17 @@ fn profile(reader: &mut impl Read) -> Result<Vec<f32>, String> {
     let frames = u32::from_be_bytes(header[4..].try_into().unwrap()) as usize;
     if &header[..4] != b"PKV1" || !(38..=63).contains(&frames) {return Err("profile".into());}
     let mut pcm = vec![0u8;frames*32*4];
-    reader.read_exact(&mut pcm).map_err(|_| "profile")?;
-    let values: Vec<f32> = pcm.chunks_exact(4).map(|v| f32::from_le_bytes(v.try_into().unwrap())).collect();
-    if !values.iter().all(|v|v.is_finite()) {return Err("profile".into());}
+    if reader.read_exact(&mut pcm).is_err() {
+        pcm.fill(0);
+        return Err("profile".into());
+    }
+    let mut values: Vec<f32> = pcm.chunks_exact(4)
+        .map(|v| f32::from_le_bytes(v.try_into().unwrap())).collect();
+    pcm.fill(0);
+    if !values.iter().all(|v| v.is_finite()) {
+        values.fill(0.);
+        return Err("profile".into());
+    }
     Ok(values)
 }
 
@@ -131,6 +167,7 @@ fn run() -> Result<(), String> {
     let frontend = PokkaFrontend::from_bundle_dir(&bundle)?;
     let model = PokkaModel::from_dir(&bundle, true)?;
     let mut out = io::stdout().lock();
+    let mut packet = Vec::with_capacity(8 + PACKET_SAMPLES * 2);
     let mut lang = "ru";
     let mut emitted = false;
     for (index, text) in input.chunks.iter().enumerate() {
@@ -158,7 +195,7 @@ fn run() -> Result<(), String> {
                 if connected {
                     if let Some(audio) = trim.push(pcm) {
                         emitted |= !audio.is_empty();
-                        connected = write_audio(&mut out, index, &audio).is_ok();
+                        connected = write_audio(&mut out, &mut packet, index, &audio).is_ok();
                     }
                 }
                 connected
@@ -166,10 +203,10 @@ fn run() -> Result<(), String> {
             if !connected { return Err("closed".into()); }
             if let Some(audio) = trim.finish() {
                 emitted |= !audio.is_empty();
-                write_audio(&mut out, index, &audio).map_err(|_| "closed")?;
+                write_audio(&mut out, &mut packet, index, &audio).map_err(|_| "closed")?;
             }
             // Pause between fragments, keeping memory independent of text length.
-            write_audio(&mut out, index, &[0.; 2400]).map_err(|_| "closed")?;
+            write_audio(&mut out, &mut packet, index, &[0.; 2400]).map_err(|_| "closed")?;
         }
     }
     if !emitted { return Err("empty".into()); }

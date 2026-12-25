@@ -78,10 +78,19 @@ def check_pokka(work, remote, abi):
                 assert struct.unpack_from('>I', profile, 4)[0] == 63
                 print('PASS: Pokka Mimi', op, 'five seconds, profile bytes', len(profile),
                       'elapsed', round(time.monotonic()-before, 2), flush=True)
-            quiet = subprocess.run(command + ['encode16'], input=bytes(160000), stdout=subprocess.PIPE, timeout=30)
-            assert quiet.returncode == 2 and not quiet.stdout
-            bad = subprocess.run(command + ['personal'], input=b'PKV1'+bytes(4)+data, stdout=subprocess.PIPE, timeout=30)
-            assert bad.returncode != 0 and not bad.stdout
+            minimum = subprocess.check_output(command + ['encode16'], input=narrow[:96000], timeout=100)
+            assert minimum[:8] == b'PKV1' + struct.pack('>I', 38) and len(minimum) == 8 + 38 * 128
+            # Reject out-of-range duration, silence, clipping and malformed templates without output.
+            invalid = [('encode16', bytes(95998), 1),
+                       ('encode16', narrow + bytes(1), 1),
+                       ('encode16', bytes(160000), 2),
+                       ('encode24', struct.pack('<hh', 32767, -32768) * 60000, 3),
+                       ('personal', b'PKV1' + bytes(4) + data, 1),
+                       ('personal', minimum[:-4] + struct.pack('<f', float('nan')) + data, 1)]
+            for op, source, expected in invalid:
+                bad = subprocess.run(command + [op], input=source, stdout=subprocess.PIPE, timeout=30)
+                assert bad.returncode == expected and not bad.stdout, (op, bad.returncode)
+            print('PASS: minimum three-second voice profile and six rejected inputs', flush=True)
             data = profile + data
             options = ['personal']
         start = time.monotonic()
