@@ -175,7 +175,11 @@ pub(super) fn say(mut n: u64, gender: Gender, case: Case) -> String {
         if part == 0 {
             continue;
         }
-        group(part as usize, g, case, &mut out);
+        // "Тысяча восемьсот" is more natural than "одна тысяча восемьсот".
+        // Keep the numeral within mixed groups, e.g. "миллион одна тысяча".
+        if !(base == 1000 && part == 1 && out.is_empty()) {
+            group(part as usize, g, case, &mut out);
+        }
         let index = form(part, case);
         let unit = if case == Acc && g == F && index == 0 {
             "тысячу"

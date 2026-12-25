@@ -1,3 +1,4 @@
+use super::calendar::Ending;
 use super::*;
 use crate::language;
 
@@ -153,6 +154,125 @@ fn address_and_ranges() {
 }
 
 #[test]
+fn old_dates_and_explicit_endings() {
+    cases(
+        "ru",
+        &[
+            ("В 1800 году", "В тысяча восьмисотом году"),
+            ("к 1613 г.", "к тысяча шестьсот тринадцатому году."),
+            ("1000 год", "тысячный год"),
+            ("В 1001 году", "В тысяча первом году"),
+            (
+                "С 1812 по 1814 год",
+                "С тысяча восемьсот двенадцатого по тысяча восемьсот четырнадцатый год",
+            ),
+            (
+                "В 1920–1922 гг. изучал",
+                "В тысяча девятьсот двадцатом — тысяча девятьсот двадцать втором годах изучал",
+            ),
+            ("В 1990-х годах", "В тысяча девятьсот девяностых годах"),
+            ("1-й день", "первый день"),
+            ("На 3-й неделе", "На третьей неделе"),
+            ("3-я задача", "третья задача"),
+            ("2-ю неделю", "вторую неделю"),
+            ("В 3-м классе", "В третьем классе"),
+            ("до 23-го", "до двадцать третьего"),
+            ("К 31-му", "К тридцать первому"),
+            ("1-е место", "первое место"),
+            ("40-й год", "сороковой год"),
+            ("Цена 1000 ₽", "Цена тысяча рублей"),
+            ("До 1001 рубля", "До тысячи одного рубля"),
+            ("За 1200 ₽", "За тысячу двести рублей"),
+            ("1 001 000", "один миллион одна тысяча"),
+            ("Вес 1500 г.", "Вес тысяча пятьсот граммов."),
+            ("Срок 2–5 дней", "Срок два — пять дней"),
+            ("Через 1–2 недели", "Через одну — две недели"),
+            (
+                "Родился в 1999.",
+                "Родился в тысяча девятьсот девяносто девятом.",
+            ),
+            ("В 2000 раз", "В две тысячи раз"),
+        ],
+    );
+}
+
+#[test]
+fn grouped_amounts_and_units() {
+    cases(
+        "ru",
+        &[
+            (
+                "Сумма $1,569,025",
+                "Сумма один миллион пятьсот шестьдесят девять тысяч двадцать пять долларов",
+            ),
+            (
+                "Сумма 4,025.05 ₽",
+                "Сумма четыре тысячи двадцать пять рублей пять копеек",
+            ),
+            ("$1 млн", "один миллион долларов"),
+            ("€1,5 млн.", "одна целая пять десятых миллиона евро."),
+            ("1 м²", "один квадратный метр"),
+            ("Доля 2/3", "Доля две третьих"),
+            ("1/2 стакана воды", "одна вторая стакана воды"),
+            ("До 1/3 суммы", "До одной третьей суммы"),
+            ("На 1/4 площади", "На одну четвёртую площади"),
+            ("Дом 62 м2", "Дом шестьдесят два квадратных метра"),
+            (
+                "Расход: 2,5 л/ч.",
+                "Расход: две целых пять десятых литра в час.",
+            ),
+            ("До 1 МБ/с", "До одного мегабайта в секунду"),
+            ("Через 1 с.", "Через одну секунду."),
+            ("3 мин 42 с", "три минуты сорок две секунды"),
+            ("Через 2 с половиной часа", "Через два с половиной часа"),
+            ("№№ 12 и 13", "номера двенадцать и тринадцать"),
+            ("22 м²", "двадцать два квадратных метра"),
+            (
+                "21,1 км²",
+                "двадцать одна целая одна десятая квадратного километра",
+            ),
+            ("До 1 м³", "До одного кубического метра"),
+            ("45 см³", "сорок пять кубических сантиметров"),
+            ("3,005 л", "три целых пять тысячных литра"),
+        ],
+    );
+    cases(
+        "en",
+        &[
+            ("Total $1,569,025", "Total $1,569,025"),
+            ("Page 2,000,000", "Page 2,000,000"),
+            ("3 November 2013", "the third of November 2013"),
+            (
+                "on the 21 September 2009",
+                "on the twenty-first of September 2009",
+            ),
+            ("Due 05 January", "Due the fifth of January"),
+            ("29 February 2000", "the twenty-ninth of February 2000"),
+            ("29 February 1900", "29 February 1900"),
+            ("31 April 2026", "31 April 2026"),
+            ("1 may appear", "1 may appear"),
+            ("They 2 march forward", "They 2 march forward"),
+            ("36 m2 of space", "36 m² of space"),
+            ("3 mi away", "3 miles away"),
+            ("2 cm²", "2 square centimeters"),
+            ("1 cm3", "1 cubic centimeter"),
+            ("The 10,000th entry", "The ten thousandth entry"),
+            ("1,021st", "one thousand twenty-first"),
+            ("1,011st", "1,011st"),
+            ("1.001st", "1.001st"),
+        ],
+    );
+    let text = prepare("Total $1,569,025, due 3 November 2013.", "en");
+    let result =
+        pokka_core::normalizer::normalize_text(&text, "en", |_| false, Some("en-US"), true);
+    assert!(
+        result.contains("one million five hundred sixty-nine thousand twenty-five dollars")
+            && result.contains("the third of November twenty thirteen"),
+        "{result}"
+    );
+}
+
+#[test]
 fn do_not_guess() {
     for text in [
         "Без чисел",
@@ -173,9 +293,25 @@ fn do_not_guess() {
         "https://a.test/5.25?v=10",
         "user42@test.org",
         "12/45",
+        "Дом 1/2",
+        "пункт 1/3",
+        "Сезон 2024/25",
+        "в 1/2 финала",
+        "0/4 бюджета",
+        "1/0 бюджета",
+        "2/1 суммы",
+        "3/4/2026/1",
         "2024-01-42",
         "1-й",
         "5-я",
+        "7-этажный",
+        "6-йный",
+        "A1-й раз",
+        "007-й код",
+        "01-ое",
+        "143-5",
+        "3-GHz",
+        "v2.012",
         "2FA",
     ] {
         for lang in ["ru", "en"] {
@@ -204,9 +340,20 @@ fn do_not_guess() {
 #[test]
 fn numeric_boundaries() {
     // Cover exceptional cardinal and ordinal endings and UTF-8 neighbors.
-    for n in 1900..=2099 {
-        for ending in [Ending::In, Ending::Of, Ending::Year, Ending::To] {
-            assert!(!calendar::year(n, ending).is_empty());
+    for n in 1..=2099 {
+        for ending in [
+            Ending::In,
+            Ending::Of,
+            Ending::Masc,
+            Ending::To,
+            Ending::On,
+            Ending::Fem,
+            Ending::FemAcc,
+            Ending::FemOblique,
+            Ending::Plural,
+            Ending::PluralOf,
+        ] {
+            assert!(!calendar::ordinal(n, ending).is_empty());
         }
     }
     for day in 1..=31 {
@@ -230,6 +377,30 @@ fn numeric_boundaries() {
                 assert!(normalized.ends_with(", конец."));
                 assert!(normalized.len() < 2048);
             }
+        }
+    }
+}
+
+#[test]
+fn mixed_span_boundaries() {
+    // Only public, synthetic fragments. Exercise unusual joins, zeroes,
+    // degenerate spans and Unicode without an RNG dependency.
+    let values = [
+        "Я", "0", "123", "⁰", "⅓", "  ", "л", "см", "3", "000", "1", "4", "$", "米", "№", "№№",
+        "/", "-", "–", ".", "2027", "км", "\n", "²", "³", "ß", "2024-12-", "90", "с", "7", "руб.",
+        ":", "\u{a0}", ".", "42", "г.", "☂", "?", "л/ч", ",", "0000000",
+    ];
+    let mut state = 0x924a0bd3u32;
+    for _ in 0..1000 {
+        let mut s = String::new();
+        for _ in 0..35 {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            s.push_str(values[(state as usize) % values.len()]);
+        }
+        s.push_str(" ⟦END⟧");
+        for lang in ["ru", "en"] {
+            let out = prepare(&s, lang);
+            assert!(out.ends_with(" ⟦END⟧") && out.chars().count() <= s.chars().count() * 32);
         }
     }
 }

@@ -2,11 +2,11 @@
 //! page and citation positions and language selection all precede this step.
 mod calendar;
 mod count;
+mod english;
 #[cfg(test)]
 mod tests;
 mod units;
 
-use self::calendar::Ending;
 use self::count::{decimal, digits, say, Case, Gender};
 use regex::{Captures, Regex};
 use std::borrow::Cow;
@@ -23,7 +23,7 @@ fn spans() -> &'static Regex {
             r"|(?P<time>[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)",
             r"|(?P<code>[0-9]+(?:-[0-9]+){2,}|[0-9]+(?:[.][0-9]+){2,}|[0-9]+(?:/[0-9]+)+)",
             r"|(?P<range>(?P<low>[0-9]{1,6}) *[-–—] *(?P<high>[0-9]{1,6}))",
-            r"|(?P<sign>№ *|[+−-]?)(?P<prefix>[₽$€] *)?(?P<int>[0-9]{1,3}(?: [0-9]{3})+|[0-9]+)(?:[.,](?P<frac>[0-9]+))?",
+            r"|(?P<sign>№{1,2} *|[+−-]?)(?P<prefix>[₽$€] *)?(?P<int>[0-9]{1,3}(?:,[0-9]{3})+[.][0-9]+|[0-9]{1,3}(?:,[0-9]{3}){2,}|[0-9]{1,3}(?: [0-9]{3})+|[0-9]+)(?:[.,](?P<frac>[0-9]+))?",
         );
         Regex::new(PATTERN).expect("static speech spans")
     })
@@ -45,6 +45,16 @@ fn after(s: &str) -> (&str, usize) {
         text.find(|c: char| !c.is_alphabetic())
             .unwrap_or(text.len())
     };
+    let mut len = len;
+    if let Some(power) = text[len..].chars().next() {
+        if matches!(power, '²' | '³')
+            || (matches!(power, '2' | '3')
+                && matches!(&text[..len], "м" | "см" | "км" | "m" | "cm" | "km")
+                && !text[len + 1..].starts_with(char::is_alphanumeric))
+        {
+            len += power.len_utf8();
+        }
+    }
     (&text[..len], s.len() - text.len() + len)
 }
 
@@ -75,45 +85,6 @@ fn clock(value: &str) -> Option<String> {
         out.push_str(&say(n, Gender::M, Case::Plain));
     }
     Some(out)
-}
-
-fn calendar_value(n: usize, before: &str, next: &str, suffix: &str) -> Option<(String, bool)> {
-    if (1..=31).contains(&n) && calendar::MONTHS.contains(&next) {
-        return Some((calendar::day(n, before), false));
-    }
-    if !(1900..=2099).contains(&n) {
-        return None;
-    }
-    let ending = match next {
-        "году" => {
-            if matches!(before, "к" | "ко") {
-                Ending::To
-            } else {
-                Ending::In
-            }
-        }
-        "год" => Ending::Year,
-        "года" => Ending::Of,
-        "г" if suffix.starts_with('.') => match before {
-            "в" | "во" => Ending::In,
-            "к" | "ко" => Ending::To,
-            _ => Ending::Of,
-        },
-        _ if calendar::MONTHS.contains(&before) => {
-            return Some((format!("{} года", calendar::year(n, Ending::Of)), false));
-        }
-        _ => return None,
-    };
-    let mut out = calendar::year(n, ending);
-    if next == "г" {
-        out.push_str(if matches!(ending, Ending::Of) {
-            " года"
-        } else {
-            " году"
-        });
-        return Some((out, true));
-    }
-    Some((out, false))
 }
 
 // Consume a unit's internal period only. Retain punctuation before another sentence.
@@ -191,6 +162,23 @@ fn telephone(value: &str) -> Option<String> {
 
 fn append_scale(out: &mut String, unit: &str, right: &str, mut skip: usize) -> usize {
     skip += period(&right[skip..]);
+    if matches!(
+        unit,
+        "л" | "мл" | "км" | "м" | "мб" | "кб" | "гб" | "руб" | "₽"
+    ) {
+        if let Some(rate) = right[skip..].strip_prefix('/') {
+            let (time, count) = after(rate);
+            let duration = match time {
+                "с" | "сек" => " в секунду",
+                "мин" => " в минуту",
+                "ч" => " в час",
+                _ => return skip,
+            };
+            out.push_str(duration);
+            skip += count + 1;
+            skip += period(&right[skip..]);
+        }
+    }
     if matches!(unit, "тыс" | "млн" | "млрд") {
         let (suffix, width) = after(&right[skip..]);
         if let Some((_, forms)) = units::unit(&suffix.to_lowercase()) {
@@ -219,11 +207,42 @@ fn range(c: &Captures<'_>, left: &str, right: &str) -> Option<(String, usize)> {
     if low >= high || a.starts_with('0') && a.len() > 1 || b.starts_with('0') {
         return None;
     }
-    let (gender, _) = units::unit(&next)?;
+    if let Some(phrase) = calendar::years(low, high, &next, &before, &right[skip..], skip) {
+        return Some(phrase);
+    }
     let case = units::case(&before);
+    let link = if before == "от" { "до" } else { "—" };
+    // A fully written duration stays in the author's case and number.
+    if matches!(
+        next.as_str(),
+        "дня"
+            | "дней"
+            | "недели"
+            | "недель"
+            | "месяца"
+            | "месяцев"
+            | "часа"
+            | "часов"
+            | "минуты"
+            | "минут"
+            | "секунды"
+            | "секунд"
+            | "раза"
+            | "раз"
+    ) {
+        let gender = units::gender(&next);
+        return Some((
+            format!(
+                "{} {link} {}",
+                say(low, gender, case),
+                say(high, gender, case)
+            ),
+            0,
+        ));
+    }
+    let (gender, _) = units::unit(&next)?;
     let one = say(low, gender, case);
     let two = units::value(high, None, case, &next)?;
-    let link = if before == "от" { "до" } else { "—" };
 
     let mut phrase = format!("{one} {link} {two}");
     let tail = append_scale(&mut phrase, &next, right, skip);
@@ -258,10 +277,15 @@ fn number(c: &Captures<'_>, left: &str, right: &str, english: bool) -> Option<(S
     let raw = c.name("int")?.as_str();
     let sign = c.name("sign")?.as_str().trim();
     let prefix = c.name("prefix").map_or("", |s| s.as_str().trim());
-    let frac = c.name("frac").map(|s| s.as_str());
+    // Do not match a trailing group of zeroes inside a large amount as a code.
+    // A single comma stays a possible decimal separator in Russian.
+    let (raw, frac) = match raw.split_once('.') {
+        Some((major, minor)) => (major, Some(minor)),
+        None => (raw, c.name("frac").map(|s| s.as_str())),
+    };
     let is_digits = raw.starts_with('0') && raw.len() > 1;
-    let plain = raw.replace(' ', "");
-    if sign == "№" {
+    let plain = raw.replace([' ', ','], "");
+    if matches!(sign, "№" | "№№") {
         if !prefix.is_empty() || frac.is_some() || right.starts_with(char::is_alphanumeric) {
             return None;
         }
@@ -271,25 +295,30 @@ fn number(c: &Captures<'_>, left: &str, right: &str, english: bool) -> Option<(S
             } else {
                 plain
             };
-            return Some((format!("number {value}"), 0));
+            let tag = if sign == "№" { "number" } else { "numbers" };
+            return Some((format!("{tag} {value}"), 0));
         }
         let value = if is_digits || plain.len() > 12 {
             digits(&plain)
         } else {
             say(plain.parse().ok()?, Gender::M, Case::Plain)
         };
-        return Some((format!("номер {value}"), 0));
+        let tag = if sign == "№" {
+            "номер"
+        } else {
+            "номера"
+        };
+        return Some((format!("{tag} {value}"), 0));
     }
     if english {
-        if !is_digits
-            || !prefix.is_empty()
-            || frac.is_some()
-            || !sign.is_empty()
-            || right.starts_with(char::is_alphanumeric)
-        {
+        if !prefix.is_empty() || !sign.is_empty() {
             return None;
         }
-        return Some((pokka_core::normalizer::en_digits_to_words(&plain), 0));
+        let source = c.get(0)?.as_str();
+        if let Some(pair) = english::measurement(source, right) {
+            return Some(pair);
+        }
+        return english::number(&plain, frac, source.contains(','), left, right);
     }
 
     let before = previous(left);
@@ -298,14 +327,47 @@ fn number(c: &Captures<'_>, left: &str, right: &str, english: bool) -> Option<(S
     let rest = &right[skip..];
 
     let attached = right.starts_with(char::is_alphabetic);
-    let unit = if prefix.is_empty() {
-        next.as_str()
-    } else {
+    let unit = if !prefix.is_empty() {
         prefix
+    } else if next == "с"
+        && (attached
+            || matches!(
+                before.as_str(),
+                "через"
+                    | "за"
+                    | "мин"
+                    | "минут"
+                    | "минуты"
+                    | "осталось"
+                    | "длительность"
+                    | "пауза"
+                    | "время"
+                    | "таймер"
+                    | "таймаут"
+                    | "секундомер"
+            ))
+        && (rest.is_empty()
+            || rest.starts_with(['.', ',', '!', '?', ';', ')'])
+            || rest.trim().is_empty())
+    {
+        // Do not turn the preposition in "2 с половиной" into seconds.
+        "сек"
+    } else {
+        next.as_str()
     };
     let has_unit = units::unit(unit).is_some();
     if attached && (!has_unit || !prefix.is_empty()) {
         return None;
+    }
+    if right.starts_with('-')
+        && !is_digits
+        && frac.is_none()
+        && sign.is_empty()
+        && prefix.is_empty()
+    {
+        if let Some(phrase) = calendar::suffixed(plain.parse().ok()?, &before, right) {
+            return Some(phrase);
+        }
     }
     if right.starts_with(|c: char| matches!(c, '-' | '–' | '—'))
         && right.chars().nth(1).is_some_and(|c| c.is_alphabetic())
@@ -333,16 +395,26 @@ fn number(c: &Captures<'_>, left: &str, right: &str, english: bool) -> Option<(S
     let case = units::case(&before);
     if frac.is_none() && prefix.is_empty() && sign.is_empty() {
         if let Ok(number) = usize::try_from(n) {
-            if let Some((out, tail)) = calendar_value(number, &before, &next, rest) {
+            if let Some((out, tail)) = calendar::value(number, &before, &next, rest) {
                 return Some((out, if tail { skip + period(rest) } else { 0 }));
             }
         }
     }
     // A year followed by a dot may be an abbreviation, not a measurement.
-    if next == "г" && rest.starts_with('.') && (1000..3000).contains(&n) {
+    if next == "г"
+        && rest.starts_with('.')
+        && (1000..3000).contains(&n)
+        && !matches!(before.as_str(), "масса" | "вес" | "весит")
+    {
         return None;
     }
-    let mut out = if let Some(mut value) = units::value(n, frac, case, unit) {
+    let mut out = if !prefix.is_empty() && matches!(next.as_str(), "тыс" | "млн" | "млрд")
+    {
+        let value = units::value(n, frac, case, &next)?;
+        let (_, currency) = units::unit(prefix)?;
+        skip += period(rest);
+        format!("{value} {}", currency[2])
+    } else if let Some(mut value) = units::value(n, frac, case, unit) {
         if prefix.is_empty() {
             skip = append_scale(&mut value, unit, right, skip);
         } else {
@@ -361,8 +433,63 @@ fn number(c: &Captures<'_>, left: &str, right: &str, english: bool) -> Option<(S
     Some((out, skip))
 }
 
+// Slash pairs can be dates, apartment numbers or identifiers. Only read
+// proper fractions with an explicit context. Leave unmarked codes alone.
+fn fraction(text: &str, left: &str, right: &str) -> Option<(String, usize)> {
+    let (a, b) = text.split_once('/')?;
+    if a.starts_with('0') || b.starts_with('0') {
+        return None;
+    }
+    let numerator = a.parse::<u64>().ok()?;
+    let denominator = b.parse::<usize>().ok()?;
+    if denominator > 99 || numerator >= denominator as u64 {
+        return None;
+    }
+    let noun = after(right).0.to_lowercase();
+    let before = previous(left);
+    if !matches!(
+        noun.as_str(),
+        "длины"
+            | "ширины"
+            | "высоты"
+            | "площади"
+            | "литра"
+            | "стакана"
+            | "объёма"
+            | "объема"
+            | "часа"
+            | "килограмма"
+            | "суммы"
+            | "бюджета"
+            | "порции"
+    ) && !matches!(
+        before.as_str(),
+        "доля" | "дробь" | "равно" | "составляет" | "составляют"
+    ) {
+        return None;
+    }
+    let case = units::case(&before);
+    let ending = if count::form(numerator, Case::Plain) == 0 {
+        match case {
+            Case::Acc => calendar::Ending::FemAcc,
+            Case::Gen => calendar::Ending::FemOblique,
+            Case::Plain => calendar::Ending::Fem,
+        }
+    } else {
+        calendar::Ending::PluralOf
+    };
+    Some((
+        format!(
+            "{} {}",
+            say(numerator, Gender::F, case),
+            calendar::ordinal(denominator, ending)
+        ),
+        0,
+    ))
+}
+
 fn expand(c: &Captures<'_>, left: &str, right: &str, english: bool) -> Option<(String, usize)> {
-    if c.name("opaque").is_some() || c.name("code").is_some() {
+    if c.name("opaque").is_some() {
         return None;
     }
     if left.ends_with(|ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '/' | '\\'))
@@ -375,6 +502,12 @@ fn expand(c: &Captures<'_>, left: &str, right: &str, english: bool) -> Option<(S
             .is_some_and(|s| s.ends_with(|c: char| c.is_alphanumeric()))
     {
         return None;
+    }
+    if let Some(code) = c.name("code") {
+        if english {
+            return None;
+        }
+        return fraction(code.as_str(), left, right);
     }
     if let Some(key) = c.name("address") {
         if english {
