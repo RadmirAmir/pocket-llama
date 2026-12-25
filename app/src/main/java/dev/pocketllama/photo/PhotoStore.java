@@ -367,6 +367,11 @@ public final class PhotoStore {
                 });
     }
 
+    /** Authenticated recognized text and page identity without the potentially large OCR tree. */
+    public JSONObject forLocalIndex(String id) throws Exception {
+        return metadata(id, true);
+    }
+
     public List<String> idsForLocalIndex() throws Exception {
         return locked(
                 () -> {
@@ -560,7 +565,7 @@ public final class PhotoStore {
                                     .put(
                                             "detail",
                                             "Распознавание прервано. Фото сохранено; можно"
-                                                + " повторить.");
+                                                    + " повторить.");
                             write(id, j);
                         }
                     } finally {

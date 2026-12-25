@@ -7,8 +7,11 @@ mkdir -p "$rag_build"
 javac --release 11 --add-modules jdk.httpserver -encoding UTF-8 -cp "$CHAT_JSON_JAR" -d "$rag_build" \
  "$rag_project"/app/src/main/java/dev/pocketllama/core/*.java \
  "$rag_project/app/src/main/java/dev/pocketllama/ChatApi.java" \
- "$rag_project"/app/src/main/java/dev/pocketllama/rag/{RagText,RagMcp,RagPrompt}.java "$rag_project/tests/RagCoreTests.java"
+ "$rag_project"/app/src/main/java/dev/pocketllama/rag/{RagText,RagMcp,RagPrompt,RagRanker}.java \
+ "$rag_project"/tests/{RagCoreTests,RagRankingTests}.java
 java --add-modules jdk.httpserver -cp "$rag_build:$CHAT_JSON_JAR" RagCoreTests
+java -cp "$rag_build:$CHAT_JSON_JAR" dev.pocketllama.rag.RagRankingTests
+python3 "$rag_project/tests/bench/rag_cleanup.py" --chunks 0 128 --repeats 1
 python3 - "$rag_project" <<'PY'
 import json,sys
 from pathlib import Path
