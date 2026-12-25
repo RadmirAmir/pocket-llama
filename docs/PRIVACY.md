@@ -1,10 +1,10 @@
 # Pocket Llama privacy policy draft
 
-This draft covers the 0.17 Android source. Before publication the publisher must name the organization responsible for the app, its support and deletion contacts, the effective date, and the actual reporting operator, safeguards, purpose and retention period. The isolated preview has no reporting endpoint.
+This draft covers the 0.17.1 Android source. Before publication the publisher must name the organization responsible for the app, its support and deletion contacts, the effective date, and the actual reporting operator, safeguards, purpose and retention period. The isolated preview has no reporting endpoint.
 
 ## Processing on the phone
 
-Pocket records or imports audio at your request. It recognizes Russian and English speech, groups speakers, reads photographs, generates summaries and chat replies, and reads text aloud locally. It can index saved notes, transcripts and OCR text for local search. No cloud inference account, ad SDK, automatic analytics or automatic crash reporting is included.
+Pocket records or imports audio at your request. It recognizes Russian and English speech, groups speakers, reads photographs, generates summaries and chat replies, and reads text aloud locally. Key excerpts can select quotations on the device without downloading a chat model. For a detailed summary a local language model helps select source passages. Pocket can index saved notes, transcripts and OCR text for local search. No cloud inference account, ad SDK, automatic analytics or automatic crash reporting is included.
 
 The microphone is used for recording and for making a personal voice. The camera is used to scan documents. Android's picker lets you select files or export destinations. A cloud-backed picker or sharing destination can transfer the files you select. Notifications and foreground services let you monitor recordings, downloads and other work you start. Some tasks can continue with the interface locked.
 
