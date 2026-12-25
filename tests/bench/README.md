@@ -26,11 +26,13 @@ curl -fL https://repo.maven.apache.org/maven2/org/robolectric/android-all/16-rob
 python3 tests/bench/host_compare.py --reference build/reference-016 \
   --java21 "$JAVA21_HOME/bin/java" --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
   --android-all build/android-all.jar --ort build/ort.jar --jsoup build/jsoup.jar \
-  --cases html gallery speech ocr sse upload rag pcm resample narration export surya \
+  --ocr-forms --cases html gallery speech ocr sse upload rag pcm resample narration export surya \
   --trials 5 --output build/paired-all.json
 ```
 
 The runner pins those three host dependencies by SHA-256. It uses the same JSON dependency as the host tests. For the gallery it uses Android's JSON and streaming reader classes and a synthetic storage context. Only the gallery, speech and OCR cases run on Java 21. You can run any subset with `--cases`. The `html` case includes a separate, untimed comparison of complete parsed output or expected exception class on 5,000 generated fragments.
+
+The optional `--ocr-forms` runs both CPU graphs on 21 rotations of one generated two-column bilingual form from −10° to +10°. It reports exact page matches, page matches ignoring ASCII spaces and agreement of the unordered field lists with duplicates. Check the output under `forms.pages` for missed fields or spacing changes. This targeted reading order regression cannot estimate accuracy on real documents.
 
 ### Reading the results
 

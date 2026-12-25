@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-test -r "${OCR_ORT_JAR:?Set OCR_ORT_JAR to the desktop ONNX Runtime 1.22.0 jar}"
+test -r "${OCR_ORT_JAR:?Set OCR_ORT_JAR to the desktop ONNX Runtime 1.23.2 jar}"
 test_dir="$project_dir/build/photo-core"
 mkdir -p "$test_dir/classes" "$test_dir/images"
 python3 - "$test_dir/images" <<'PY'

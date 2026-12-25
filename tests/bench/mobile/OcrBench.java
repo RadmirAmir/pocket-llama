@@ -94,11 +94,28 @@ public final class OcrBench {
         return hash;
     }
 
-    static void model(File dir, File image) throws Exception {
+    static OcrRaster read(File image) throws Exception {
         byte[] gray = Files.readAllBytes(image.toPath());
         int[] rgb = new int[gray.length];
         for (int i = 0; i < rgb.length; i++) rgb[i] = 0xff000000 | ((gray[i] & 255) * 0x010101);
-        OcrRaster page = new OcrRaster(1120, 720, rgb);
+        return new OcrRaster(1120, 720, rgb);
+    }
+
+    static void forms(String[] args) throws Exception {
+        try (OcrEngine engine = OcrProbe.mode(new File(args[0]), "SINGLE")) {
+            for (int i = 3; i < args.length; i++) {
+                org.json.JSONArray fields = new org.json.JSONArray();
+                for (OcrEngine.Line line :
+                        engine.recognize(read(new File(args[i])), (d, t, p) -> {}))
+                    fields.put(line.text);
+                System.out.write((fields + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            System.out.flush();
+        }
+    }
+
+    static void model(File dir, File image) throws Exception {
+        OcrRaster page = read(image);
         for (String mode : new String[] {"SINGLE", "BATCH"}) {
             try (OcrEngine engine = OcrProbe.mode(dir, mode)) {
                 Bench.measure("ocr-8-" + mode, 2, 7, 1, () -> recognize(engine, page));
@@ -108,6 +125,7 @@ public final class OcrBench {
 
     public static void main(String[] args) throws Exception {
         String task = args[2];
+        if (task.equals("f")) forms(args);
         if (task.contains("r")) raster();
         if (task.contains("g")) geometry();
         if (task.contains("m")) model(new File(args[0]), new File(args[1]));

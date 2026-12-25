@@ -112,6 +112,52 @@ public final class OcrGeometryTests {
         check(text.text.equals("ЯЯ B") && text.score == 1, "CTC repeat, blank, space");
     }
 
+    private static OcrGeometry.Box slope(double width, double angle) {
+        double y = width * angle;
+        return new OcrGeometry.Box(
+                new double[] {0, 0, width, y, width, y + 20, 0, 20}, width, 20, 1);
+    }
+
+    private static void slopeConsensus() {
+        OcrGeometry.Box up = slope(80, -.125), down = slope(80, .125);
+        check(OcrGeometry.rowSlope(Arrays.asList(up, up)) == 0, "two lines are ambiguous");
+        check(OcrGeometry.rowSlope(Arrays.asList(up, up, down, down)) == 0, "mixed angles");
+        check(OcrGeometry.rowSlope(Arrays.asList(up, up, down)) == 0, "two votes of three");
+        check(OcrGeometry.rowSlope(Arrays.asList(up, up, up, down)) == -.125, "reject outlier");
+        check(OcrGeometry.rowSlope(Arrays.asList(up, up, slope(35, -.125))) == 0, "short number");
+        OcrGeometry.Box clipped = slope(80, -.125);
+        clipped.points[5] = 20;
+        check(OcrGeometry.rowSlope(Arrays.asList(up, up, clipped)) == 0, "inconsistent lower edge");
+        OcrGeometry.Box tall = slope(80, 1.5), flat = slope(80, .002);
+        check(OcrGeometry.rowSlope(Arrays.asList(tall, tall, tall)) == 0, "steep text");
+        check(OcrGeometry.rowSlope(Arrays.asList(flat, flat, flat)) == 0, "upright with noise");
+    }
+
+    private static void forms() throws Exception {
+        int width = 1024, height = 800;
+        for (int tilt : new int[] {-185, -115, -55, 0, 55, 115, 185}) {
+            float[] map = new float[width * height];
+            for (int row = 0; row < 6; row++) {
+                for (int col : new int[] {60, 790}) {
+                    for (int x = col; x < col + (col == 60 ? 280 : 70); x++) {
+                        int start = 160 + row * 90 + (x - 500) * tilt / 1000;
+                        for (int y = start; y < start + 24; y++) map[y * width + x] = .96f;
+                    }
+                }
+            }
+            List<OcrGeometry.Box> boxes = OcrGeometry.detect(map, width, height, width, height);
+            check(boxes.size() == 12, "detected label/value boxes " + tilt);
+            for (int i = 0; i < boxes.size(); i++) {
+                double[] p = boxes.get(i).points;
+                check((p[0] > 500) == (i % 2 == 1), "field order " + i + " tilt=" + tilt);
+                double x = (p[0] + p[4]) / 2, y = (p[1] + p[5]) / 2;
+                check(
+                        Math.abs(y - (x - 500) * tilt / 1000 - (172 + (i / 2) * 90)) < 2,
+                        "label is paired with the value from its own row " + i + " tilt=" + tilt);
+            }
+        }
+    }
+
     private static int channel(OcrRaster image, int x, int y, int shift) {
         return (image.pixels[image.width * y + x] >>> shift) & 255;
     }
@@ -161,8 +207,11 @@ public final class OcrGeometryTests {
     public static void main(String[] args) throws Exception {
         exhaustive();
         geometry();
+        slopeConsensus();
+        forms();
         raster();
         System.out.println(
-                "PASS: 65536 component maps, 1280x1280 page, geometry limits, CTC and exact BGR");
+                "PASS: 65536 component maps, 1280x1280 page, geometry limits, skewed forms, CTC and"
+                    + " exact BGR");
     }
 }

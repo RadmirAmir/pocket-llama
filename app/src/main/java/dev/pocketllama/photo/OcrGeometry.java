@@ -79,18 +79,52 @@ public final class OcrGeometry {
             if (boxes.size() > 1000)
                 throw new IllegalArgumentException("Больше 1000 строк. Разделите документ на фото");
         }
+        double slope = rowSlope(boxes);
         boxes.sort(
-                Comparator.comparingDouble((Box b) -> b.points[1])
+                Comparator.comparingDouble((Box b) -> row(b, slope))
                         .thenComparingDouble(b -> b.points[0]));
         // Stable insertion within a row, without a non-transitive Comparator.
         for (int i = 1; i < boxes.size(); i++)
             for (int j = i; j > 0; j--) {
                 Box a = boxes.get(j - 1), b = boxes.get(j);
-                if (Math.abs(a.points[1] - b.points[1]) < Math.min(a.height, b.height) * .5
+                if (Math.abs(row(a, slope) - row(b, slope)) < Math.min(a.height, b.height) * .5
                         && a.points[0] > b.points[0]) Collections.swap(boxes, j, j - 1);
                 else break;
             }
         return boxes;
+    }
+
+    // Project only the sorting key. Crops, recognized glyphs, highlights and PDF
+    // coordinates stay in the original frame. A skewed amount can otherwise sort
+    // above its label, or between labels for two different rows.
+    private static double row(Box box, double slope) {
+        return box.points[1] - slope * box.points[0];
+    }
+
+    // A document must have at least three reliable lines agreeing to about
+    // two degrees. Short codes, inconsistent edges and vertical labels do not
+    // get a vote. Preserve upright ordering on sparse or mixed-angle pages.
+    static double rowSlope(List<Box> boxes) {
+        if (boxes.size() < 3) return 0;
+        double[] estimates = new double[boxes.size()];
+        int n = 0;
+        for (Box box : boxes) {
+            double[] p = box.points;
+            double dx = p[2] - p[0];
+            if (dx < 32 || dx < 2 * box.height) continue;
+            double slope = (p[3] - p[1]) / dx;
+            double span = p[4] - p[6];
+            if (Math.abs(slope) > .35 || span <= 0 || Math.abs(slope - (p[5] - p[7]) / span) > .035)
+                continue;
+            estimates[n++] = slope;
+        }
+        if (n < 3) return 0;
+        Arrays.sort(estimates, 0, n);
+        double median = (estimates[(n - 1) / 2] + estimates[n / 2]) * .5;
+        if (Math.abs(median) < .01) return 0;
+        int support = 0;
+        for (int i = 0; i < n; i++) if (Math.abs(estimates[i] - median) <= .035) support++;
+        return support >= 3 && 3 * support >= 2 * n ? median : 0;
     }
 
     private static Box fit(

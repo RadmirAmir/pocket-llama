@@ -14,7 +14,7 @@ import uuid
 import wave
 import zipfile
 
-from inference_fixture import write_ocr_page
+from inference_fixture import write_ocr_form, write_ocr_page
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'app/src/main/assets'
@@ -116,6 +116,10 @@ def test(work):
     # app_process has no application font initialization. Use a fixed image for OCR.
     write_ocr_page(work / 'page.gray', ASSETS / 'fonts/Manrope.ttf')
     files = [work / 'page.gray']
+    for degrees in (-6, 6):
+        form = work / f'form{degrees}.gray'
+        write_ocr_form(form, ASSETS / 'fonts/Manrope.ttf', degrees)
+        files.append(form)
     for lang, (url, sha) in SAMPLES.items():
         path = work / (lang + '.wav')
         fetch(url, path, sha)

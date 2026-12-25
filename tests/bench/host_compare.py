@@ -184,6 +184,38 @@ def compare_html(commands):
     return len(after)
 
 
+def compare_forms(commands, work):
+    """Report reading order and exact strings separately, outside all timers."""
+    from inference_fixture import FORM, write_ocr_form
+
+    images = []
+    for degrees in range(-10, 11):
+        image = work / f'form{degrees}.gray'
+        write_ocr_form(image, ASSETS / 'fonts/Manrope.ttf', degrees)
+        images.append(image)
+    expected = [field for row in FORM for field in row]
+
+    def compact(fields):
+        return [s.replace(' ', '') for s in fields]
+
+    pages = {}
+    counts = {}
+    for side, cmd in commands.items():
+        raw = subprocess.check_output([*cmd[:-1], 'f', *images], stderr=subprocess.PIPE, timeout=360)
+        rows = [json.loads(line) for line in raw.splitlines()]
+        if len(rows) != len(images):
+            raise ValueError('Missing form comparison on ' + side)
+        pages[side] = rows
+        counts[side] = {
+            'exact': sum(page == expected for page in rows),
+            'orderedIgnoringSpaces': sum(compact(page) == compact(expected) for page in rows),
+        }
+    identical = sum(sorted(old) == sorted(new) for old, new in zip(*pages.values()))
+    print('OCR forms', counts, 'unchanged field sets', identical, file=sys.stderr)
+    return {'degrees': list(range(-10, 11)), 'expected': expected, 'counts': counts,
+            'unchangedFields': identical, 'pages': pages}
+
+
 def compare(args, work):
     prepare(args, work)
     report = {'jvm': JVM, 'runs': args.trials, 'checks': {}, 'cases': {}}
@@ -203,6 +235,8 @@ def compare(args, work):
                 for name, sample in rows.items():
                     entry = report['cases'].setdefault(name, {s: [] for s in VERSIONS})
                     entry[side].append(sample)
+        if case == 'ocr' and args.ocr_forms:
+            report['forms'] = compare_forms(commands, work)
         if case == 'html':
             report['htmlFragmentsMatched'] = compare_html(commands)
         if case == 'export':
@@ -230,7 +264,10 @@ def main():
     parser.add_argument('--ort', type=Path)
     parser.add_argument('--java21', default='java', help='Java 21 runner for gallery, speech, OCR')
     parser.add_argument('--models', type=Path, default=ASSETS, help='parent of speech/ and ocr/')
+    parser.add_argument('--ocr-forms', action='store_true', help='also measure skewed form reading order')
     args = parser.parse_args()
+    if args.ocr_forms and 'ocr' not in args.cases:
+        parser.error('--ocr-forms requires the ocr case')
     if args.trials < 1 or len(set(args.cases)) != len(args.cases):
         parser.error('Choose unique cases and at least one trial')
     if args.output and args.output.exists():

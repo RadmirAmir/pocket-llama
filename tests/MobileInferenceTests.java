@@ -73,12 +73,42 @@ public final class MobileInferenceTests {
         }
     }
 
-    private static void ocr(File dir) throws Exception {
-        byte[] luma = Files.readAllBytes(new File(dir, "page.gray").toPath());
+    private static OcrRaster fixture(File dir, String name) throws Exception {
+        byte[] luma = Files.readAllBytes(new File(dir, name).toPath());
         int[] pixels = new int[luma.length];
         for (int i = 0; i < pixels.length; i++)
             pixels[i] = 0xff000000 | ((luma[i] & 255) * 0x010101);
-        OcrRaster image = new OcrRaster(1120, 720, pixels);
+        return new OcrRaster(1120, 720, pixels);
+    }
+
+    private static void verifyForms(File dir, OcrEngine ocr) throws Exception {
+        String[] expected = {
+            "Москва 2026",
+            "2010",
+            "Pocket notes",
+            "3120",
+            "Привет мир",
+            "4250",
+            "Hello world",
+            "5360",
+            "Бюджет 12500",
+            "6470",
+            "Project 42",
+            "7580"
+        };
+        for (int angle : new int[] {-6, 6}) {
+            List<OcrEngine.Line> fields =
+                    ocr.recognize(fixture(dir, "form" + angle + ".gray"), (d, t, p) -> {});
+            check(fields.size() == expected.length, "missing form fields " + angle);
+            for (int i = 0; i < expected.length; i++)
+                check(expected[i].equals(fields.get(i).text), "wrong field " + i + " at " + angle);
+            System.out.println(
+                    "PASS OCR ordered bilingual form angle=" + angle + " fields=" + fields.size());
+        }
+    }
+
+    private static void ocr(File dir) throws Exception {
+        OcrRaster image = fixture(dir, "page.gray");
         String first = null;
         for (OcrBatchPolicy.Mode mode : OcrBatchPolicy.Mode.values()) {
             try (OcrEngine ocr = new OcrEngine(dir, mode)) {
@@ -142,7 +172,8 @@ public final class MobileInferenceTests {
                     if (first == null) first = normalized;
                     else check(first.equals(normalized), "session reuse changed the page");
                 }
-                int[] blank = new int[pixels.length];
+                if (mode == OcrBatchPolicy.Mode.AUTO) verifyForms(dir, ocr);
+                int[] blank = new int[image.width * image.height];
                 java.util.Arrays.fill(blank, 0xffffffff);
                 check(
                         ocr.recognize(new OcrRaster(1120, 720, blank), (d, t, p) -> {}).isEmpty(),
