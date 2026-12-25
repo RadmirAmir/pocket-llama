@@ -40,10 +40,19 @@ with tempfile.TemporaryDirectory() as directory:
             import searx.network
             searx.settings["outgoing"]["proxies"] = {"https://": proxy}
             searx.network.initialize()
-    cases=[("Нефтекамск новости", "ru", "news"), ("science news", "en", "news")]
+    cases = [("Нефтекамск новости", "ru", "news")]
     if not args.news_only:
         cases.append(("llama.cpp", "en", "general"))
+    cases.append(("science news", "en", "news"))
+    # CI runners can share an egress address. Space the two synthetic requests
+    # to the same feed. Do not retry a rejected lookup or change the phone path.
+    next_news = 0.0
     for query, language, mode in cases:
+        if mode == "news":
+            remaining = next_news - time.monotonic()
+            if remaining > 0:
+                time.sleep(remaining)
+            next_news = time.monotonic() + 12.0
         start = time.monotonic()
         try:
             result = search.search(app, query, language, mode)
