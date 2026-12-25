@@ -2,80 +2,159 @@ package dev.pocketllama.core;
 
 import java.io.EOFException;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.RandomAccessFile;
+import java.io.InterruptedIOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Bounded GGUF v2/v3 metadata reader. Large tokenizer arrays are skipped, never loaded. */
+/**
+ * Bounded GGUF v2/v3 metadata reader. Skip tokenizer strings inside a small window so a vocabulary
+ * does not cost a seek and a file stat for each token.
+ */
 public final class GgufReader {
+    private static final int WINDOW = 32 * 1024;
+    private final FileChannel file;
+    private final long length;
+    private final ByteBuffer data = ByteBuffer.allocate(WINDOW).order(ByteOrder.LITTLE_ENDIAN);
+    private long base;
+
+    private GgufReader(FileChannel file) throws IOException {
+        this.file = file;
+        length = file.size();
+        data.limit(0);
+    }
+
     public static GgufMetadata read(File file) throws IOException {
-        try (RandomAccessFile f = new RandomAccessFile(file, "r")) {
-            if (u32(f) != 0x46554747L) throw new IOException("Файл не GGUF");
-            long version = u32(f);
-            if (version != 2 && version != 3) throw new IOException("Нужна GGUF v2 или v3");
-            long tensors = nonNegative(u64(f));
-            long count = nonNegative(u64(f));
-            if (count > 100_000 || tensors > 10_000_000) throw new IOException("Некорректный заголовок GGUF");
-            Map<String, Object> result = new HashMap<>();
-            for (long i = 0; i < count; i++) {
-                String key = string(f, 16_384);
-                int type = (int) u32(f);
-                boolean wanted = key.equals("general.architecture") || key.equals("general.name") || key.equals("general.type") || key.equals("split.count")
-                        || key.equals("general.file_type") || key.equals("tokenizer.ggml.pre")
-                        || key.equals("clip.has_vision_encoder") || key.equals("clip.has_audio_encoder")
-                        || key.endsWith(".block_count") || key.endsWith(".embedding_length")
-                        || key.endsWith(".attention.head_count") || key.endsWith(".attention.head_count_kv")
-                        || key.endsWith(".attention.key_length") || key.endsWith(".attention.value_length")
-                        || key.endsWith(".full_attention_interval") || key.endsWith(".attention.recurrent_layers")
-                        || key.endsWith(".ssm.conv_kernel") || key.endsWith(".ssm.inner_size")
-                        || key.endsWith(".ssm.state_size") || key.endsWith(".ssm.group_count")
-                        || key.endsWith(".nextn_predict_layers");
-                Object v = value(f, type, wanted, 0);
-                if (wanted && v != null) result.put(key, v);
+        try (FileInputStream stream = new FileInputStream(file)) {
+            return new GgufReader(stream.getChannel()).metadata();
+        }
+    }
+
+    private GgufMetadata metadata() throws IOException {
+        if (u32() != 0x46554747L) throw new IOException("Файл не GGUF");
+        long version = u32();
+        if (version != 2 && version != 3) throw new IOException("Нужна GGUF v2 или v3");
+        long tensors = count(), entries = count();
+        if (entries > 100_000 || tensors > 10_000_000)
+            throw new IOException("Некорректный заголовок GGUF");
+        Map<String, Object> result = new HashMap<>();
+        long retained = 0;
+        for (long i = 0; i < entries; i++) {
+            String key = string(16_384);
+            boolean keep = wanted(key);
+            Object v = value((int) u32(), keep);
+            if (keep && v != null) {
+                // Bound cumulative storage as well as each individual field. A model can
+                // supply many distinct architecture prefixes with a recognized suffix.
+                retained +=
+                        key.length()
+                                + 64L
+                                + (v instanceof String
+                                        ? ((String) v).length()
+                                        : v instanceof boolean[] ? ((boolean[]) v).length : 0);
+                if (retained > 2 * 1024 * 1024)
+                    throw new IOException("Некорректный заголовок GGUF");
+                result.put(key, v);
             }
-            if (!result.containsKey("general.architecture") || tensors == 0) throw new IOException("GGUF не содержит модель");
-            GgufMetadata meta = new GgufMetadata(f.length(), result);
-            if (meta.splitCount() != 1) throw new IOException("MVP поддерживает единый GGUF; объедините split-файлы через llama-gguf-split --merge");
-            // Tensor payload is validated by upstream at load time.
-            return meta;
         }
+        if (!(result.get("general.architecture") instanceof String) || tensors == 0)
+            throw new IOException("GGUF не содержит модель");
+        GgufMetadata meta = new GgufMetadata(length, result);
+        if (meta.splitCount() != 1)
+            throw new IOException(
+                    "MVP поддерживает единый GGUF; объедините split-файлы через llama-gguf-split"
+                        + " --merge");
+        // Upstream validates the tensor descriptors and payload during model loading.
+        return meta;
     }
-    private static Object value(RandomAccessFile f, int type, boolean wanted, int depth) throws IOException {
-        switch (type) {
-            case 0: return f.readUnsignedByte();
-            case 1: return f.readByte();
-            case 2: return (long) (f.readUnsignedByte() | f.readUnsignedByte() << 8);
-            case 3: return (long) (short) (f.readUnsignedByte() | f.readUnsignedByte() << 8);
-            case 4: return u32(f);
-            case 5: return (long) (int) u32(f);
-            case 6: return Float.intBitsToFloat((int) u32(f));
-            case 7: return f.readUnsignedByte() != 0;
-            case 8:
-                if (wanted) return string(f, 65_536);
-                skip(f, nonNegative(u64(f))); return null;
-            case 9:
-                if (depth > 0) throw new IOException("Вложенные GGUF arrays не поддерживаются");
-                int element = (int) u32(f);
-                long n = nonNegative(u64(f));
-                if (n > 16_777_216L) throw new IOException("Слишком большой metadata array");
-                if (wanted && element == 7 && n <= 1024) {
-                    boolean[] recurrent = new boolean[(int) n];
-                    for (int i = 0; i < recurrent.length; i++) recurrent[i] = f.readUnsignedByte() != 0;
-                    return recurrent;
-                }
-                int width = fixedWidth(element);
-                if (width > 0) skip(f, Math.multiplyExact(n, width));
-                else if (element == 8) for (long i = 0; i < n; i++) value(f, element, false, depth + 1);
-                else throw new IOException("Неизвестный тип GGUF array");
+
+    private static boolean wanted(String key) {
+        return key.equals("general.architecture")
+                || key.equals("general.name")
+                || key.equals("general.type")
+                || key.equals("split.count")
+                || key.equals("general.file_type")
+                || key.equals("tokenizer.ggml.pre")
+                || key.equals("clip.has_vision_encoder")
+                || key.equals("clip.has_audio_encoder")
+                || key.endsWith(".block_count")
+                || key.endsWith(".embedding_length")
+                || key.endsWith(".attention.head_count")
+                || key.endsWith(".attention.head_count_kv")
+                || key.endsWith(".attention.key_length")
+                || key.endsWith(".attention.value_length")
+                || key.endsWith(".full_attention_interval")
+                || key.endsWith(".attention.recurrent_layers")
+                || key.endsWith(".ssm.conv_kernel")
+                || key.endsWith(".ssm.inner_size")
+                || key.endsWith(".ssm.state_size")
+                || key.endsWith(".ssm.group_count")
+                || key.endsWith(".nextn_predict_layers");
+    }
+
+    private Object value(int type, boolean keep) throws IOException {
+        if (!keep) {
+            int width = fixedWidth(type);
+            if (width > 0) {
+                skip(width);
                 return null;
-            case 10: return u64(f);
-            case 11: return u64(f);
-            case 12: return Double.longBitsToDouble(u64(f));
-            default: throw new IOException("Неизвестный тип GGUF: " + type);
+            }
+        }
+        switch (type) {
+            case 0:
+                return Byte.toUnsignedInt(require(1).get());
+            case 1:
+                return require(1).get();
+            case 2:
+                return require(2).getShort() & 0xffffL;
+            case 3:
+                return (long) require(2).getShort();
+            case 4:
+                return u32();
+            case 5:
+                return (long) require(4).getInt();
+            case 6:
+                return require(4).getFloat();
+            case 7:
+                return require(1).get() != 0;
+            case 8:
+                if (keep) return string(65_536);
+                skip(count());
+                return null;
+            case 9:
+                return array(keep);
+            case 10:
+            case 11:
+                return require(8).getLong();
+            case 12:
+                return require(8).getDouble();
+            default:
+                throw new IOException("Неизвестный тип GGUF: " + type);
         }
     }
+
+    private Object array(boolean keep) throws IOException {
+        int element = (int) u32();
+        long n = count();
+        if (n > 16_777_216L) throw new IOException("Слишком большой metadata array");
+        if (keep && element == 7 && n <= 1024) {
+            boolean[] mask = new boolean[(int) n];
+            for (int i = 0; i < mask.length; i++) mask[i] = require(1).get() != 0;
+            return mask;
+        }
+        int width = fixedWidth(element);
+        if (width > 0) skip(n * width);
+        else if (element == 8) {
+            for (long i = 0; i < n; i++) skip(count());
+        } else throw new IOException("Неизвестный тип GGUF array");
+        return null;
+    }
+
     private static int fixedWidth(int type) {
         if (type == 0 || type == 1 || type == 7) return 1;
         if (type == 2 || type == 3) return 2;
@@ -83,20 +162,59 @@ public final class GgufReader {
         if (type >= 10 && type <= 12) return 8;
         return -1;
     }
-    private static long nonNegative(long v) throws IOException {
-        if (v < 0) throw new IOException("GGUF integer overflow");
-        return v;
+
+    private long u32() throws IOException {
+        return Integer.toUnsignedLong(require(4).getInt());
     }
-    private static long u32(RandomAccessFile f) throws IOException { return Integer.toUnsignedLong(Integer.reverseBytes(f.readInt())); }
-    private static long u64(RandomAccessFile f) throws IOException { return Long.reverseBytes(f.readLong()); }
-    private static String string(RandomAccessFile f, int cap) throws IOException {
-        long n = nonNegative(u64(f));
-        if (n > cap || n > f.length() - f.getFilePointer()) throw new IOException("Некорректная GGUF string");
-        byte[] bytes = new byte[(int) n]; f.readFully(bytes);
+
+    private long count() throws IOException {
+        long n = require(8).getLong();
+        if (n < 0) throw new IOException("GGUF integer overflow");
+        return n;
+    }
+
+    private String string(int cap) throws IOException {
+        long n = count();
+        if (n > cap || n > remaining()) throw new IOException("Некорректная GGUF string");
+        byte[] bytes = new byte[(int) n];
+        for (int i = 0; i < bytes.length; ) {
+            require(1);
+            int part = Math.min(bytes.length - i, data.remaining());
+            data.get(bytes, i, part);
+            i += part;
+        }
         return new String(bytes, StandardCharsets.UTF_8);
     }
-    private static void skip(RandomAccessFile f, long n) throws IOException {
-        if (n < 0 || n > f.length() - f.getFilePointer()) throw new EOFException("Обрезанные GGUF metadata");
-        f.seek(f.getFilePointer() + n);
+
+    private long remaining() {
+        return length - base - data.position();
+    }
+
+    private void skip(long n) throws IOException {
+        if (n <= data.remaining()) {
+            data.position(data.position() + (int) n);
+        } else {
+            if (n > remaining()) throw new EOFException("Обрезанные GGUF metadata");
+            base += data.position() + n;
+            data.limit(0);
+        }
+    }
+
+    // Fixed-width fields are at most eight bytes. When one straddles windows,
+    // restart at its first byte. Reads never grow with the file or tensor size.
+    private ByteBuffer require(int n) throws IOException {
+        if (data.remaining() >= n) return data;
+        if (n > remaining()) throw new EOFException("Обрезанные GGUF metadata");
+        if (Thread.currentThread().isInterrupted())
+            throw new InterruptedIOException("Чтение отменено");
+        base += data.position();
+        data.clear();
+        data.limit((int) Math.min(WINDOW, length - base));
+        while (data.position() < n) {
+            if (file.read(data, base + data.position()) <= 0)
+                throw new EOFException("Обрезанные GGUF metadata");
+        }
+        data.flip();
+        return data;
     }
 }

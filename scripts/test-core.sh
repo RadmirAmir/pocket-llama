@@ -3,9 +3,10 @@ set -euo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 test_dir="$project_dir/build/core-tests"
 mkdir -p "$test_dir/classes" "$test_dir/fixtures"
-javac -d "$test_dir/classes" "$project_dir"/app/src/main/java/dev/pocketllama/core/*.java "$project_dir/tests/CoreTests.java" "$project_dir/tests/RuntimeFilesTests.java"
+javac -d "$test_dir/classes" "$project_dir"/app/src/main/java/dev/pocketllama/core/*.java "$project_dir/tests/CoreTests.java" "$project_dir/tests/RuntimeFilesTests.java" "$project_dir/tests/GgufReaderTests.java"
 java -cp "$test_dir/classes" CoreTests "$test_dir/fixtures"
 java -cp "$test_dir/classes" RuntimeFilesTests
+java -Xmx24m -cp "$test_dir/classes" GgufReaderTests
 javac --release 11 -d "$test_dir/classes" "$project_dir/app/src/main/java/dev/pocketllama/HistoryQueue.java" "$project_dir/tests/HistoryQueueTests.java"
 java -cp "$test_dir/classes" dev.pocketllama.HistoryQueueTests
 
