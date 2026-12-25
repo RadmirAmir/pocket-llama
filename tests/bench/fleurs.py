@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Local bilingual ASR check. Use the public Google FLEURS test split only."""
+import argparse
+import io
+import json
+import os
+from pathlib import Path
+import re
+import statistics
+import struct
+import subprocess
+import sys
+import unicodedata
+import wave
+import zipfile
+
+from host_compare import ASSETS, HERE, JVM, ORT, ROOT, verified
+from spoken import distance
+
+# Google FLEURS, CC BY 4.0, packaged by istupakov. No audio or transcripts distributed.
+DATA = "https://huggingface.co/datasets/istupakov/onnx-asr-benchmarks/resolve/"
+REV = "a4b70608005214db589e104bb813c181dc42bc5a"
+PINS = {
+    "ru/manifest.jsonl": "978d4ab6bd12a3106837cd1843470d6c19ccd5a05480799cdf98ecd206fa6454",
+    "ru/audio.zip": "8daae66d4baa0af189b75f506a53715ebc357f17a1a15c30b158150ec07d2384",
+    "en/manifest.jsonl": "8910824476480c5899db030887e1b26e5a18b99869b6e19b57c2f1dc3de22a83",
+    "en/audio.zip": "14f4e0433fc4b6096b22834b5b89660b803f358e233b498487cc2f822863e4f8",
+}
+
+
+def inputs(args):
+    if args.prepare:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from pinned_download import fetch
+        for name, sha in PINS.items():
+            fetch(f"{DATA}{REV}/datasets/fleurs/{name}", args.data / name, sha, timeout=300)
+    for name, sha in PINS.items():
+        verified(args.data / name, sha)
+    for item in json.loads((ASSETS / "speech/manifest.json").read_text(encoding="utf8"))["files"]:
+        if item["name"] in {"gigaam-v4.int8.onnx", "tokens.txt", "silero.onnx"}:
+            verified(args.speech / item["name"], item["sha256"])
+    jar = verified(args.ort, ORT)
+    classes = args.out / "classes"
+    classes.mkdir(parents=True, exist_ok=True)
+    src = args.engine / "app/src/main/java/dev/pocketllama/voice"
+    names = ["SpeechRecognizer", "SpeechModels", "GigaAmCtc", "SignalFeatures",
+             "SpeakerClusters", "Transcription", "SpeechRegions"]
+    subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-proc:none",
+                    "-cp", jar, "-d", classes, *(src / (k + ".java") for k in names),
+                    HERE / "mobile/FleursProbe.java"], check=True)
+    return [args.java21, *JVM, "-cp", os.pathsep.join(map(str, [classes, jar])),
+            "dev.pocketllama.voice.FleursProbe", args.speech, args.mode]
+
+
+def tokens(text):
+    text = unicodedata.normalize("NFKC", text).casefold().replace("ё", "е")
+    text = text.replace("’", "'").replace("ʼ", "'")
+    return re.findall(r"[^\W_]+(?:'[^\W_]+)*", text)
+
+
+def summarize(rows):
+    result = {key: sum(r[key] for r in rows) for key in ("words", "errors", "seconds", "parts")}
+    result["seconds"] = round(result["seconds"], 3)
+    result.update(clips=len(rows), exact=sum(r["errors"] == 0 for r in rows),
+                  empty=sum(r["empty"] for r in rows),
+                  wer=round(100 * result["errors"] / result["words"], 3),
+                  medianRtf=round(statistics.median(r["rtf"] for r in rows), 4))
+    return result
+
+
+def recognize(proc, archive, item):
+    with wave.open(io.BytesIO(archive.read(item["audio"]))) as wav:
+        if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getnframes()) != (
+                1, 2, 16000, item["samples"]):
+            raise ValueError("Unexpected FLEURS WAV")
+        pcm = wav.readframes(wav.getnframes())
+    if len(pcm) != 2 * item["samples"]:
+        raise ValueError("Truncated FLEURS WAV")
+    proc.stdin.write(struct.pack(">i", item["samples"]) + pcm)
+    proc.stdin.flush()
+    line = proc.stdout.readline().decode("utf8").rstrip("\r\n").split("\t")
+    if len(line) != 7 or line[0] != "FLEURS" or int(line[1]) != item["samples"]:
+        raise ValueError("Unexpected ASR response, inspect ort.log")
+    reference, actual = tokens(item["text"]), tokens(line[-1])
+    duration = item["samples"] / 16000
+    return dict(words=len(reference), errors=distance(reference, actual), empty=not actual,
+                seconds=duration, parts=int(line[3]), spans=int(line[2]),
+                numbers=any(c.isdecimal() for c in item["text"]),
+                rtf=(int(line[4]) + int(line[5])) / 1e9 / duration)
+
+
+def evaluate(args):
+    cmd = inputs(args)
+    report = {"dataset": REV, "mode": args.mode}
+    with (args.out / "ort.log").open("wb") as log, subprocess.Popen(
+            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log) as proc:
+        try:
+            for locale in ("ru", "en"):
+                root = args.data / locale
+                rows = []
+                source = (root / "manifest.jsonl").read_text(encoding="utf8").splitlines()
+                source = [json.loads(line) for line in source]
+                eligible = [r for r in source if args.mode != "whole" or r["samples"] <= 480000]
+                if args.limit:
+                    eligible = eligible[:args.limit]
+                with zipfile.ZipFile(root / "audio.zip") as archive:
+                    if len(source) != len(archive.namelist()) or len({s["audio"] for s in source}) != len(source):
+                        raise ValueError("FLEURS clip count differs")
+                    with (args.out / (locale + ".jsonl")).open("w", encoding="utf8") as out:
+                        for item in eligible:
+                            result = recognize(proc, archive, item)
+                            rows.append(result)
+                            print(json.dumps(result), file=out, flush=True)
+                            if len(rows) % 100 == 0:
+                                print(locale, len(rows), summarize(rows), flush=True)
+                stats = {"all": summarize(rows), "excluded": len(source) - len(eligible)}
+                for name, test in (("long", lambda row: row["seconds"] > 12),
+                                   ("short", lambda row: row["seconds"] <= 12),
+                                   ("digits", lambda row: row["numbers"]),
+                                   ("plain", lambda row: not row["numbers"])):
+                    selected = [r for r in rows if test(r)]
+                    if selected:
+                        stats[name] = summarize(selected)
+                report[locale] = stats
+                print(locale, stats["all"], flush=True)
+            proc.stdin.write(struct.pack(">i", 0))
+            proc.stdin.close()
+            if proc.wait(timeout=30):
+                raise RuntimeError("ASR worker failed")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    (args.out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--ort", type=Path, required=True)
+    cli.add_argument("--speech", type=Path, default=ASSETS / "speech")
+    cli.add_argument("--engine", type=Path, default=ROOT)
+    cli.add_argument("--java21", default="java")
+    cli.add_argument("--out", type=Path, required=True)
+    cli.add_argument("--data", type=Path, default=ROOT / "build/bench/fleurs")
+    cli.add_argument("--mode", choices=["windows", "whole"], default="windows")
+    cli.add_argument("--prepare", action="store_true", help="First fetch and verify the public test sets")
+    cli.add_argument("--limit", type=int, help="First N eligible clips per language for a quick smoke test")
+    args = cli.parse_args()
+    if args.limit is not None and args.limit < 1:
+        cli.error("Expected a positive limit")
+    evaluate(args)

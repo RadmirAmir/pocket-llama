@@ -1,0 +1,101 @@
+{
+  "v5": {
+    "models": [
+      {
+        "name": "det.onnx",
+        "url": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/e6f4fa85f00e168c862bc462aebca69eef9b3d3d/inference.onnx",
+        "bytes": 4826518,
+        "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d"
+      },
+      {
+        "name": "det.yml",
+        "url": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/e6f4fa85f00e168c862bc462aebca69eef9b3d3d/inference.yml",
+        "bytes": 903,
+        "sha256": "98069072e1b6b37d727fd9d9f11725faa46d6ea0de012f2ed26caea011c37699"
+      },
+      {
+        "name": "rec.onnx",
+        "url": "https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx/resolve/9a32171fc5718746875e1a261818884517975013/inference.onnx",
+        "bytes": 7887627,
+        "sha256": "b3018ef2b09a0250b6e0c8e871c927098363e5fd4df890cc68e8358eb0aaf1bd"
+      },
+      {
+        "name": "rec.yml",
+        "url": "https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx/resolve/9a32171fc5718746875e1a261818884517975013/inference.yml",
+        "bytes": 4538,
+        "sha256": "025039bac23eb4a308efcefa4d58eab3af440767815c6ba6938468bf6353ee5a"
+      }
+    ],
+    "files": [
+      {
+        "name": "det.onnx",
+        "bytes": 4826518,
+        "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d"
+      },
+      {
+        "name": "rec.onnx",
+        "bytes": 7887627,
+        "sha256": "b3018ef2b09a0250b6e0c8e871c927098363e5fd4df890cc68e8358eb0aaf1bd"
+      },
+      {
+        "name": "characters.txt",
+        "bytes": 1663,
+        "sha256": "3e95f1581557162870cacdba5af91a4c6be2890710d395b0c3c7578e7ee5e6eb"
+      }
+    ]
+  },
+  "fonts": {
+    "ptmono": {
+      "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptmono/PTM55FT.ttf",
+      "sha256": "cbe732b3b8fd211fd986ebdfc9b870ddeca4faab0bb5425fc509b37f9b4ac804"
+    },
+    "ptserif": {
+      "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptserif/PT_Serif-Web-Regular.ttf",
+      "sha256": "a4951fade06ff8f09b7673aa81ffb65a8cd409e24d3289a6dc670bc4dda2557a"
+    },
+    "ptsans": {
+      "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptsans/PT_Sans-Web-Italic.ttf",
+      "sha256": "5a90fe2d0cd798700935240580bdcc12c0ffc9102c0c7163b3418e13bc21debd"
+    },
+    "caveat": {
+      "url": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/caveat/Caveat%5Bwght%5D.ttf",
+      "sha256": "0bdb6b660482d31531b3945849fba5916b3ef8695da7024a9e6b9ee3c4157988"
+    }
+  },
+  "dt": {
+    "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/2ba1506c0380b8f0b03dd142459aac66d4421f6c/inference.onnx",
+    "sha256": "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8",
+    "bytes": 1780590,
+    "yamlSha256": "3ac018be6f97499a08faa3bbdeb33640968d9307f6736d152902747a9f259593"
+  },
+  "ds": {
+    "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/28fe5895c24fd108c19eb3e8479f4ab385fbfc62/inference.onnx",
+    "sha256": "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e",
+    "bytes": 9880512,
+    "yamlSha256": "193f435274bf9f0b5f71a929bbfbcf148282df7e633b34e7c373e8f44741b516"
+  },
+  "rc": {
+    "url": "https://huggingface.co/PaddlePaddle/cyrillic_PP-OCRv5_mobile_rec_onnx/resolve/2cef88145434beb8afa9dd82d77d799eb1ad7b29/inference.onnx",
+    "sha256": "5371ee1ddaa7983cc62d0818d99e982b6804638c85e4f960d59a574094e172e5",
+    "bytes": 8048799,
+    "yamlSha256": "5c76cc91fa98410178a09f498db10050d0ec1634a660053d3005ab7be581f501"
+  },
+  "rt": {
+    "url": "https://huggingface.co/metrika-labs/PP-OCRv6_tiny_rec_cyrillic_onnx/resolve/4c81739cc05ca5e0c03e5718d97030b2c450759e/inference.onnx",
+    "sha256": "d771f6c56dcab919552b7e2e86aa502a8aec465d186cb72a47022afd8a829559",
+    "bytes": 2497089,
+    "yamlSha256": "eba45b9eb2de5ebd81524208742aa2dd680e70db4d4bb491d94416affad3e444"
+  },
+  "rs": {
+    "url": "https://huggingface.co/metrika-labs/PP-OCRv6_small_rec_cyrillic_onnx/resolve/38d4ce346f2308f392bda631ace4046ad977fb67/inference.onnx",
+    "sha256": "2a65cb1e61be839195045783d6d85413374232cbaa7c9713a0c163c0ebf76e53",
+    "bytes": 12520635,
+    "yamlSha256": "37370895cba74f07da393c4f099a4f8967bb478b068cf541769ab083aae2b822"
+  },
+  "rm": {
+    "url": "https://huggingface.co/metrika-labs/PP-OCRv6_medium_rec_cyrillic_onnx/resolve/ec1ce04049f2ef20125e9d0b2f38177b2a87d79e/inference.onnx",
+    "bytes": 62764959,
+    "sha256": "7783d40db0a9a09a6c8bdd35bc707132b1308d6ad03e03e5ec174b8c14ca0920",
+    "yamlSha256": "a47360afa550306ae66dff3cfba14d703d47c87596a07fc683bf51c577ee9cf8"
+  }
+}
