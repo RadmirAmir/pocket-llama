@@ -226,7 +226,9 @@ def fixtures(out, pins, directory, held_out, camera):
         else:
             write_ocr_page(path, font)
         key = f"android-{idx}.png"
-        Image.frombytes("L", (1120, 720), path.read_bytes()).save(out / key)
+        # ImageIO applies a colour-space transform to gray PNGs on getRGB().
+        # Use RGB containers to preserve the exact Android sample intensities.
+        Image.frombytes("L", (1120, 720), path.read_bytes()).convert("RGB").save(out / key)
         pages[key] = {"language": "both", "font": "manrope", "variant": idx,
                       "lines": list(itertools.chain.from_iterable(FORM)) if angle else PAGE}
     save(out / "pages.json", pages)
@@ -336,7 +338,9 @@ def main():
     p.add_argument("--trials", type=int, default=1)
     p.add_argument("--engine", type=Path, default=ROOT, help="Trusted app source tree to compile")
     p.add_argument("--hard-root", type=Path, help="Local ru-ocr-benchmark-hard directory")
+    p.add_argument("--sroie-file", type=Path, help="Local SROIE test parquet")
     subset = p.add_mutually_exclusive_group()
+    subset.add_argument("--receipts", choices=["sample", "full"], help="Scanned English receipts")
     subset.add_argument("--hard", choices=["sample", "full"], help="Metrika Labs stress pages")
     subset.add_argument("--perspective", action="store_true", help="Shaded and perspective-warped print")
     subset.add_argument("--holdout", action="store_true", help="Dense 12-line notes and two-column receipts")
@@ -348,6 +352,10 @@ def main():
         if not args.hard_root:
             p.error("--hard-root required for --hard")
         args.out = args.out / ("hard-" + args.hard)
+    elif args.receipts:
+        if not args.sroie_file:
+            p.error("--sroie-file required for --receipts")
+        args.out = args.out / ("receipts-" + args.receipts)
     elif args.holdout:
         args.out = args.out / "holdout"
     elif args.perspective:
@@ -357,6 +365,9 @@ def main():
     if args.hard:
         import ocr_hard
         pages = ocr_hard.fixtures(args.hard_root, args.out, args.hard)
+    elif args.receipts:
+        import ocr_receipts
+        pages = ocr_receipts.fixtures(args.sroie_file, args.out, args.receipts)
     else:
         pages = fixtures(args.out, pins, args.candidates, args.holdout, args.perspective)
     command = runner(args)
@@ -369,8 +380,11 @@ def main():
                 observed = subprocess.check_output([*command, path, *(args.out / key for key in pages)],
                                                    stderr=log)
             rows = [json.loads(line) for line in observed.splitlines() if line.startswith(b"{")]
-            save(path / f"observed-{trial}.json", rows)
-            result = ocr_hard.score(rows, pages, normalized) if args.hard else score(rows, pages)
+            if args.receipts:
+                result = ocr_receipts.score(rows, pages, normalized)
+            else:
+                save(path / f"observed-{trial}.json", rows)
+                result = ocr_hard.score(rows, pages, normalized) if args.hard else score(rows, pages)
             reports.append({"trial": trial, "name": name, **result})
             save(args.out / "report.json", {"pillow": PIL.__version__, "trials": reports})
             print(trial, name, result["print"], flush=True)
