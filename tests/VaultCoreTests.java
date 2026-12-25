@@ -222,7 +222,7 @@ public final class VaultCoreTests {
         long lockedEpoch = GateSession.epoch();
         GateSession.unlock();
         check(
-                GateSession.isOpen() && GateSession.epoch() == lockedEpoch,
+                GateSession.accepts(GateSession.epoch()) && !GateSession.accepts(lockedEpoch) && !GateSession.accepts(epoch),
                 "only explicit fresh authorization reopens session");
         GateSession.lock();
         System.out.println("VaultCoreTests: " + checks + " checks passed");

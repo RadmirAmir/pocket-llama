@@ -16,12 +16,17 @@ public final class AccessSessionTests {
             check(!s.isOpen(), "leaving a PIN prompt cannot grant access");
             s.unlock();
             long epoch = s.epoch();
+            check(s.accepts(epoch), "fresh session");
             s.background(1000, seconds);
+            long hidden = s.epoch();
+            check(!s.accepts(hidden) && !s.accepts(epoch), "closed to bridge");
             check(!s.isOpen() && s.epoch() != epoch, "revoke hidden WebView and queued work");
             boolean timed = seconds == 30 || seconds == 60 || seconds == 300;
             s.foreground(1000 + (timed ? seconds * 1000L - 1 : 0), true);
             check(s.isOpen() == timed, "strict or quick return " + seconds);
+            check(!s.accepts(epoch) && !s.accepts(hidden), "no work from before or during a lock");
             if (!timed) continue;
+            check(s.accepts(s.epoch()), "new work accepted during grace");
 
             s.background(500000, seconds);
             s.foreground(500000 + seconds * 1000L, true);

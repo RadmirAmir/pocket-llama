@@ -172,6 +172,11 @@ def reader():
     tap(find('standalone editor',matches('openSpeech','Read aloud','Озвучить текст')))
     find('text input',lambda n: n.get('class','').endswith('EditText') or matches('speechInput','Text to read aloud','Текст для озвучки')(n))
     print('PASS installed WebView library -> standalone reader',flush=True)
+    shell('input','keyevent','KEYCODE_BACK')
+    find('library after system back',matches('openSpeech','Read aloud','Озвучить текст'))
+    await_activity('VoiceActivity')
+    print('PASS Android system Back returned to library on API',shell('getprop','ro.build.version.sdk'),flush=True)
+    tap(find('reader after system back',matches('openSpeech','Read aloud','Озвучить текст')))
     tap(find('add voice',matches('Create my voice','Создать мой голос','+ Mine','+ Мой','+Mine','+Мой')))
     button=matches('voiceCreate','Record 5 seconds','Записать 5 секунд')
     assert find('inactive capture',button).get('enabled')=='false'

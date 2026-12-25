@@ -24,7 +24,7 @@ public final class GateSession {
      * Work queued before leaving the app remains invalid after returning within the grace period.
      */
     public static boolean accepts(long epoch) {
-        return session.isOpen() && session.epoch() == epoch;
+        return session.accepts(epoch);
     }
 
     public static void requireOpen(long epoch) {
@@ -37,6 +37,10 @@ public final class GateSession {
 
     static void register(SecureActivity a) {
         screens.add(a);
+    }
+
+    static void unregister(SecureActivity a) {
+        screens.remove(a);
     }
 
     public static void unlock() {

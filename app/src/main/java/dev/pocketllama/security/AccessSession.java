@@ -1,13 +1,24 @@
 package dev.pocketllama.security;
 
 /**
- * UI-thread transitions, read from the WebView and workers. The only persisted
- * value is the timeout preference. A background session cannot use the bridge.
+ * UI-thread transitions, read from the WebView and workers. The only persisted value is the timeout
+ * preference. A background session cannot use the bridge.
  */
 final class AccessSession {
     static final int DEFAULT_SECONDS = 60;
-    private volatile boolean open;
-    private volatile long epoch;
+
+    // Publish the flag and generation together. One UI writer, many readers.
+    private static final class Grant {
+        final boolean open;
+        final long epoch;
+
+        Grant(boolean open, long epoch) {
+            this.open = open;
+            this.epoch = epoch;
+        }
+    }
+
+    private volatile Grant current = new Grant(false, 0);
     private long stoppedAt = -1;
     private long graceMs;
 
@@ -15,22 +26,31 @@ final class AccessSession {
         return seconds == 0 || seconds == 30 || seconds == 60 || seconds == 300;
     }
 
-    boolean isOpen() { return open; }
-    long epoch() { return epoch; }
+    boolean isOpen() {
+        return current.open;
+    }
+
+    long epoch() {
+        return current.epoch;
+    }
+
+    boolean accepts(long epoch) {
+        Grant snapshot = current;
+        return snapshot.open && snapshot.epoch == epoch;
+    }
 
     void unlock() {
         stoppedAt = -1;
-        open = true;
+        if (!current.open) current = new Grant(true, current.epoch + 1);
     }
 
     void lock() {
-        open = false;
+        current = new Grant(false, current.epoch + 1);
         stoppedAt = -1;
-        epoch++;
     }
 
     void background(long elapsedMs, int seconds) {
-        boolean eligible = open && supported(seconds) && seconds > 0;
+        boolean eligible = current.open && supported(seconds) && seconds > 0;
         lock(); // Also invalidates requests and PIN checks started before leaving.
         if (eligible) {
             stoppedAt = elapsedMs;
@@ -43,6 +63,6 @@ final class AccessSession {
         long start = stoppedAt;
         stoppedAt = -1;
         // Consume once, even if the clock is inconsistent or the device is locked.
-        open = deviceUnlocked && elapsedMs >= start && elapsedMs - start < graceMs;
+        if (deviceUnlocked && elapsedMs >= start && elapsedMs - start < graceMs) unlock();
     }
 }

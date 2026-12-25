@@ -39,6 +39,7 @@ public final class PhotoActivity extends dev.pocketllama.security.SecureActivity
 
     @Override
     protected void onSecureCreate(Bundle state) {
+        secureBack(this::navigateBack);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         selected = state == null ? getIntent().getStringExtra("id") : state.getString("id", "");
         if (state != null) {
@@ -172,7 +173,7 @@ public final class PhotoActivity extends dev.pocketllama.security.SecureActivity
                                         new IOException(
                                                 I18n.t(
                                                         "Библиотека сканера недоступна. Установите"
-                                                            + " APK поверх текущей версии")));
+                                                                + " APK поверх текущей версии")));
                             }
                         });
             } catch (RejectedExecutionException ignored) {
@@ -483,7 +484,7 @@ public final class PhotoActivity extends dev.pocketllama.security.SecureActivity
                     new IOException(
                             I18n.t(
                                     "Экспорт не завершён. Повторите после освобождения памяти или"
-                                        + " выберите другой файл")));
+                                            + " выберите другой файл")));
         } finally {
             exporting = false;
             emit("exporting", object("active", false));
@@ -507,7 +508,7 @@ public final class PhotoActivity extends dev.pocketllama.security.SecureActivity
                 ? I18n.status(e.getMessage())
                 : I18n.t(
                         "Не удалось открыть защищённые данные. Повторите действие; не удаляйте"
-                            + " приложение.");
+                                + " приложение.");
     }
 
     private void emit(String type, JSONObject data) {
@@ -555,16 +556,16 @@ public final class PhotoActivity extends dev.pocketllama.security.SecureActivity
         b.putString("exportFormat", exportFormat);
     }
 
-    @Override
-    public void onBackPressed() {
-        if (web == null || !GateSession.isOpen()) {
-            lockNow();
+    private void navigateBack() {
+        if (web == null) {
+            finish();
             return;
         }
+        long epoch = GateSession.epoch();
         web.evaluateJavascript(
                 "window.PhotoBack?window.PhotoBack():false",
                 v -> {
-                    if (!"true".equals(v)) finish();
+                    if (!destroyed && GateSession.accepts(epoch) && "false".equals(v)) finish();
                 });
     }
 

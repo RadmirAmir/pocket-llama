@@ -105,6 +105,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
 
     @Override
     protected void onSecureCreate(Bundle state) {
+        secureBack(this::navigateBack);
         config = new ConfigStore(this);
         io.execute(this::initializeStores);
         playback =
@@ -1064,15 +1065,18 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 });
     }
 
-    @Override
-    public void onBackPressed() {
-        if (web != null)
-            web.evaluateJavascript(
-                    "window.StudioBack&&window.StudioBack()",
-                    value -> {
-                        if ("false".equals(value)) super.onBackPressed();
-                    });
-        else super.onBackPressed();
+    private void navigateBack() {
+        if (web == null) {
+            finishAfterTransition();
+            return;
+        }
+        long epoch = GateSession.epoch();
+        web.evaluateJavascript(
+                "window.StudioBack ? window.StudioBack() : false",
+                value -> {
+                    if (!destroyed && GateSession.accepts(epoch) && "false".equals(value))
+                        finishAfterTransition();
+                });
     }
 
     private void consumeSharedLink() {
