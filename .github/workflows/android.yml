@@ -52,6 +52,7 @@ jobs:
         run: |
           bash scripts/test-core.sh
           bash scripts/test-server-recovery.sh
+          python3 scripts/test-server-jni.py --jdk "$JAVA_HOME"
           bash scripts/test-chat-api.sh
           bash scripts/test-voice-core.sh
           bash scripts/test-summary-pipeline.sh
