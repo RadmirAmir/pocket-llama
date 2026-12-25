@@ -225,25 +225,34 @@ public final class LocalSummary {
                                 : "Отбери главное для следующего прохода.");
         instruction +=
                 english
-                        ? " Use at least one ID for brief. Return only numbers in each list."
-                        : " В brief нужен хотя бы один номер. В списках укажи только номера.";
+                        ? " Return lists of distinct turn numbers only."
+                        : " В списках укажи только номера разных реплик.";
         if (compact)
             instruction +=
                     english ? " At most one per list." : " Не более одного номера на список.";
+        String focus;
+        if (compact) focus = english ? "Pick one main fact." : "Выбери главный факт.";
+        else
+            focus =
+                    english
+                            ? "For brief, choose different key facts from the beginning, middle and"
+                                  + " end. For decisions and tasks pick only the actual agreements"
+                                  + " and requests. Leave each missing category empty."
+                            : "В brief выбери разные основные факты из начала, середины и конца. В"
+                                  + " decisions и tasks включай только сами договорённости и"
+                                  + " поручения. Пропущенные разделы оставь пустыми.";
+        String body =
+                instruction
+                        + "\n<SOURCE>\n"
+                        + MeetingEvidence.prompt(source)
+                        + "\n</SOURCE>\n"
+                        + focus;
         return new JSONArray()
                 .put(
                         new JSONObject()
                                 .put("role", "system")
                                 .put("content", english ? SYSTEM_EN : SYSTEM))
-                .put(
-                        new JSONObject()
-                                .put("role", "user")
-                                .put(
-                                        "content",
-                                        instruction
-                                                + "\n<SOURCE>\n"
-                                                + MeetingEvidence.prompt(source)
-                                                + "\n</SOURCE>"));
+                .put(new JSONObject().put("role", "user").put("content", body));
     }
 
     private int tokens(String source, boolean finalPass, boolean compact) throws Exception {

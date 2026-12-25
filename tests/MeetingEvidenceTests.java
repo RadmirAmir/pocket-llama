@@ -207,6 +207,13 @@ public final class MeetingEvidenceTests {
         for (String uncertain :
                 new String[] {
                     "I will review if they send a draft.",
+                    "Please do not send the draft.",
+                    "Mary, please don't send anything.",
+                    "I will check. No, I can't.",
+                    "Илья, пожалуйста, не отправляй письмо.",
+                    "Я проверю. Нет, не успею.",
+                    "Я подготовлю. Отмена.",
+                    "Я постараюсь подготовить отчёт.",
                     "I will not prepare the draft.",
                     "I will check the designs?",
                     "I will check. Unless it is cancelled.",

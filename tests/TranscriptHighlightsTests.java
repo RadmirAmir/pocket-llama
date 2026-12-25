@@ -122,6 +122,23 @@ public final class TranscriptHighlightsTests {
         check(
                 !corrected.contains("## Tasks") && corrected.contains("Actually I can't."),
                 "retain correction");
+        String requests =
+                select(
+                        new Input(
+                                "Nell: Mary, please send the slides by Thursday.",
+                                "Clara: Then I will upload the photos tomorrow.",
+                                "Мария: Прошу проверить смету к пятнице.",
+                                "Анна: Тогда позвоню в четверг.",
+                                "Ира: Николай подготовит справку до среды."),
+                        false,
+                        true);
+        check(requests.contains("Owner: Mary · Due: by Thursday"), "addressed request");
+        check(requests.contains("Owner: Clara · Due: tomorrow"), "linking word before commitment");
+        check(
+                requests.contains("Owner: not specified · Due: к пятнице"),
+                "a request has no implied owner");
+        check(requests.contains("Owner: Анна · Due: в четверг"), "first-person ending in Russian");
+        check(requests.contains("Owner: Николай · Due: до среды"), "named future action");
         String shortVideo =
                 select(
                         new Input(

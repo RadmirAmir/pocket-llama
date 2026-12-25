@@ -54,7 +54,11 @@ final class MeetingNotes {
                     key(section),
                     new JSONObject()
                             .put("type", "array")
-                            .put("minItems", section == Section.BRIEF ? 1 : 0)
+                            .put(
+                                    "minItems",
+                                    section == Section.BRIEF
+                                            ? Math.min(limit(section), known.size())
+                                            : 0)
                             .put("maxItems", limit(section))
                             .put("items", ref));
             required.put(key(section));
@@ -114,10 +118,31 @@ final class MeetingNotes {
         Set<Excerpt> brief = new LinkedHashSet<>();
         for (int id : votes.get(Section.BRIEF)) {
             for (Excerpt e : all)
-                if (e.id == id && !covered.contains(e) && useful(e)) {
+                if (e.id == id && !covered.contains(e) && useful(e) && !duplicate(brief, e)) {
                     brief.add(e);
                     break;
                 }
+        }
+        // Smaller models often repeat one number, or put a selected task in
+        // the overview. Fill gaps from different parts of the same bounded group.
+        int capacity = limit(Section.BRIEF);
+        if (all.size() >= 6 && brief.size() < capacity) {
+            for (int slot = 0; slot < capacity && brief.size() < capacity; slot++) {
+                int from = slot * all.size() / capacity, to = (slot + 1) * all.size() / capacity;
+                Excerpt best = null;
+                for (int i = from; i < to; i++) {
+                    Excerpt candidate = all.get(i);
+                    if (brief.contains(candidate)) {
+                        best = null;
+                        break;
+                    }
+                    if (covered.contains(candidate)
+                            || !useful(candidate)
+                            || duplicate(brief, candidate)) continue;
+                    if (best == null || score(candidate) > score(best)) best = candidate;
+                }
+                if (best != null) brief.add(best);
+            }
         }
         if (brief.isEmpty()) {
             for (Excerpt e : all)
@@ -135,7 +160,22 @@ final class MeetingNotes {
                     }
         }
         if (brief.isEmpty() && !all.isEmpty()) brief.add(all.get(0));
-        return new ArrayList<>(brief);
+        List<Excerpt> chronological = new ArrayList<>(brief);
+        chronological.sort((a, b) -> Integer.compare(a.id, b.id));
+        return chronological;
+    }
+
+    private static boolean duplicate(Set<Excerpt> picks, Excerpt next) {
+        for (Excerpt e : picks)
+            if (e.id == next.id || e.text.equalsIgnoreCase(next.text)) return true;
+        return false;
+    }
+
+    private static int score(Excerpt e) {
+        int score = Math.min(98, e.text.length());
+        if (e.text.endsWith("…")) score /= 2;
+        if (e.section != Section.BRIEF) score += 20;
+        return score;
     }
 
     private static boolean useful(Excerpt e) {
