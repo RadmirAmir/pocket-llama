@@ -12,13 +12,14 @@ python3 scripts/prepare-test-deps.py
 python3 tests/bench/host_compare.py --reference build/reference-016 --trials 5 --output build/paired.json
 ```
 
-The default cases cover chat streaming, a vision request body, retrieval, encrypted audio, resampling, text preparation for the reader and PDF/XLSX export. The runner uses a temporary directory and refuses to replace a previous JSON report. Each case must agree across both builds and every trial before the report is written. Checks include ordered IDs, sample and token fingerprints, the PDF checksum and hashes of every XML member of the workbook. A matching fingerprint only establishes agreement on that input.
+The default cases cover chat streaming, a vision request body, retrieval, encrypted audio, resampling, text preparation for the reader and PDF/XLSX export. The runner uses a temporary directory and refuses to replace a previous JSON report. In these default workloads each case must agree across both builds and every trial before the report is written. Checks include ordered IDs, sample and token fingerprints, the PDF checksum and hashes of every XML member of the workbook. A matching fingerprint only establishes agreement on that input.
 
 For OCR, gallery and speech, also provide the Android API 36 SDK, a Java 21 runtime, Pillow and PyYAML. Restore the locked assets with the existing preparation scripts or pass `--models PATH` pointing at a local copy containing the `speech` and `ocr` subfolders. You can extract those two directories from a verified preview APK. The manifest hashes are checked before launching ONNX Runtime.
 
 ```sh
 python3 scripts/prepare-speech.py
 python3 scripts/prepare-ocr.py
+python3 tests/bench/prepare_ocr.py --names v5-v5 --without-fonts
 curl -fL https://repo.maven.apache.org/maven2/org/jsoup/jsoup/1.21.2/jsoup-1.21.2.jar -o build/jsoup.jar
 curl -fL https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.23.2/onnxruntime-1.23.2.jar -o build/ort.jar
 curl -fL https://repo.maven.apache.org/maven2/org/robolectric/android-all/16-robolectric-13921718-2/android-all-16-robolectric-13921718-2.jar -o build/android-all.jar
@@ -26,11 +27,13 @@ curl -fL https://repo.maven.apache.org/maven2/org/robolectric/android-all/16-rob
 python3 tests/bench/host_compare.py --reference build/reference-016 \
   --java21 "$JAVA21_HOME/bin/java" --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
   --android-all build/android-all.jar --ort build/ort.jar --jsoup build/jsoup.jar \
-  --ocr-forms --cases html gallery speech ocr sse upload rag pcm resample narration export surya \
+  --reference-ocr build/bench/ocr-assets/reference --ocr-forms --cases html gallery speech ocr sse upload rag pcm resample narration export surya \
   --trials 5 --output build/paired-all.json
 ```
 
 The runner pins those three host dependencies by SHA-256. It uses the same JSON dependency as the host tests. For the gallery it uses Android's JSON and streaming reader classes and a synthetic storage context. Only the gallery, speech and OCR cases run on Java 21. You can run any subset with `--cases`. The `html` case includes a separate, untimed comparison of complete parsed output or expected exception class on 5,000 generated fragments.
+
+The `ocr` case requires the original 0.16.1 model files under `--reference-ocr`. The app assets supply the candidate. Each tree must produce stable raw fingerprints on all runs. The expanded boxes and model scores can change between trees. The probe requires the exact eight lines including spaces in both single and batched modes, plus all 38 synthetic regions at their expected locations in reading order. All remaining OCR workloads require identical checksums across trees.
 
 The optional `--ocr-forms` runs both CPU graphs on 21 rotations of one generated two-column bilingual form from −10° to +10°. It reports exact page matches, page matches ignoring ASCII spaces and agreement of the unordered field lists with duplicates. Check the output under `forms.pages` for missed fields or spacing changes. This targeted reading order regression cannot estimate accuracy on real documents.
 

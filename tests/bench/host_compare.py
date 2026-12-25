@@ -53,6 +53,14 @@ def prepare(args, work):
                 for item in manifest['files']:
                     verified(args.models / area / item['name'], item['sha256'])
         if 'ocr' in args.cases:
+            if args.reference_ocr:
+                original = json.loads((HERE / 'ocr-candidates.json').read_text(encoding='utf8'))['v5']
+                actual = json.loads((args.reference / 'app/src/main/assets/ocr/manifest.json')
+                                    .read_text(encoding='utf8'))
+                if actual['files'] != original['files']:
+                    raise ValueError('Reference is not the original v5 manifest')
+                for item in original['files']:
+                    verified(args.reference_ocr / item['name'], item['sha256'])
             sys.path.insert(0, str(ROOT / 'scripts'))
             from inference_fixture import write_ocr_page
             write_ocr_page(work / 'page.gray', ASSETS / 'fonts/Manrope.ttf')
@@ -117,7 +125,8 @@ def command(case, side, args, work):
         if not reference:
             include('photo/OcrComponents')
         files.append(PROBES / 'OcrProbe.java')
-        inputs = [args.models / 'ocr', work / 'page.gray', 'rgm']
+        original = reference and args.reference_ocr
+        inputs = [original or args.models / 'ocr', work / 'page.gray', 'rgm']
     elif case == 'gallery':
         include('photo/PhotoStore', 'photo/DocumentStore', 'photo/EncryptedFiles', 'photo/ScanGeometry')
         if not reference:
@@ -222,11 +231,25 @@ def compare(args, work):
     for case in args.cases:
         commands = {s: command(case, s, args, work) for s in VERSIONS}
         expected = None
+        distinct = case == 'ocr' and args.reference_ocr
+        fingerprints = {}
         for trial in range(args.trials):
             for side in (VERSIONS if trial % 2 == 0 else VERSIONS[::-1]):
                 print(case, trial + 1, side, file=sys.stderr, flush=True)
                 rows, evidence = execute(commands[side], case, side, work)
                 check = {k: [v['sum'], v['batch'], v['repeats'], v['warmup']] for k, v in rows.items()}
+                if distinct:
+                    # Compare raw outputs across all repetitions of a given graph.
+                    # Only the two neural predictions and the expanded row boxes
+                    # may differ between models. OcrBench also checks each exact
+                    # line (including spaces), row position and reading order.
+                    changed = ('ocr-38-rows', 'ocr-8-SINGLE', 'ocr-8-BATCH')
+                    raw = {k: check[k][0] for k in changed}
+                    if fingerprints.setdefault(side, raw) != raw:
+                        raise ValueError(f'Unstable OCR output for {side} in round {trial + 1}')
+                    for k in changed:
+                        check[k][0] = None
+                    report['ocrModelFingerprints'] = fingerprints
                 if expected is None:
                     expected = (check, evidence)
                     report['checks'][case] = evidence
@@ -264,10 +287,13 @@ def main():
     parser.add_argument('--ort', type=Path)
     parser.add_argument('--java21', default='java', help='Java 21 runner for gallery, speech, OCR')
     parser.add_argument('--models', type=Path, default=ASSETS, help='parent of speech/ and ocr/')
+    parser.add_argument('--reference-ocr', type=Path, help='compare the pinned 0.16.1 OCR folder with current models')
     parser.add_argument('--ocr-forms', action='store_true', help='also measure skewed form reading order')
     args = parser.parse_args()
-    if args.ocr_forms and 'ocr' not in args.cases:
-        parser.error('--ocr-forms requires the ocr case')
+    if (args.ocr_forms or args.reference_ocr) and 'ocr' not in args.cases:
+        parser.error('--ocr-forms and --reference-ocr require the ocr case')
+    if 'ocr' in args.cases and not args.reference_ocr:
+        parser.error('The ocr case requires --reference-ocr with the original v5 assets')
     if args.trials < 1 or len(set(args.cases)) != len(args.cases):
         parser.error('Choose unique cases and at least one trial')
     if args.output and args.output.exists():

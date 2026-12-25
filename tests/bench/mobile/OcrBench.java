@@ -69,6 +69,26 @@ public final class OcrBench {
                 });
     }
 
+    // Unclipping varies by detector. All versions must retain the 38 full-width
+    // text regions at their original centers and in the same reading order.
+    static int rows(List<OcrGeometry.Box> boxes) {
+        if (boxes.size() != 38) throw new AssertionError("Rows: " + boxes.size());
+        for (int i = 0; i < boxes.size(); i++) {
+            OcrGeometry.Box b = boxes.get(i);
+            // The last expanded box is clipped at the bottom edge of the 960 px page.
+            int centerY = i == 37 ? 943 : 21 + 25 * i;
+            if (!(b.width >= 1099
+                    && b.width < 1140
+                    && b.height > 24
+                    && b.height < 45
+                    && Math.abs((b.points[0] + b.points[4]) / 2 - 629.5) < 2
+                    && Math.abs((b.points[1] + b.points[5]) / 2 - centerY) < 2
+                    && b.score > .80f))
+                throw new AssertionError("Region " + i + " " + Arrays.toString(b.points));
+        }
+        return digest(boxes);
+    }
+
     static void geometry() throws Exception {
         int w = 1280, h = 960;
         float[] map = new float[w * h];
@@ -76,17 +96,20 @@ public final class OcrBench {
         for (int y = 12; y < h - 20; y += 25)
             for (int dy = 0; dy < 15; dy++)
                 for (int x = 80; x < w - 100; x++) map[(y + dy + x / 250) * w + x] = .89f;
-        Bench.measure("ocr-38-rows", 4, 13, 1, () -> digest(OcrGeometry.detect(map, w, h, w, h)));
+        Bench.measure("ocr-38-rows", 4, 13, 1, () -> rows(OcrGeometry.detect(map, w, h, w, h)));
         // A single connected component with hundreds of thousands of boundary points.
         for (int i = 0; i < map.length; i++) map[i] = i / w % 3 == 1 && i % w % 3 == 1 ? 0 : .97f;
         Bench.measure("ocr-perforated", 2, 7, 1, () -> digest(OcrGeometry.detect(map, w, h, w, h)));
     }
 
-    static long recognize(OcrEngine engine, OcrRaster page) throws Exception {
+    static long recognize(OcrEngine engine, OcrRaster page, String[] expected) throws Exception {
         List<OcrEngine.Line> lines = engine.recognize(page, (done, total, partial) -> {});
         if (lines.size() != 8) throw new AssertionError("Page size: " + lines.size());
         long hash = 0;
-        for (OcrEngine.Line line : lines) {
+        for (int i = 0; i < lines.size(); i++) {
+            OcrEngine.Line line = lines.get(i);
+            if (!line.text.equals(expected[i]))
+                throw new AssertionError("Line " + i + ": " + line.text);
             hash = 31 * hash + line.text.hashCode();
             hash = 31 * hash + Arrays.hashCode(line.box);
             hash = 31 * hash + Float.floatToIntBits(line.score);
@@ -115,10 +138,20 @@ public final class OcrBench {
     }
 
     static void model(File dir, File image) throws Exception {
+        String[] expected = {
+            "Москва 2026",
+            "Pocket notes",
+            "Привет мир",
+            "Hello world",
+            "Бюджет 12500",
+            "Project 42",
+            "Русский текст",
+            "English text"
+        };
         OcrRaster page = read(image);
         for (String mode : new String[] {"SINGLE", "BATCH"}) {
             try (OcrEngine engine = OcrProbe.mode(dir, mode)) {
-                Bench.measure("ocr-8-" + mode, 2, 7, 1, () -> recognize(engine, page));
+                Bench.measure("ocr-8-" + mode, 2, 7, 1, () -> recognize(engine, page, expected));
             }
         }
     }
