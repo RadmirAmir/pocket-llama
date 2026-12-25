@@ -29,12 +29,7 @@
     recordPending = false,
     recording = false,
     recordId = '',
-    paused = false,
-    position = 0,
-    duration = 0,
-    playing = false,
-    speed = 1,
-    seekDragging = false;
+    paused = false;
   var dialogReturn = null,
     toastTimer = 0,
     searchTimer = 0,
@@ -140,6 +135,10 @@
   });
   function call(action, args) {
     return rpc.call(action, args);
+  }
+  function dismissToast() {
+    clearTimeout(toastTimer);
+    $('toast').hidden = true;
   }
   function toast(text, error) {
     clearTimeout(toastTimer);
@@ -256,6 +255,8 @@
   }
   function navigate(next) {
     if (screen !== next) {
+      dismissToast();
+      if (screen === 'detail') player.leave();
       speech.stop();
       refresh.suspend();
       settings.suspend();
@@ -391,10 +392,8 @@
     $('transcriptContent').replaceChildren();
     $('jobStatus').hidden = true;
     $('detailScreen').scrollTop = 0;
-    position = 0;
-    playing = false;
-    duration = 0;
-    renderPlayer();
+    dismissToast();
+    player.select(id);
     setTab('summary');
     navigate('detail');
     await loadDetail();
@@ -487,8 +486,7 @@
       );
       meta.append(lang);
     }
-    duration = (meeting.samples || 0) / 16;
-    renderPlayer();
+    player.metadata((meeting.samples || 0) / 16);
     renderJob();
     var k = [
       meeting.asr_done,
@@ -576,20 +574,6 @@
       transcriptCopying = false;
       updateTranscriptTools();
     }
-  }
-  function renderPlayer() {
-    if (!seekDragging) {
-      $('seek').max = Math.max(1, duration);
-      $('seek').value = Math.min(position, duration);
-      $('seek').style.setProperty('--played', Math.min(100, (position / Math.max(1, duration)) * 100) + '%');
-      text($('position'), time(position));
-      text($('duration'), time(duration));
-    }
-    setIcon($('play'), playing ? 'pause' : 'play');
-    $('play').setAttribute('aria-label', playing ? _t('Пауза') : _t('Воспроизвести'));
-    var speedText = String(speed).replace('.', ',') + '×';
-    text($('playSpeed'), speedText);
-    $('playSpeed').setAttribute('aria-label', _t('Скорость воспроизведения: ') + speedText);
   }
   function renderJob() {
     renderVideoSource();
@@ -724,7 +708,11 @@
         el(
           'span',
           '',
-          previous ? _t('Предыдущий конспект') : m.video_url ? _t('Главное из видео') : _t('Главное из разговора')
+          previous
+            ? _t('Предыдущий конспект')
+            : m.video_url
+              ? _t('Главное из видео')
+              : _t('Главное из разговора')
         )
       );
       host.append(label);
@@ -1013,7 +1001,7 @@
       speaker.append(el('span', 'speaker-number', t.speaker || '?'), el('span', '', t.name));
       speaker.disabled = !meeting.asr_done || busyState(meeting.state);
       var stamp = button(time(t.start), 'turn-time', function () {
-        playAt(t.start);
+        player.playAt(t.start);
       });
       stamp.setAttribute('aria-label', _t('Слушать с ') + time(t.start));
       var edit = button(
@@ -1028,7 +1016,7 @@
       edit.hidden = !meeting.asr_done || busyState(meeting.state);
       heading.append(speaker, stamp, edit);
       var text = button('', 'turn-text', function () {
-        playAt(t.start);
+        player.playAt(t.start);
       });
       highlighted(text, t.text, transcriptQuery);
       row.append(heading, text);
@@ -1115,9 +1103,8 @@
     }
   }
   function openSheet(title, content) {
-    clearTimeout(toastTimer);
-    $('toast').hidden = true;
-    dialogReturn = document.activeElement;
+    dismissToast();
+    if ($('sheetOverlay').hidden) dialogReturn = document.activeElement;
     $('sheetTitle').textContent = title;
     $('sheetContent').replaceChildren(content);
     $('sheetOverlay').hidden = false;
@@ -1694,17 +1681,27 @@
     });
     ctx.globalAlpha = 1;
   }
-  async function playAt(ms) {
-    if (!meeting) return;
-    try {
-      await call('play', { id: selected, position: ms });
-      position = ms;
-      playing = true;
-      renderPlayer();
-    } catch (e) {
-      fail(e);
+  function highlight(position) {
+    let next = null;
+    if (position !== null) {
+      let lo = 0,
+        hi = turns.length - 1,
+        best = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (turns[mid].start <= position) {
+          best = mid;
+          lo = mid + 1;
+        } else hi = mid - 1;
+      }
+      if (best >= 0 && position < turns[best].end) next = turnNodes.get(turns[best].index);
     }
+    if (next === highlightedTurn) return;
+    if (highlightedTurn) highlightedTurn.classList.remove('is-playing');
+    if (next) next.classList.add('is-playing');
+    highlightedTurn = next;
   }
+  const player = window.PocketPlayer.create({ $, call, fail, text, time, t: _t, setIcon, highlight });
   var settings = window.PocketSettings.create({
     $,
     el,
@@ -1728,10 +1725,7 @@
         rpc.receive(d);
         break;
       case 'speech':
-        if (d.state === 'loading' && playing) {
-          playing = false;
-          renderPlayer();
-        }
+        if (d.state === 'loading') player.pause();
         speech.event(d);
         break;
       case 'voiceProfile':
@@ -1760,6 +1754,8 @@
         break;
       case 'lock':
         viewActive = false;
+        dismissToast();
+        player.clear();
         speech.reset();
         speech.profile.background(true);
         schedule();
@@ -1772,6 +1768,7 @@
       case 'visibility':
         viewActive = !!d.visible;
         if (!viewActive) {
+          player.pause();
           speech.reset();
           speech.profile.background();
         }
@@ -1789,34 +1786,7 @@
           cancelAnimationFrame(waveFrame);
           waveFrame = requestAnimationFrame(drawWave);
         }
-        if (d.playerId === selected) {
-          position = d.position || 0;
-          duration = d.duration || duration;
-          playing = !!d.playing;
-          renderPlayer();
-          var next = null;
-          if (playing) {
-            var lo = 0,
-              hi = turns.length - 1,
-              best = -1;
-            while (lo <= hi) {
-              var mid = (lo + hi) >> 1;
-              if (turns[mid].start <= position) {
-                best = mid;
-                lo = mid + 1;
-              } else hi = mid - 1;
-            }
-            if (best >= 0 && position < turns[best].end) next = turnNodes.get(turns[best].index);
-          }
-          if (next !== highlightedTurn) {
-            if (highlightedTurn) highlightedTurn.classList.remove('is-playing');
-            if (next) next.classList.add('is-playing');
-            highlightedTurn = next;
-          }
-        } else if (!d.playing && playing) {
-          playing = false;
-          renderPlayer();
-        }
+        player.status(d);
         updateRecordUI();
         if (wasRecording && !recording) {
           libraryKey = '';
@@ -1827,9 +1797,7 @@
         break;
       }
       case 'playbackEnd':
-        playing = false;
-        position = duration;
-        renderPlayer();
+        player.ended(d);
         break;
       case 'error':
         toast(d.message, true);
@@ -1935,49 +1903,6 @@
     loadTurns(true);
   };
   $('copyTranscript').onclick = copyTranscript;
-  $('play').onclick = async function () {
-    try {
-      await call('play', { id: selected });
-      playing = !playing;
-      renderPlayer();
-    } catch (e) {
-      fail(e);
-    }
-  };
-  $('rewind').onclick = function () {
-    playAt(Math.max(0, position - 15000));
-  };
-  $('forward').onclick = function () {
-    playAt(Math.min(duration, position + 15000));
-  };
-  $('playSpeed').onclick = async function () {
-    var values = [1, 1.25, 1.5, 2],
-      next = values[(values.indexOf(speed) + 1) % values.length];
-    try {
-      await call('speed', { value: next });
-      speed = next;
-      renderPlayer();
-    } catch (e) {
-      fail(e);
-    }
-  };
-  $('seek').onpointerdown = function () {
-    seekDragging = true;
-  };
-  $('seek').oninput = function () {
-    seekDragging = true;
-    $('position').textContent = time(Number(this.value));
-    this.style.setProperty('--played', (Number(this.value) / Math.max(1, duration)) * 100 + '%');
-  };
-  $('seek').onchange = function () {
-    position = Number(this.value);
-    seekDragging = false;
-    call('seek', { id: selected, position: position }).catch(fail);
-    renderPlayer();
-  };
-  $('seek').onpointercancel = function () {
-    seekDragging = false;
-  };
   $('closeSheet').onclick = closeSheet;
   $('sheetOverlay').onclick = function (e) {
     if (e.target === this) closeSheet();
@@ -2041,7 +1966,12 @@
       !(meeting.samples >= 48000)
     )
       return null;
-    return { id: meeting.id, title: meeting.title, position: position, duration: meeting.samples / 16 };
+    return {
+      id: meeting.id,
+      title: meeting.title,
+      position: player.position(),
+      duration: meeting.samples / 16
+    };
   }
   var speech = window.PocketSpeech.create({
     $,

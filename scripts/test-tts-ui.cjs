@@ -25,7 +25,7 @@ const server=http.createServer((req,res)=>{
    await page.addInitScript(({language,theme,dictionary})=>{
     const common={created:new Date(2026,9,15,12,40).getTime(),samples:16720000,state:'done',asr_done:1,turnCount:1,
      summaryTag:'v1',has_summary:true,summary:'## Главное\n- В пятницу откроется новая выставка. [#1]\n- Билеты поступят в продажу в среду. [#2]'};
-    const items=[{...common,id:'meeting',title:'Встреча с куратором'},{...common,id:'video',title:'Новая выставка',video_url:'https://youtu.be/test123',video_platform:'YouTube'},
+    const items=[{...common,id:'meeting',title:'Встреча с куратором'},{...common,id:'video',title:'Новая выставка',video:true,video_url:'https://youtu.be/test123',video_platform:'YouTube'},
      {...common,id:'draft',title:'Черновик',has_summary:false,summary:''}];
     window.events=[];
     window.profiles=[];

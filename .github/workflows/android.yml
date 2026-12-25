@@ -78,6 +78,7 @@ jobs:
         run: |
           node scripts/test-native-rpc.cjs
           node scripts/test-refresh-ui.cjs
+          node scripts/test-player-ui.cjs
           node scripts/test-catalogue-ui.cjs
           node scripts/test-studio-ui.cjs
           node scripts/test-diarization-ui.cjs

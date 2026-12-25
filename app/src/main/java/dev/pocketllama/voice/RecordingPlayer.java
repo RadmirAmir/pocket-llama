@@ -39,7 +39,17 @@ final class RecordingPlayer implements AutoCloseable {
     private AudioSource source;
     private MediaPlayer player;
     private String id = "";
-    private boolean ready, playing;
+
+    private enum State {
+        EMPTY,
+        CUED,
+        OPENING,
+        PAUSED,
+        PLAYING
+    }
+
+    private State state = State.EMPTY;
+    private long cursor;
     private int duration;
     private float speed = 1, applied = 1;
     private long generation;
@@ -52,14 +62,24 @@ final class RecordingPlayer implements AutoCloseable {
         this.listener = listener;
     }
 
+    boolean holds(String recording) {
+        return state != State.EMPTY && id.equals(recording);
+    }
+
+    private boolean prepared() {
+        return state == State.PLAYING || state == State.PAUSED;
+    }
+
     boolean appendStatus(JSONObject data) {
-        if (!ready) return false;
+        if (state == State.EMPTY) return false;
         try {
             data.put("playerId", id);
-            data.put("position", player.getCurrentPosition());
-            data.put("duration", duration);
-            data.put("playing", playing);
-            return playing;
+            data.put("position", prepared() ? player.getCurrentPosition() : cursor);
+            if (prepared()) data.put("duration", duration);
+            data.put("playing", state == State.PLAYING);
+            data.put("preparing", state == State.OPENING);
+            data.put("playbackRate", speed);
+            return state == State.PLAYING;
         } catch (Exception e) {
             fail();
             return false;
@@ -68,10 +88,23 @@ final class RecordingPlayer implements AutoCloseable {
 
     void toggle(String recording, JSONObject args) throws IOException {
         GateSession.requireOpen();
-        if (ready && id.equals(recording) && !args.has("position")) {
-            if (playing) pause();
-            else start();
-        } else playAt(recording, args.optLong("position"));
+        if (holds(recording) && !args.has("position")) {
+            switch (state) {
+                case OPENING:
+                case PLAYING:
+                    pause();
+                    return;
+                case PAUSED:
+                    start();
+                    return;
+                case CUED:
+                    playAt(recording, cursor);
+                    return;
+                default:
+                    break;
+            }
+        }
+        playAt(recording, args.optLong("position"));
     }
 
     private void requestFocus() throws IOException {
@@ -84,8 +117,8 @@ final class RecordingPlayer implements AutoCloseable {
         requestFocus();
         try {
             applySpeed();
-            if (!playing) player.start();
-            playing = true;
+            if (state != State.PLAYING) player.start();
+            state = State.PLAYING;
             listener.changed();
         } catch (RuntimeException failure) {
             close();
@@ -101,8 +134,18 @@ final class RecordingPlayer implements AutoCloseable {
 
     void seek(String recording, long position) throws IOException {
         GateSession.requireOpen();
-        if (ready && id.equals(recording)) seek(position);
-        else playAt(recording, position);
+        if (!holds(recording)) {
+            close();
+            id = recording;
+            state = State.CUED;
+        }
+        if (prepared()) seek(position);
+        else {
+            // Scrubbing without playing must never open a file or take audio
+            // focus. A seek during prepare simply changes its start point.
+            cursor = Math.max(0, position);
+            listener.changed();
+        }
     }
 
     private void seek(long position) {
@@ -115,7 +158,7 @@ final class RecordingPlayer implements AutoCloseable {
         speed = Double.isFinite(value) ? (float) Math.max(0.75, Math.min(2, value)) : 1f;
         // Android treats nonzero playback speed as start(). Remember changes
         // during pause and apply them only after an explicit play with focus.
-        if (!ready || !playing) return;
+        if (state != State.PLAYING) return;
         try {
             applySpeed();
         } catch (RuntimeException failure) {
@@ -127,44 +170,61 @@ final class RecordingPlayer implements AutoCloseable {
 
     private void playAt(String recording, long position) throws IOException {
         if (VoiceState.recording) throw new IOException(I18n.t("Сначала завершите запись"));
-        if (ready && id.equals(recording)) {
+        if (holds(recording) && prepared()) {
             seek(position);
             start();
+            return;
+        }
+        if (holds(recording) && state == State.OPENING) {
+            seek(recording, position);
             return;
         }
         close();
         requestFocus();
         id = recording;
+        cursor = Math.max(0, position);
+        state = State.OPENING;
+        listener.changed();
         long ticket = generation, epoch = GateSession.epoch();
-        io.execute(
-                () -> {
-                    try {
-                        GateSession.requireOpen(epoch);
-                        AudioSource audio = recordings.open(recording);
-                        main.execute(
-                                () -> {
-                                    if (ticket != generation
-                                            || !GateSession.accepts(epoch)
-                                            || !listener.visible()
-                                            || VoiceState.recording) {
-                                        release(audio);
-                                        if (ticket == generation) close();
-                                        return;
-                                    }
-                                    prepare(audio, position);
-                                });
-                    } catch (Exception e) {
-                        main.execute(
-                                () -> {
-                                    if (generation != ticket) return;
-                                    if (listener.visible() && GateSession.accepts(epoch)) fail();
-                                    else close();
-                                });
-                    }
-                });
+        try {
+            io.execute(
+                    () -> {
+                        try {
+                            GateSession.requireOpen(epoch);
+                            AudioSource audio = recordings.open(recording);
+                            main.execute(
+                                    () -> {
+                                        if (ticket != generation
+                                                || !GateSession.accepts(epoch)
+                                                || !listener.visible()
+                                                || VoiceState.recording) {
+                                            release(audio);
+                                            if (ticket == generation) {
+                                                close();
+                                                listener.changed();
+                                            }
+                                            return;
+                                        }
+                                        prepare(audio);
+                                    });
+                        } catch (Exception e) {
+                            main.execute(
+                                    () -> {
+                                        if (generation != ticket) return;
+                                        if (listener.visible() && GateSession.accepts(epoch))
+                                            fail();
+                                        else close();
+                                    });
+                        }
+                    });
+        } catch (RuntimeException e) {
+            close();
+            listener.changed();
+            throw e;
+        }
     }
 
-    private void prepare(AudioSource audio, long position) {
+    private void prepare(AudioSource audio) {
         source = audio;
         try {
             MediaPlayer current = new MediaPlayer();
@@ -181,11 +241,10 @@ final class RecordingPlayer implements AutoCloseable {
                         }
                         try {
                             duration = m.getDuration();
-                            ready = true;
-                            seek(position);
+                            seek(cursor);
                             applySpeed();
                             m.start();
-                            playing = true;
+                            state = State.PLAYING;
                             listener.changed();
                         } catch (RuntimeException e) {
                             fail();
@@ -198,7 +257,7 @@ final class RecordingPlayer implements AutoCloseable {
             current.setOnCompletionListener(
                     m -> {
                         if (player == m) {
-                            playing = false;
+                            state = State.PAUSED;
                             focus.close();
                             listener.ended(id);
                             listener.changed();
@@ -222,18 +281,37 @@ final class RecordingPlayer implements AutoCloseable {
     }
 
     void pause() {
-        if (!ready) {
-            close();
+        if (state == State.OPENING) {
+            leave(id);
             return;
         }
+        if (state != State.PLAYING) return;
         try {
-            if (playing) player.pause();
-            playing = false;
+            player.pause();
+            state = State.PAUSED;
         } catch (IllegalStateException ignored) {
             close();
         } finally {
             focus.close();
         }
+        listener.changed();
+    }
+
+    // Leave no invisible audio or open encrypted file behind a different
+    // screen. Retain only a cursor for this session, discarded on lock.
+    void leave(String recording) {
+        if (!holds(recording) || state == State.CUED) return;
+        long position = cursor;
+        try {
+            if (prepared()) position = player.getCurrentPosition();
+            if (duration > 0 && position >= duration) position = 0;
+        } catch (IllegalStateException ignored) {
+            position = 0;
+        }
+        close();
+        id = recording;
+        cursor = position;
+        state = State.CUED;
         listener.changed();
     }
 
@@ -254,8 +332,8 @@ final class RecordingPlayer implements AutoCloseable {
         generation++;
         MediaPlayer current = player;
         player = null;
-        ready = false;
-        playing = false;
+        state = State.EMPTY;
+        cursor = 0;
         duration = 0;
         id = "";
         try {

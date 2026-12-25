@@ -472,6 +472,9 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             case "stopRecord":
                 command(RecorderService.class, RecorderService.STOP, id);
                 break;
+            case "leavePlayback":
+                playback.leave(id);
+                break;
             case "play":
                 playback.toggle(id, a);
                 break;
@@ -598,6 +601,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         });
                 return;
             default:
+                if ("detail".equals(action) && playback.holds(id)) wakeMeters();
                 enqueue(request, () -> data(action, a));
                 return;
         }

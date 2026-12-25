@@ -53,9 +53,18 @@ public final class RecordingPlaybackTest implements RecordingPlayer.Listener, Au
     public void start() {
         try {
             deadline = SystemClock.elapsedRealtime() + 25000;
+            player.seek("test", 400);
+            checkCursor("test", 400, false);
             player.toggle("stale", new JSONObject());
-            player.close();
-            player.toggle("test", new JSONObject().put("position", 400));
+            checkCursor("stale", 0, true);
+            player.toggle("stale", new JSONObject());
+            checkCursor("stale", 0, false);
+            player.seek("test", 300);
+            player.toggle("test", new JSONObject());
+            player.seek("test", 600);
+            checkCursor("test", 600, true);
+            player.leave("stale");
+            checkCursor("test", 600, true);
             main.postDelayed(this::poll, 100);
         } catch (Exception e) {
             failed(e);
@@ -81,6 +90,15 @@ public final class RecordingPlaybackTest implements RecordingPlayer.Listener, Au
                 "PocketAudioTest",
                 "FAIL encrypted playback step " + stage + " " + e.getClass().getSimpleName());
         close();
+    }
+
+    private void checkCursor(String id, long position, boolean preparing) throws Exception {
+        JSONObject status = new JSONObject();
+        if (player.appendStatus(status)
+                || !id.equals(status.getString("playerId"))
+                || status.getBoolean("preparing") != preparing
+                || status.getLong("position") != position
+                || status.has("duration")) throw new Exception("unexpected playback cursor");
     }
 
     private void poll() {
@@ -114,6 +132,19 @@ public final class RecordingPlaybackTest implements RecordingPlayer.Listener, Au
                     stage = 4;
                 }
             } else if (stage == 4 && playing && position > 4250) {
+                player.leave("test");
+                JSONObject pending = new JSONObject();
+                if (player.appendStatus(pending)
+                        || pending.optBoolean("preparing")
+                        || pending.has("duration")
+                        || pending.optLong("position") < 4200) throw new Exception("leave");
+                player.toggle("test", new JSONObject());
+                stage = 5;
+            } else if (stage == 5 && playing && position > 4250) {
+                Log.i(
+                        "PocketAudioTest",
+                        "PASS cue, cancel while opening, change pending seek, leave, reopen and"
+                            + " resume");
                 player.pause();
                 player.close();
                 JSONObject stale = new JSONObject();
@@ -129,7 +160,7 @@ public final class RecordingPlaybackTest implements RecordingPlayer.Listener, Au
                 Log.i(
                         "PocketAudioTest",
                         "PASS encrypted MediaPlayer, stale open, pause, speed, seek, resume and"
-                            + " lock");
+                                + " lock");
                 close();
                 main.post(next);
                 return;
