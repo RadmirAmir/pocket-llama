@@ -72,7 +72,9 @@ with tempfile.TemporaryDirectory() as directory:
             # normal fallback still has to return real evidence.
             pauses = [PROCESSORS[name].suspended_status.suspend_end_time - default_timer()
                       for name in ("google news rss", "bing news rss")]
-            wait = max([24.0] + [pause + 1 for pause in pauses if 0 < pause <= 185])
+            # Keep the two independent news samples outside a one-minute window
+            # on shared CI addresses. Still fail if any sample has no sources.
+            wait = max([65.0] + [pause + 1 for pause in pauses if 0 < pause <= 185])
             next_news = time.monotonic() + wait
         report["queries"].append(row)
         args.output.parent.mkdir(parents=True, exist_ok=True)

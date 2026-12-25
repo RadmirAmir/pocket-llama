@@ -1,5 +1,7 @@
 package dev.pocketllama.tts;
 
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -7,6 +9,7 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import dev.pocketllama.audio.Microphone;
+import dev.pocketllama.audio.SpeechFocus;
 import dev.pocketllama.probe.ForegroundProbe;
 import dev.pocketllama.security.GateSession;
 
@@ -73,6 +76,30 @@ public final class PokkaPlaybackActivity extends ForegroundProbe {
 
     @Override
     protected void beginProbe() {
+        waitForAudioService(SystemClock.elapsedRealtime() + 12000);
+    }
+
+    // On a cold API 35 emulator the top window can precede audio focus eligibility.
+    // Probe Android itself, release the probe, then run the production scenario once.
+    private void waitForAudioService(long deadline) {
+        if (isDestroyed() || isFinishing()) return;
+        AudioManager audio = getSystemService(AudioManager.class);
+        AudioFocusRequest request =
+                new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(SpeechFocus.ATTRIBUTES)
+                        .build();
+        if (!isTop()
+                || !hasWindowFocus()
+                || audio.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                Log.e(TAG, "FAIL Android did not grant foreground audio focus");
+                return;
+            }
+            main.postDelayed(() -> waitForAudioService(deadline), 400);
+            return;
+        }
+        audio.abandonAudioFocusRequest(request);
+        Log.i(TAG, "Android audio service ready for foreground playback");
         recording = new dev.pocketllama.voice.RecordingPlaybackTest(this, () -> send(1, "start"));
         recording.start();
     }

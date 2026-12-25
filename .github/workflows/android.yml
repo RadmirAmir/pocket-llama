@@ -540,7 +540,8 @@ jobs:
       github.repository == 'RadmirAmir/pocket-llama' &&
       github.ref == 'refs/heads/main' &&
       contains(github.event.head_commit.message, '[publish-community-4]')
-    runs-on: ubuntu-latest
+    # Python 3.12.4 and this build-tools toolchain have a 24.04 x64 image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       POCKET_CENTRAL_MIRROR: google
