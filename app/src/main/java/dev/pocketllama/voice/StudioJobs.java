@@ -138,8 +138,7 @@ final class StudioJobs {
         try {
             context.startForegroundService(work.putExtra("id", id));
         } catch (RuntimeException e) {
-            if (!VoiceStore.busy(store.get(id).optString("state")))
-                store.state(id, "interrupted", I18n.t(failure), 0);
+            store.launchFailed(id, I18n.t(failure));
             throw e;
         }
     }
@@ -159,7 +158,7 @@ final class StudioJobs {
     }
 
     void cancel(String id) throws Exception {
-        String state = store.get(id).optString("state");
+        String state = store.currentState(id);
         if ("downloading".equals(state))
             command(VideoImportService.class, VideoImportService.CANCEL, id);
         else if ("summarizing".equals(state))

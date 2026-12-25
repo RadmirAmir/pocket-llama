@@ -6,6 +6,7 @@ import dev.pocketllama.voice.*;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.*;
 
 /** Real SQLCipher on ART: migration, speaker zero, overlap, restart and atomic rollback. */
 public final class AndroidDiarizationRegression {
@@ -15,6 +16,81 @@ public final class AndroidDiarizationRegression {
         if (!value) throw new AssertionError(label);
         checks++;
         System.out.println("OK " + label);
+    }
+
+    private static void checkJobClaims(Context context, VoiceStore store) throws Exception {
+        String removed = store.create("Removed before service startup", false, 0);
+        store.delete(context, removed);
+        try {
+            store.startJob(removed, "recording");
+            throw new AssertionError("Claimed a deleted row");
+        } catch (IOException expected) {
+            check(!store.anyBusy(), "deleted meeting never grants a worker the audio path");
+        }
+
+        String active = store.create("Delayed cleanup", false, 0);
+        store.startJob(active, "recording");
+        store.launchFailed(active, "old launch");
+        try {
+            store.delete(context, active);
+            throw new AssertionError("Removed a claimed row");
+        } catch (IOException expected) {
+            check(
+                    "recording".equals(store.currentState(active)),
+                    "late failure and delete respect an active worker");
+        }
+        store.state(active, "ready", "", 0);
+        store.launchFailed(active, "retry");
+        check(
+                "interrupted".equals(store.currentState(active)),
+                "failed unclaimed start remains resumable");
+        store.delete(context, active);
+
+        // Independent SQLCipher connections, as used by the UI and speech service.
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try (VoiceStore other = new VoiceStore(context)) {
+            other.getWritableDatabase();
+            for (int i = 0; i < 6; i++) {
+                String id = store.create("Simultaneous start and delete", false, 0);
+                CountDownLatch start = new CountDownLatch(1);
+                Future<Boolean> worker =
+                        threads.submit(
+                                () -> {
+                                    start.await();
+                                    try {
+                                        other.startJob(id, "processing");
+                                        return true;
+                                    } catch (IOException rejected) {
+                                        return false;
+                                    }
+                                });
+                Future<Boolean> deletion =
+                        threads.submit(
+                                () -> {
+                                    start.await();
+                                    try {
+                                        store.delete(context, id);
+                                        return true;
+                                    } catch (IOException busy) {
+                                        return false;
+                                    }
+                                });
+                start.countDown();
+                boolean claimed = worker.get(15, TimeUnit.SECONDS);
+                boolean deleted = deletion.get(15, TimeUnit.SECONDS);
+                if (claimed == deleted || claimed != store.anyBusy())
+                    throw new AssertionError("Worker claim and deletion must exclude each other");
+                if (claimed) {
+                    other.state(id, "ready", "", 0);
+                    store.delete(context, id);
+                }
+            }
+            check(
+                    !store.anyBusy(),
+                    "start and delete mutually exclusive across SQLCipher connections");
+        } finally {
+            threads.shutdownNow();
+        }
     }
 
     private static void checkSummaryCommit(Context context, VoiceStore store) throws Exception {
@@ -256,6 +332,7 @@ public final class AndroidDiarizationRegression {
 
     public static void run(Context context) throws Exception {
         try (VoiceStore store = new VoiceStore(context)) {
+            checkJobClaims(context, store);
             checkProjections(context, store);
             checkSummaryCommit(context, store);
             checkWorkBatches(context, store);

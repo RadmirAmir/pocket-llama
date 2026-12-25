@@ -307,7 +307,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
             return meeting(
                     id,
                     "SELECT title,created,samples,summary,video_url,video_platform FROM meetings"
-                        + " WHERE id=?");
+                            + " WHERE id=?");
         throw new IllegalArgumentException("Неизвестный формат");
     }
 
@@ -354,25 +354,55 @@ public final class VoiceStore extends SQLiteOpenHelper {
         }
     }
 
-    public void startJob(String id, String state) throws Exception {
-        SQLiteDatabase d = getWritableDatabase();
-        d.beginTransaction();
-        try {
-            if (anyBusy()) throw new IOException("Сначала завершите текущую запись или обработку");
-            state(id, state, "Подготовка…", 0);
-            d.setTransactionSuccessful();
-        } finally {
-            d.endTransaction();
+    public String currentState(String id) {
+        return scalar(id, "SELECT state FROM meetings WHERE id=?");
+    }
+
+    private String scalar(String id, String sql) {
+        try (Cursor c = getReadableDatabase().rawQuery(sql, new String[] {id})) {
+            if (!c.moveToFirst()) throw new IllegalArgumentException("Запись не найдена");
+            return c.isNull(0) ? "" : c.getString(0);
         }
     }
 
+    // One conditional write claims this row and the cross-process job slot.
+    // A service dispatched just before deletion must not create an orphan audio file.
+    public void startJob(String id, String state) throws IOException {
+        if (!busy(state)) throw new IllegalArgumentException("Invalid job state");
+        int claimed =
+                getWritableDatabase()
+                        .update(
+                                "meetings",
+                                status(state, "Подготовка…", 0),
+                                "id=? AND NOT EXISTS (SELECT 1 FROM meetings WHERE " + ACTIVE + ")",
+                                new String[] {id});
+        if (claimed != 1)
+            throw new IOException(
+                    anyBusy()
+                            ? "Сначала завершите текущую запись или обработку"
+                            : "Запись не найдена");
+    }
+
+    public void launchFailed(String id, String detail) {
+        getWritableDatabase()
+                .update(
+                        "meetings",
+                        status("interrupted", detail, 0),
+                        "id=? AND NOT (" + ACTIVE + ")",
+                        new String[] {id});
+    }
+
     public void state(String id, String state, String detail, double progress) {
+        update(id, status(state, detail, progress));
+    }
+
+    private static ContentValues status(String state, String detail, double progress) {
         ContentValues v = new ContentValues();
         v.put("state", state);
         v.put("detail", detail);
         v.put("progress", progress);
         v.put("heartbeat", System.currentTimeMillis());
-        update(id, v);
+        return v;
     }
 
     public void update(String id, ContentValues values) {
@@ -899,8 +929,15 @@ public final class VoiceStore extends SQLiteOpenHelper {
     }
 
     public void delete(Context c, String id) throws Exception {
-        if (busy(get(id).getString("state"))) throw new IOException("Сначала остановите задачу");
-        getWritableDatabase().delete("meetings", "id=?", new String[] {id});
+        // Delete only if the same write also observes an idle row. The worker
+        // claim above cannot interleave between this decision and the cascade.
+        int deleted =
+                getWritableDatabase()
+                        .delete("meetings", "id=? AND NOT (" + ACTIVE + ")", new String[] {id});
+        if (deleted != 1) {
+            currentState(id); // Distinguish a missing recording from an active one.
+            throw new IOException("Сначала остановите задачу");
+        }
         audio(c, id).delete();
         File media = dev.pocketllama.video.VideoImportService.media(c, id);
         media.delete();
