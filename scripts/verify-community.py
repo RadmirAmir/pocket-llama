@@ -113,7 +113,7 @@ def reproduce(tool_dir, unsigned, wheel, apk):
     """Apply the public signature offline. No signing credentials on the runner."""
     if apk.exists() or digest(wheel) != WHEEL_SHA:
         raise ValueError('Expected a new destination and the pinned apksigcopier 1.1.1 wheel')
-    record = ROOT / f'distribution/release-candidates/{VERSION}-signature.json'
+    record = ROOT / f'distribution/signatures/{VERSION}.json'
     sig = json.loads(record.read_bytes())
     if (sig['version'] != VERSION or sig['certificateSha256'] != CONFIG['githubCertificateSha256']
             or sig['signedSha256'] != RELEASE_SHA or digest(unsigned) != sig['unsignedSha256']):

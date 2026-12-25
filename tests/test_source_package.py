@@ -75,6 +75,17 @@ class SourcePackageTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             PACKAGE['runtime_files'](self.root)
 
+    def test_public_signature_is_separate_from_legacy_copy_plans(self):
+        files = {rel.as_posix(): path for path, rel in EXPORT['selected']()}
+        record = json.loads(files['distribution/signatures/4.0.0.json'].read_bytes())
+        self.assertEqual(record['version'], '4.0.0')
+        self.assertEqual(set(record['text']), {'APKSigningBlockOffset', 'MANIFEST.MF', 'POCKET-C.SF'})
+        self.assertEqual(set(record['base64']), {'APKSigningBlock', 'POCKET-C.RSA'})
+        self.assertEqual(record['signedSha256'],
+                         'aa0ffe1647be65f97437cc7086e8a4c6da66c2179052141610edffa25831e701')
+        for image in ['cover-ru.svg', 'cover-en.svg', 'download-4.svg']:
+            self.assertIn('docs/media/' + image, files)
+
     def test_rollback_evidence_and_literal_bytes(self):
         # The source archive must retain every frozen plan, including split payloads.
         files = {rel.as_posix(): path for path, rel in EXPORT['selected']()}

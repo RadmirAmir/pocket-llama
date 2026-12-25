@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.0 · Pocket Llama for Android · build 46
+
+- Ship the GitHub edition as `dev.pocketllama.community` with a dedicated signing identity. Earlier installations keep their encrypted data. There is no automatic transfer.
+- Record and transcribe English and Russian with GigaAM v4. Pick source-linked excerpts from recordings and videos without adding a chat model. Check tasks, speakers and deadlines in detailed summaries.
+- Read text and summaries aloud with Pokka Mini, including local voice profiles made with consent. Choose a PIN delay when switching apps.
+- Scan mixed pages with PaddleOCR, select English-only receipts and choose a chat model based on available memory. The app code and inference assets carry forward the 0.17.1 changes [measured here](docs/MOBILE-UPDATE-0.17.1.md).
+- Verify the rebuilt APK against its public signature, test installation and reinstall with a saved PIN, then publish exactly those bytes. [Release notes](docs/RELEASE-NOTES-4.0.0.md).
+
 ## 0.17.0 preview 1 · Android ARM64
 
 - Install as Pocket Llama 17 in a separate vault. Keep [0.13.4](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.13.4-rc.1) and its signing path available for recovery.

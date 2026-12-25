@@ -1,14 +1,14 @@
 # Your first day with Pocket
 
-> [Pocket Llama 17.1](RELEASE-NOTES-0.17.1.md) · Android 10+ · ARM64. The preview has a separate vault. Keep your existing installation.
+> [Pocket Llama 4.0](RELEASE-NOTES-4.0.0.md) · Android 10+ · ARM64. Version 4.0 has a separate vault. Keep your existing installation.
 
 [← Pocket](../README.md) · [Русский](GETTING-STARTED-RU.md) · [Requirements](COMPATIBILITY.md)
 
 ## Install and protect your space
 
-Download **[PocketLlama-0.17.1-preview.1-arm64.apk](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.1-preview.1/PocketLlama-0.17.1-preview.1-arm64.apk)**. You need Android 10 or newer with a 64-bit ARM system. The APK includes GigaAM v4, Pokka Mini and PaddleOCR.
+Download **[PocketLlama-4.0.0-arm64.apk](https://github.com/RadmirAmir/pocket-llama/releases/download/v4.0.0/PocketLlama-4.0.0-arm64.apk)**. You need Android 10 or newer with a 64-bit ARM system. The APK includes GigaAM v4, Pokka Mini and PaddleOCR.
 
-Open it on your phone and allow installation from the browser or file manager when Android asks. You can turn that installation permission off again afterward. The `.aab` file is for Play publishers and cannot be installed directly like an APK. The release includes [SHA-256 checksums](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.1-preview.1/SHA256SUMS.txt).
+Open it on your phone and allow installation from the browser or file manager when Android asks. You can turn that installation permission off again afterward. The `.aab` file is for Play publishers and cannot be installed directly like an APK. The release includes [SHA-256 checksums](https://github.com/RadmirAmir/pocket-llama/releases/download/v4.0.0/SHA256SUMS.txt).
 
 On first launch, create and repeat a **six-digit PIN**. There is no account-based recovery. Grant microphone and camera permissions when you want to record or scan.
 
@@ -96,7 +96,7 @@ Enable airplane mode. Try recording and transcription, select **Key excerpts**, 
 
 If Android only shows **“App not installed”**, try opening the downloaded APK through the phone's built-in file manager. For the previous 0.9.0 release, a [small local installer helper](../tools/community-installer/README.md) can verify the community APK and show Android's detailed error, including version or signature conflicts. It has no network permission and does not uninstall existing apps or access their vaults.
 
-**Pocket Llama 17.1** uses the separate application ID `dev.pocketllama.preview.mobile171` and a test signature. Pocket Llama 17 uses `dev.pocketllama.preview.mobile17`. The preserved 0.13.4 package uses `dev.pocketllama`. The legacy personal build uses `dev.pocketllama.memoryfix`. Each package owns a separate encrypted vault. Preview 0.17.1 does not automatically migrate earlier content or downloaded models. Keep your older installation.
+**Pocket Llama 4.0** uses `dev.pocketllama.community` and a persistent signing certificate. The preserved 0.13.4 release uses `dev.pocketllama` and the legacy personal build uses `dev.pocketllama.memoryfix`. Builds 17 and 17.1 also install separately. Each package owns its PIN and encrypted vault. Recordings, notes and models do not transfer automatically. Keep earlier installations.
 
 An in-place update needs the same package ID and signing identity. Self-built debug APKs, CI debug APKs and maintainer-signed releases may use different certificates. Export important content while you still have access before changing installation channels. A normal compatible update preserves app data; uninstalling does not.
 

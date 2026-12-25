@@ -1,60 +1,36 @@
 <p align="center"><b>English</b> · <a href="README-RU.md">Русский</a></p>
 
-> **[Get Pocket Llama 17.1 for Android](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.1-preview.1/PocketLlama-0.17.1-preview.1-arm64.apk)** · [Release notes](docs/RELEASE-NOTES-0.17.1.md) · [Measurements](docs/MOBILE-UPDATE-0.17.1.md) · [Preserved 0.13.4](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.13.4-rc.1)
+[![Pocket Llama 4.0 for Android. Record a meeting and hear the recap.](docs/media/cover-en.svg)](https://github.com/RadmirAmir/pocket-llama/releases/tag/v4.0.0)
 
-> The 0.17.1 preview installs alongside earlier versions with its own vault. Keep any earlier installation that holds data you need.
+<h1 align="center"><a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.0.0/PocketLlama-4.0.0-arm64.apk">↓ Download Pocket Llama 4.0</a></h1>
 
-![Pocket. Your AI. Your phone. Your business. Record conversations, scan documents and think things through offline.](docs/media/hero-en.png)
+<p align="center"><b>Android 10+ · ARM64 · APK · 607 MB</b><br>Free · No ads or account · English and Russian</p>
 
-<h1 align="center">Pocket — Offline AI for Android</h1>
+<p align="center"><a href="docs/GETTING-STARTED.md">Get started</a> · <a href="https://github.com/RadmirAmir/pocket-llama/releases/tag/v4.0.0">Release notes</a> · <a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.0.0/SHA256SUMS.txt">SHA-256</a> · <a href="docs/SECURITY.md">Privacy</a></p>
 
-<p align="center">Speech-to-text, meeting summaries, private notes, document OCR and local LLM chat.<br><b>All AI processing happens on your Android phone.</b></p>
+**Record a meeting. Hear what everyone agreed to on your way home.** Pocket Llama transcribes speech, picks key quotes and reads them aloud. The recorder, voice reader, notes and scanner work in airplane mode. Choose a separate model for chat and detailed summaries.
 
-<p align="center"><a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.1-preview.1/PocketLlama-0.17.1-preview.1-arm64.apk"><b>↓ Download for Android</b></a> · <a href="docs/GETTING-STARTED.md">Get started</a> · <a href="docs/SECURITY.md">Privacy & security</a></p>
+> **Already using Pocket Llama?** Keep your earlier app. Version 4.0 installs alongside it with its own PIN and encrypted storage. Your data stays with the original installation. [How to switch safely](docs/GETTING-STARTED.md#updates-and-existing-installations)
 
-<p align="center">Android 10+ · ARM64 · Open source · No account · No ads</p>
+## Who promised what, and when?
 
-<p align="center">Find Pocket useful? <b>Support the project with a star on GitHub.</b></p>
+Take a conversation about a photo exhibition. The summary keeps the opening date, assigns deadlines to the right speakers and leaves the budget question open.
 
-Pocket turns a meeting into a searchable transcript, helps you find a detail in your notes and scans, and reads the summary aloud. It’s a free, open-source Android app. Recordings, notes and documents stay in an encrypted vault on your phone.
+| From a sample transcript | In the meeting notes |
+| --- | --- |
+| “We decided to open the exhibition on Friday at 6 in the evening.” | **Decision** · Friday at 6 pm |
+| “I will prepare the poster by Wednesday and send it to the library.” | **Task** · Speaker 2 · by Wednesday |
+| “I will check the lighting in the room by Thursday.” | **Task** · Speaker 1 · by Thursday |
 
-From the first launch you can record, transcribe, listen, scan and save notes offline. Try **Key excerpts** on a recording or video to get a short selection of linked quotes. For chat and model-assisted summaries, download or import one compatible GGUF language model.
+Open **Key excerpts** in a recording or video. GigaAM v4 transcribes the audio and Pocket picks quotes without a chat model. Tap a quote number to check its context. For detailed notes with tasks, choose a model in the catalog. Indirect commitments can be missed, especially in English.
 
-**On a Galaxy A with 8 GB**, start with Qwen 3.5 2B when Pocket recommends it. If memory is tight, use 0.8B. [How the catalog checks RAM and storage](docs/COMPATIBILITY.md).
+### Listen in your own voice
 
-## Offline speech-to-text and meeting summaries
+Tap **Listen to summary** or open **Recordings → Read aloud** to paste any text. Pokka Mini handles English and Russian, including dates, prices and codes. Choose one of four voices and a speed between 0.8× and 1.5×.
 
-Record a meeting, a lecture or a thought. Pocket transcribes English and Russian, groups speakers and lets you search the text. Open **Summary → Key excerpts** for a quick read. With a chat model, **Create summary** can also organize meeting quotes into decisions, tasks and open questions. Tap a source to hear it in context. Check names, dates and missed commitments against the recording.
+**My voice** can clone a voice locally from 3–5 seconds of clear speech. Listen before saving the profile. Use your own voice or get the speaker’s permission.
 
-**GigaAM v4** recognizes English and Russian independently of the interface language. Video takeaways point back to selected passages across the recording. **Update takeaways** reuses the transcript you already have.
-
-## Read aloud and My voice
-
-Open **Recordings → Read aloud**, enter some text and tap **Listen**. On a completed meeting or video summary, tap **Listen to summary**. Bundled Pokka Mini speaks English and Russian. Try a date, a price or a fictional code such as “PIN 0824”. Adjust playback speed from 0.8× to 1.5×.
-
-In **My voice**, record a five-second sample or pick a clip from a saved recording. Use your own voice or one you have permission to use. Preview the result before saving a single encrypted profile. [Voice guide](docs/GETTING-STARTED.md#read-aloud-and-my-voice).
-
-## Private notes you can find again
-
-Capture an idea, a plan or a checklist. Notes save automatically, stay encrypted on your phone and work without a model or internet connection. Search titles and full text, pin what matters, and restore accidentally deleted notes from Trash. The interface supports English and Russian; your own writing stays exactly as you typed it. [Using Notes →](docs/NOTES.md)
-
-## Local LLM chat with GGUF models
-
-Draft a message, work through an idea, or ask for a clearer explanation. Choose a small model from the built-in catalog instead of guessing which file to download. Pocket shows the size and memory requirements, supports pause and resume, and verifies the downloaded file. You can also import your own compatible GGUF.
-
-**No cloud inference service. No account to create.** Your conversation is stored in the app's encrypted vault.
-
-## Ask across your notes, recordings and scans
-
-The local model can refine a search using its results. Agent mode allows up to three tool calls and five planning decisions per answer. Stop the whole exchange from Chat. [How agent mode works →](docs/AGENT.md)
-
-Connect **Tools → Personal knowledge** in Chat. Find an agreement in a transcript, a detail in a scanned document or an idea you wrote weeks ago, then open the cited source. The optional 329 MB EmbeddingGemma model runs on your phone. The search index is encrypted. The tool is off until you connect it. [Set up personal knowledge →](docs/RAG.md)
-
-## Document scanner and offline OCR
-
-Scan a receipt, a page of notes or a document. Adjust the edges, correct the perspective, recognize the text, and find it again later. Add multiple pages, import photos or PDFs, edit the result, and export a searchable PDF.
-
-**Bundled PaddleOCR** uses **Russian and English** by default. Choose **English only** for a receipt with no Cyrillic text. For complex layouts and tables the free community preview also offers Surya OCR 2 as a separate 1.47 GB download after you accept its terms. The Play build omits it.
+## From a paper receipt to a chat answer
 
 <table>
   <tr><th>Record</th><th>Chat</th><th>Scan</th></tr>
@@ -65,64 +41,34 @@ Scan a receipt, a page of notes or a document. Adjust the edges, correct the per
   </tr>
 </table>
 
-<sub>Actual English app interfaces rendered with illustrative demo content. The chat and summary examples are not model benchmarks. Native Android system screens are omitted.</sub>
+<sub>App screens with sample data. The table above uses quotes from a synthetic meeting with condensed results.</sub>
 
-## Privacy and encrypted local storage
+- **Scanner.** Photograph a page or import a PDF. Adjust the perspective, extract text and save a searchable PDF. Built-in PaddleOCR reads mixed English and Russian pages. Select English only for English receipts. For complex tables, optional Surya OCR 2 has a separate download and [terms](docs/LICENSING.md).
+- **[Notes](docs/NOTES.md).** Write offline, pin important notes, search the full text and recover accidental deletions from the trash.
+- **[Personal knowledge base](docs/RAG.md).** Enable it in a chat to find answers in notes, transcripts and scans with links to sources. EmbeddingGemma downloads separately. Search and the encrypted index stay on your phone.
 
-| Your data | How Pocket handles it |
-| --- | --- |
-| Audio, scans and chat | Processed on your device; no automatic upload of personal content |
-| Saved content | Encrypted app-managed storage: AES-256-GCM files and SQLCipher databases for transcripts, notes and the search index |
-| Encryption keys | Managed through Android Keystore; hardware protection depends on the device |
-| Access | Six-digit PIN. The delay after leaving Pocket defaults to one minute and can be set from immediate to five minutes. Screen-off and manual lock require the PIN immediately. |
-| Tracking | No advertising SDK, automatic analytics or automatic crash-reporting integration |
-| Backups | Android app backup is disabled; there is no cloud account or PIN recovery |
+## On your phone
 
-**Optional web search** runs through SearXNG on your phone. With your consent, Bing and Wikipedia receive general queries. News queries use Google News and, if needed, Bing News. Services see your IP address. The local model can include details from chats, attachments or connected knowledge in its queries. Each new chat starts with web search off. [Details →](docs/SEARCH.md)
+<a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.0.0/PocketLlama-4.0.0-arm64.apk"><img align="right" width="162" src="docs/media/download-4.svg" alt="QR code to download the 4.0.0 APK"></a>
 
-**Local AI does not mean the app never uses a network.** Model downloads, video imports by URL, opening external pages and anything you explicitly export can contact other services. An optional LAN model API is off by default. The source also supports voluntary, reviewed content reports; no report server is configured in this public preview. Your full vault is never automatically attached to a report. See the [security and network details](docs/SECURITY.md).
+1. [Download the APK](https://github.com/RadmirAmir/pocket-llama/releases/download/v4.0.0/PocketLlama-4.0.0-arm64.apk) or scan the QR code. Install the file and set a six-digit PIN.
+2. Record a short phrase. Transcribe it and listen offline.
+3. For chat, open the model catalog in Settings. On an **8 GB Galaxy A**, try Qwen3.5 **2B** (1.57 GB) if recommended. Choose **0.8B** (646 MB) when free memory is limited. You can also import a compatible GGUF.
 
-## Download and get started
+[Device and model guide](docs/COMPATIBILITY.md) · [Installation and tips](docs/GETTING-STARTED.md)
 
-1. **[Download the APK](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.1-preview.1/PocketLlama-0.17.1-preview.1-arm64.apk)** on an Android 10+ ARM64 phone. Allow installation from your browser when Android asks.
-2. **Create a six-digit PIN.** Choose the interface language and the delay under **Require PIN after leaving Pocket** in Settings.
-3. **Open Settings → model catalog.** Start with Pocket's recommendation, download the model and choose **Use**. You can now chat and build model-assisted summaries.
-4. **Make it yours.** Write a note, record a thought, scan a page or open Chat. Try the core tools with airplane mode enabled after setup.
+<br clear="right">
 
-[Full user guide and troubleshooting →](docs/GETTING-STARTED.md)
+### Switch apps without entering your PIN every time
 
-## Android compatibility and memory requirements
+Return within **one minute** by default. Pick immediate locking, 30 seconds, a minute or five minutes in Settings. Screen off, manual lock and process restart always require your PIN.
 
-Pocket requires **Android 10 or newer with a 64-bit ARM system**. The portable CPU worker targets Snapdragon, MediaTek, Exynos and Tensor without requiring a dedicated NPU. Physical testing on these chipsets is pending.
+Recordings, documents and notes are encrypted on your phone. There is no cloud PIN recovery. Exported files leave the vault. Model downloads, URL imports and optional [web search](docs/SEARCH.md) use the network. Web search starts off in new chats. When enabled, a query can include details from your conversation or documents.
 
-| Practical starting point¹ | Local chat model | Download | Suggested free storage² |
-| --- | --- | --- | --- |
-| 6 GB RAM phone | Qwen 3.5 · 0.8B · Q5_K_M | 646 MB | 6 GB |
-| 8 GB RAM phone | Qwen 3.5 · 2B · Q5_K_M | 1.57 GB | 6 GB |
-| 12 GB RAM phone | Qwen 3.5 · 4B · Q4_K_M | 3.01 GB | 8 GB |
+## Under the hood
 
-¹ These starting points depend on Android’s memory report, available RAM and free storage. The 4B model is a manual choice. Speed and heat vary across devices.
+Portable ARM64 CPU inference can use DOTPROD and I8MM on compatible chips. Read the [model comparison](docs/MOBILE-MODELS-0.17.md), [quality measurements](docs/MOBILE-UPDATE-0.17.1.md) and [architecture review](docs/MOBILE-REVIEW-0.17.md). These are host and emulator tests. Galaxy A speed and thermals remain unmeasured. This release is available on GitHub. Google Play publication is pending.
 
-² A planning allowance for installation and one model, before your recordings and documents. Keep extra space for your content. [Exact catalog gates and platform support →](docs/COMPATIBILITY.md)
+Pocket Llama code is Apache-2.0. Components and model weights have [separate terms](docs/LICENSING.md).
 
-**Available:** Android ARM64 preview. **Not currently released:** iOS, desktop, Android x86 or 32-bit Android builds.
-
-## Frequently asked questions
-
-**What works offline?** GigaAM v4, Pokka, PaddleOCR and key excerpts are ready after installation. Chat, model-assisted summaries and personal search work offline after you install their models.
-
-**Is this already on Google Play?** The APK preview is available now. The Play bundle and release workflow are prepared; store publication and phone validation remain.
-
-**Can it make mistakes?** Yes. Check important names, numbers and summaries against the original. Speaker labels are approximate. The previews above illustrate the interface, not guaranteed output quality.
-
-**Can I recover a forgotten PIN?** There is no cloud recovery. Export important content while you have access. Uninstalling or clearing app data removes access to the vault. Exported files are outside Pocket's encryption.
-
-**Already have Pocket?** Preview 0.17.1 installs separately. Vaults stay with each app. Keep your earlier installation if you need its recordings. [Updates and existing installations](docs/GETTING-STARTED.md#updates-and-existing-installations).
-
-## Build from source and contribute
-
-Pocket’s own code is **Apache-2.0**. Pocket uses GigaAM v4, Silero VAD, CAM++, Pokka Mini, PaddleOCR and llama.cpp. Dependencies and weights have their own terms, including the optional Surya and EmbeddingGemma models. [Licensing](docs/LICENSING.md).
-
-[Build from source](docs/BUILDING.md) · [Contribute](CONTRIBUTING.md) · [Release guide](docs/RELEASE.md) · [What has been tested](docs/MOBILE-REVIEW-0.17.md) · [Report a bug](https://github.com/RadmirAmir/pocket-llama/issues/new/choose)
-
-If you want a useful AI that stays on your phone, **star Pocket** and help shape the next release. A helpful bug report includes your phone model, Android version, chosen LLM and steps to reproduce. Please keep private recordings, documents and conversations out of public issues.
+[Build](docs/BUILDING.md) · [Contribute](CONTRIBUTING.md) · [Releases](docs/RELEASE.md) · [Preserved 0.13.4](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.13.4-rc.1) · [Report a bug](https://github.com/RadmirAmir/pocket-llama/issues/new/choose)
