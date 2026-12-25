@@ -1,41 +1,38 @@
-# Privacy policy draft — publisher details required before hosting
+# Pocket Llama privacy policy draft
 
-This draft describes the implementation in 0.8.0. The publisher must supply their identity, contact details, the report-server operator and retention policy before publishing it as the app's policy.
+This draft covers the 0.17 Android source. Before publication the publisher must name the organization responsible for the app, its support and deletion contacts, the effective date, and the actual reporting operator, safeguards, purpose and retention period. The isolated preview has no reporting endpoint.
 
-Pocket processes recordings, photographs, document text, transcripts, summaries and conversations on the Android device. Their app-managed storage is encrypted and protected by the local PIN and Android Keystore. The app has no cloud inference service, advertising SDK or automatic analytics/crash-reporting integration.
+## Processing on the phone
 
-Network activity occurs for requested model/catalog downloads, user-started video URL imports, opening a model's source page, explicitly enabled local-network API use, and voluntary content reports. Download and video providers receive the network requests needed to serve the requested content. Do not describe all app network activity as model downloads only.
+Pocket records or imports audio at your request. It recognizes Russian and English speech, groups speakers, reads photographs, generates summaries and chat replies, and reads text aloud locally. It can index saved notes, transcripts and OCR text for local search. No cloud inference account, ad SDK, automatic analytics or automatic crash reporting is included.
 
-Web search is an optional chat tool, disabled by default and enabled only after
-a native confirmation. The local model decides when to search and generates
-queries from the conversation, attachments and previous tool results. Google,
-Brave, DuckDuckGo and fallback provider Bing receive these queries and the connection IP address.
-Queries can contain personal information, including details from local knowledge
-passages, even though the bridge does not upload full files, vectors or the
-complete chat. The consent dialog explains this broader scope. Search snippets,
-queries and the action history can be retained in the encrypted chat history.
-Engine caches stay in memory, with query logging disabled. A new chat or unlock
-session turns permission off. Opening an Internet source is an explicit
-external-browser action. See [built-in search](SEARCH.md) and [agent loop](AGENT.md).
+The microphone is used for recording and for making a personal voice. The camera is used to scan documents. Android's picker lets you select files or export destinations. A cloud-backed picker or sharing destination can transfer the files you select. Notifications and foreground services let you monitor recordings, downloads and other work you start. Some tasks can continue with the interface locked.
 
-The report action opens a review dialog. The user can edit the answer excerpt and add a comment. Only the reviewed excerpt, comment, selected category and app version are sent after pressing Send. Other conversation messages, recordings and documents are not attached automatically. Reports require HTTPS; redirects are not followed. Failed reports remain in the open dialog and are not silently queued for later transmission. The publisher must identify the receiving service, purpose, retention and deletion contact.
+**My voice** asks you to confirm that you own the voice or have permission. A microphone sample or a short excerpt from a chosen recording is processed locally. The enrollment flow holds the sample and proposed profile in memory. Saving stores one encrypted voice profile that can reproduce aspects of a voice. Replacing or deleting the profile leaves the original recording intact. Deleting the source recording does not delete the separately saved profile. Use the voice controls to remove it.
 
-Exports and clipboard actions are explicit user actions. Exported copies are outside Pocket's encryption and can be accessed by the chosen destination app. Enabling LAN API exposes the selected local model's HTTP API to network clients with the API token; the app warns that this transport has no TLS. It does not expose the recorder or document database.
+## Stored data and access
 
-Uninstalling or clearing application data removes the app's access to the encrypted vault. There is no cloud PIN recovery. Public and personal package IDs are separate installations; installing the public preview does not migrate the personal vault.
+Pocket protects its private audio and image files, chats, transcripts, notes and saved voice profile using local encryption, Android Keystore and encrypted databases. The six-digit PIN controls access. The UI is covered when you leave. By default, someone holding your unlocked phone can return without the PIN for one minute. The setting also offers immediate locking, 30 seconds and five minutes. Screen off, manual lock or process death ends the return window.
 
-Permissions: microphone for recording; camera for scanning; notifications and foreground services for visible recording, processing and model downloads; internet for the user-requested transfers described above. Android's document picker is used for file import and export.
+The optional knowledge index includes copies of passages, full-text search data, vectors and a bounded cache of query hashes and vectors. Edits and deletions are reconciled before retrieval. Clearing the index keeps original materials. Earlier chats and summaries can retain quotations after an original is removed. The embedded search tool has no external network listener.
 
-Personal knowledge is an optional chat tool. Its index contains copies of saved note/transcript/OCR passages, FTS search postings, vectors, and a bounded cache of query hashes and vectors inside SQLCipher. When connected, relevant passages are passed to the selected local chat model. Original edits and deletions are reconciled before lookup. Clearing the index preserves the original materials; deleting an original does not erase quotes already saved in chat history. The EmbeddingGemma download contacts Hugging Face for public model files only; queries, passages and vectors are not sent to it. The embedded MCP handler has no network listener or access for other applications.
+Deleting app data or uninstalling can permanently remove access to the encrypted vault. Android app backup is disabled and there is no cloud PIN reset. Different package IDs have separate data. Exported files and clipboard copies leave Pocket's protection. You control those copies through their destinations.
 
-The Play Data safety form must reflect the final SDKs and the voluntary report endpoint. Do not mark “no data collected” solely because inference is local: a submitted report contains user-selected text. Review Google Play's definitions and exceptions for the actual published configuration.
+## Network activity you initiate
 
+| Action | Information that can leave the device |
+| --- | --- |
+| Download a model or refresh a configured catalog | The provider receives the requested address, ordinary connection metadata and IP address. Downloading EmbeddingGemma does not transmit passages, queries or vectors. |
+| Import a video URL | The video service and its media hosts receive the requests needed to fetch the selected item. Audio processing takes place on the device. |
+| Enable Web search in Chat and ask a question | Embedded SearXNG queries Bing and Wikipedia for general searches, and Google News or Bing News for news. Providers see the public IP address and model-written queries. These can contain personal details from chat, attachments, earlier tool results and retrieved private passages. Whole files and complete chat histories are not attached automatically. |
+| Open a source, share or export | The browser, destination app or chosen provider receives the link or the content you select. Its own storage and network rules apply. |
+| Enable the LAN API | Clients with the API token can query the active language model over HTTP. This optional interface has no TLS and gives no direct access to recording or document databases. Use only on a trusted network. |
+| Send a voluntary content report in a configured edition | After review, the publisher receives a category, optional comment and app version. Chat includes the editable answer excerpt. Studio includes the area, summary or speech. There is no automatic audio, image, original text, profile, recording ID or chat-history attachment. A server can also see the connection IP address. |
 
-### Background search in 0.13.2
+Web search starts off, requires native confirmation and resets for a new chat or a locked session. Permission to use personal knowledge is separate. Enabling both tools can make information from private passages part of an Internet query. Search queries, results and tool activity can be retained in encrypted chat history. Providers can retain requests under their own policies. Opening linked pages is a separate action.
 
-Search uses embedded SearXNG feeds and public APIs without opening remote
-browser pages. No search cookies, provider local storage or third-party browser
-resources are created. Providers receive model-written queries and the public
-IP; queries can include private context selected by the model. Full chat/file
-objects are not attached. Search starts off for a new chat, requires native
-consent and stops on cancellation, consent revocation or vault lock.
+Reports require a configured HTTPS endpoint. Pocket follows no redirects and has no offline report queue. A failure leaves the form open for review while the app is unlocked. Do not include sensitive material in a comment or excerpt.
+
+## Publisher checklist
+
+Review the actual production build, permissions, libraries and report endpoint against the [Play Data safety definitions](https://support.google.com/googleplay/android-developer/answer/10787469). Describe recipients, retention, safeguards and deletion requests in the hosted policy. Local inference alone is insufficient to answer the disclosure questions. Test the real reporting, moderation and deletion paths before distribution.
