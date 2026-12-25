@@ -47,6 +47,12 @@ public final class LocalSummary {
             };
     private static final Pattern REFERENCE = MeetingNotes.REFERENCE;
     private static final int MARGIN = 64, MAX_OUTPUT = 1536, MIN_OUTPUT = 320, MAX_ATTEMPTS = 8;
+    private VideoSummaryEvidence.Span videoSpan;
+
+    private String selectionPrefix(boolean finalPass) {
+        return finalPass && videoSpan != null ? videoSpan.cachePrefix() : "";
+    }
+
     private String phase = "Конспект";
     private Progress runProgress = text -> {};
     private int reconnects;
@@ -263,7 +269,16 @@ public final class LocalSummary {
     private int tokens(String source, boolean finalPass, boolean compact, boolean repair)
             throws Exception {
         check();
-        String id = Digests.text(finalPass + "|" + compact + "|" + repair + "|" + source);
+        String id =
+                Digests.text(
+                        selectionPrefix(finalPass)
+                                + finalPass
+                                + "|"
+                                + compact
+                                + "|"
+                                + repair
+                                + "|"
+                                + source);
         Integer cached = tokenCache.get(id);
         if (cached != null) return cached;
         JSONObject rendered =
@@ -450,7 +465,8 @@ public final class LocalSummary {
         check();
         String id =
                 Digests.text(
-                        version(video)
+                        selectionPrefix(finalPass)
+                                + version(video)
                                 + (english ? "|en|" : "|")
                                 + context
                                 + "|"
@@ -585,7 +601,7 @@ public final class LocalSummary {
     }
 
     private VideoSummaryEvidence evidence(String source) throws Exception {
-        return new VideoSummaryEvidence(source, sources(source));
+        return new VideoSummaryEvidence(source, sources(source), videoSpan);
     }
 
     private final class Chunks {
@@ -630,16 +646,48 @@ public final class LocalSummary {
             }
         }
 
+        // Keep just the last full video window. If the last few turns would get
+        // a whole selection pass, redistribute complete turns across the pair.
+        // Meetings have structured notes and keep their original chunk boundaries.
+        private String previous;
+
+        private void seal(Progress progress) throws Exception {
+            String full = text.toString();
+            text.setLength(0);
+            if (!video) {
+                count = map(0, count, full, progress);
+                return;
+            }
+            if (previous != null) count = map(0, count, previous, progress);
+            previous = full;
+        }
+
+        private void finish(Progress progress) throws Exception {
+            String tail = text.toString();
+            text.setLength(0);
+            if (previous != null) {
+                int boundary = VideoSummaryEvidence.balance(previous, tail);
+                if (boundary > 0) {
+                    String left = previous.substring(0, boundary);
+                    String right = previous.substring(boundary) + tail;
+                    if (fits(right, false) && fits(left, false)) {
+                        previous = left;
+                        tail = right;
+                    }
+                }
+                count = map(0, count, previous, progress);
+                previous = null;
+            }
+            if (!tail.isEmpty()) count = map(0, count, tail, progress);
+        }
+
         private void add(String line, Progress progress, int depth) throws Exception {
             check();
             if (fits(text + line, false)) {
                 text.append(line);
                 return;
             }
-            if (text.length() > 0) {
-                count = map(0, count, text.toString(), progress);
-                text.setLength(0);
-            }
+            if (text.length() > 0) seal(progress);
             if (fits(line, false)) {
                 text.append(line);
                 return;
@@ -655,18 +703,26 @@ public final class LocalSummary {
     public String summarize(Progress progress) throws Exception {
         runProgress = progress;
         reconnects = 0;
+        videoSpan = null;
+        VideoSummaryEvidence.Span timeline = video ? new VideoSummaryEvidence.Span() : null;
         Chunks chunks = new Chunks();
         try (SummarySource.Reader reader = store.turns()) {
             String line;
-            while ((line = reader.next()) != null) chunks.offer(line, progress);
+            while ((line = reader.next()) != null) {
+                if (timeline != null) timeline.observe(line);
+                chunks.offer(line, progress);
+            }
             chunks.flush(progress);
         }
-        if (chunks.count == 0 && chunks.text.length() > 0 && fits(chunks.text.toString(), true)) {
+        if (chunks.previous == null
+                && chunks.count == 0
+                && chunks.text.length() > 0
+                && fits(chunks.text.toString(), true)) {
             report(progress, video ? "Итоговый конспект…" : "Итоговый протокол…");
             return generate(chunks.text.toString(), true, progress);
         }
-        if (chunks.text.length() > 0)
-            chunks.count = map(0, chunks.count, chunks.text.toString(), progress);
+        chunks.finish(progress);
+        videoSpan = timeline;
         if (chunks.count == 0) throw new IOException("В записи пока нет распознанной речи");
         int expected = chunks.count;
         for (int pass = 0; pass < 12; pass++) {
