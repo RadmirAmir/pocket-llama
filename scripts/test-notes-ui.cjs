@@ -320,6 +320,11 @@ module.exports = async function notesUI() {
         await page.locator('#noteSearch').fill('не найдено');
         await page.locator('.notes-empty').waitFor();
         check((await page.locator('.note-card').count()) === 0, 'no-results state');
+        check(
+          (await page.locator('.notes-empty h2').innerText()) ===
+            (language === 'en' ? 'No results' : 'Ничего не найдено'),
+          'localized empty search'
+        );
         await page.locator('#noteSearch').fill('old');
         await page.waitForTimeout(220);
         await page.locator('#noteSearch').fill('ЕЖИК');

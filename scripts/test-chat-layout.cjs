@@ -129,6 +129,14 @@ run(async (open) => {
       assert(await page.locator('#webBadge').isVisible());
     }
     assert.equal(await page.locator('#pending .remove').count(), 0);
+    await page.evaluate(() => PocketEvents({ type: 'boot', data: { messages: [] } }));
+    const prompts = page.locator('.suggestion');
+    for (let i = 0; i < (await prompts.count()); i++) {
+      await prompts.nth(i).click();
+      const value = await page.locator('#input').inputValue();
+      assert(value.length > 5);
+      assert.equal(/[\u0400-\u04ff]/.test(value), language === 'ru', language + ' prompt ' + i);
+    }
     await page.close();
   }
   assert.equal(
