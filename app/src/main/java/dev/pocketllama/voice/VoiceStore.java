@@ -311,8 +311,60 @@ public final class VoiceStore extends SQLiteOpenHelper {
         throw new IllegalArgumentException("Неизвестный формат");
     }
 
-    public JSONObject get(String id) throws JSONException {
-        return meeting(id, "SELECT * FROM meetings WHERE id=?");
+    /**
+     * Read status and its dependent flags at one SQLite snapshot. The UI needs source types.
+     * Keep import handles and full video URLs inside native open, download and export operations.
+     */
+    JSONObject studio(String id) throws JSONException {
+        return meeting(
+                id,
+                "SELECT id,title,created,samples,state,detail,progress,summary,summary_key,"
+                    + "diarize,expected,vad_done,speakers_done,asr_done,asr_engine,asr_language,diarization_engine,video_platform,video_url<>''"
+                    + " AS video,source_uri<>'' AS imported,(SELECT count(*) FROM turns WHERE"
+                    + " mid=m.id) AS turnCount,asr_done=0 AND EXISTS(SELECT 1 FROM parts WHERE"
+                    + " mid=m.id) AS hasParts,state='interrupted' AND EXISTS(SELECT 1 FROM notes"
+                    + " WHERE mid=m.id AND pass="
+                        + PENDING_SUMMARY
+                        + " AND idx=0 AND text IS NOT NULL) AS summaryPending"
+                        + " FROM meetings m WHERE m.id=?");
+    }
+
+    public String title(String id) {
+        return scalar(id, "SELECT title FROM meetings WHERE id=?");
+    }
+
+    String summary(String id) {
+        return scalar(id, "SELECT summary FROM meetings WHERE id=?");
+    }
+
+    public JSONObject summaryForIndex(String id) throws JSONException {
+        return meeting(id, "SELECT title,summary FROM meetings WHERE id=?");
+    }
+
+    String videoUrl(String id) {
+        return scalar(id, "SELECT video_url FROM meetings WHERE id=?");
+    }
+
+    boolean isVideo(String id) {
+        return "1".equals(scalar(id, "SELECT video_url<>'' FROM meetings WHERE id=?"));
+    }
+
+    boolean transcribed(String id) {
+        return "1".equals(scalar(id, "SELECT asr_done<>0 FROM meetings WHERE id=?"));
+    }
+
+    boolean videoForSummary(String id) throws IOException {
+        try (Cursor c =
+                getReadableDatabase()
+                        .rawQuery(
+                                "SELECT asr_done, video_url<>'', EXISTS(SELECT 1 FROM turns WHERE"
+                                    + " mid=m.id) FROM meetings m WHERE id=?",
+                                new String[] {id})) {
+            if (!c.moveToFirst()) throw new IOException("Запись не найдена");
+            if (c.getInt(0) == 0) throw new IOException("Сначала завершите распознавание");
+            if (c.getInt(2) == 0) throw new IOException("В записи не найдена речь для конспекта");
+            return c.getInt(1) != 0;
+        }
     }
 
     private JSONObject meeting(String id, String query) throws JSONException {
@@ -322,7 +374,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
         }
     }
 
-    private static JSONObject row(Cursor c) throws JSONException {
+    static JSONObject row(Cursor c) throws JSONException {
         JSONObject j = new JSONObject();
         for (int i = 0; i < c.getColumnCount(); i++) {
             if (c.getType(i) == Cursor.FIELD_TYPE_INTEGER) j.put(c.getColumnName(i), c.getLong(i));
@@ -331,16 +383,6 @@ public final class VoiceStore extends SQLiteOpenHelper {
             else j.put(c.getColumnName(i), c.getString(i));
         }
         return j;
-    }
-
-    public JSONArray list() throws JSONException {
-        JSONArray a = new JSONArray();
-        try (Cursor c =
-                getReadableDatabase()
-                        .rawQuery("SELECT * FROM meetings ORDER BY created DESC", null)) {
-            while (c.moveToNext()) a.put(row(c));
-        }
-        return a;
     }
 
     private static final String ACTIVE =
@@ -534,7 +576,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            JSONObject row = get(id);
+            JSONObject row = meeting(id, "SELECT state,summary_key FROM meetings WHERE id=?");
             if (!"summarizing".equals(row.optString("state")))
                 throw new IOException("Задача прервана");
             String pending = note(id, PENDING_SUMMARY, 0);

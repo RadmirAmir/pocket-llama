@@ -27,26 +27,21 @@ public final class VoiceQueries {
     }
 
     public JSONObject meeting(String id, boolean detail) throws Exception {
-        JSONObject job = store.get(id);
+        JSONObject job = store.studio(id);
         String summary = job.optString("summary");
-        boolean video = !job.optString("video_url").isEmpty();
+        boolean video = job.optInt("video") != 0;
+        job.put("video", video);
         job.put(
                 "summaryNeedsUpdate",
                 video
                         && !summary.isEmpty()
                         && !job.optString("summary_key").startsWith(videoPrefix));
-        job.put("imported", video || !job.optString("source_uri").isEmpty());
-        job.remove("source_uri");
+        job.put("imported", video || job.optInt("imported") != 0);
         job.remove("summary_key");
         job.put("summaryTag", summary.length() + ":" + summary.hashCode());
         job.put("has_summary", !summary.isEmpty());
-        job.put(
-                "summaryPending",
-                !summary.isEmpty()
-                        && "interrupted".equals(job.optString("state"))
-                        && store.summaryPending(id));
-        job.put("turnCount", countTurns(id, ""));
-        job.put("hasParts", job.optInt("asr_done") == 0 && store.hasParts(id));
+        job.put("summaryPending", !summary.isEmpty() && job.optInt("summaryPending") != 0);
+        job.put("hasParts", job.optInt("hasParts") != 0);
         if (detail) job.put("names", store.speakers(id).json());
         else job.remove("summary");
         return job;

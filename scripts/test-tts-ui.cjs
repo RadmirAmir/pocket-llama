@@ -71,7 +71,6 @@ const server = http.createServer((req, res) => {
               id: 'video',
               title: 'Новая выставка',
               video: true,
-              video_url: 'https://youtu.be/test123',
               video_platform: 'YouTube'
             },
             { ...common, id: 'draft', title: 'Черновик', has_summary: false, summary: '' }

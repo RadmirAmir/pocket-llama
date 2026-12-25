@@ -29,7 +29,7 @@ final class ChatSource {
         } else if (kind.equals("voice")) {
             try (dev.pocketllama.voice.VoiceStore voices =
                     new dev.pocketllama.voice.VoiceStore(context)) {
-                voices.get(id);
+                voices.currentState(id);
             }
             JSONObject location = hit.optJSONObject("location");
             intent =

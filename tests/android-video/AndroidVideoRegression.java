@@ -244,13 +244,15 @@ public final class AndroidVideoRegression {
             }
             try (VoiceStore store = new VoiceStore(legacy)) {
                 check(
-                        store.get(pending).getString("asr_engine").equals(VoiceStore.CURRENT_ASR),
+                        MeetingRows.read(store, pending)
+                                .getString("asr_engine")
+                                .equals(VoiceStore.CURRENT_ASR),
                         "pending job uses v4");
                 check(
-                        store.get(id).getString("asr_engine").equals("legacy"),
+                        MeetingRows.read(store, id).getString("asr_engine").equals("legacy"),
                         "old transcript keeps engine marker");
                 check(
-                        store.get(partial).getString("asr_engine").equals("legacy")
+                        MeetingRows.read(store, partial).getString("asr_engine").equals("legacy")
                                 && store.partDone(partial, 0),
                         "empty checkpoint remains legacy");
                 boolean legacyBlocked = false;
@@ -264,13 +266,15 @@ public final class AndroidVideoRegression {
                         "cross-engine checkpoint needs an explicit restart");
                 store.prepareRecognition(partial, true, 0, null, true, "en");
                 check(
-                        store.get(partial).getString("asr_engine").equals(VoiceStore.CURRENT_ASR)
+                        MeetingRows.read(store, partial)
+                                        .getString("asr_engine")
+                                        .equals(VoiceStore.CURRENT_ASR)
                                 && !store.partDone(partial, 0),
                         "explicit restart uses v4");
                 check(
                         store.getWritableDatabase().getVersion() == 4,
                         "v" + old + " upgrades to schema 4");
-                JSONObject row = store.get(id);
+                JSONObject row = MeetingRows.read(store, id);
                 check(
                         row.getString("diarization_engine").equals("cam++"),
                         "legacy speaker engine preserved");
@@ -301,7 +305,7 @@ public final class AndroidVideoRegression {
                                     + " words");
                 }
                 check(
-                        store.get(id).getString("state").equals("interrupted"),
+                        MeetingRows.read(store, id).getString("state").equals("interrupted"),
                         "summary recovery releases the worker slot");
                 String video = store.create("Новый ролик", false, 0);
                 ContentValues meta = new ContentValues();
@@ -321,10 +325,10 @@ public final class AndroidVideoRegression {
                 check(rejected, "ASR cannot overlap another video job");
                 store.recover(legacy, false);
                 check(
-                        store.get(video).getString("state").equals("interrupted"),
+                        MeetingRows.read(store, video).getString("state").equals("interrupted"),
                         "dead downloader becomes resumable");
                 check(
-                        store.get(id).getString("title").contains("Старая"),
+                        MeetingRows.read(store, id).getString("title").contains("Старая"),
                         "recovery preserves existing recording");
                 store.startJob(video, "downloading");
                 store.videoMetadata(
@@ -337,11 +341,12 @@ public final class AndroidVideoRegression {
                         projected.length() == 3
                                 && url.equals(projected.getString("video_url"))
                                 && projected.getLong("video_duration") == 3025
-                                && store.get(video).getString("title").length() == 119,
+                                && MeetingRows.read(store, video).getString("title").length()
+                                        == 119,
                         "narrow metadata and intact Unicode title");
                 store.videoReady(video, samples);
                 VoiceExportRegression.video(legacy, store, video, url);
-                JSONObject ready = store.get(video);
+                JSONObject ready = MeetingRows.read(store, video);
                 check(
                         !store.anyBusy()
                                 && ready.getLong("samples") == samples
@@ -352,13 +357,18 @@ public final class AndroidVideoRegression {
             }
             try (VoiceStore store = new VoiceStore(legacy)) {
                 check(
-                        store.get(id).getString("summary").equals("Сохранённый конспект"),
+                        MeetingRows.read(store, id)
+                                .getString("summary")
+                                .equals("Сохранённый конспект"),
                         "upgraded database reopens with same key");
             }
         }
         try (VoiceStore store = new VoiceStore(c)) {
             check(store.getWritableDatabase().getVersion() == 4, "fresh schema 4 opens");
-            check(store.list().length() == 0, "fresh database starts empty");
+            check(
+                    new VoiceQueries(store, "test").library("", 100).getJSONArray("items").length()
+                            == 0,
+                    "fresh database starts empty");
         }
         check(
                 !new String(

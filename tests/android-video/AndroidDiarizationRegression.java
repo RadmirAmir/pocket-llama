@@ -113,8 +113,8 @@ public final class AndroidDiarizationRegression {
         VoiceQueries q = new VoiceQueries(store, "test");
         check(
                 q.meeting(id, true).getBoolean("summaryPending")
-                        && store.get(id).getString("summary").startsWith("Old")
-                        && store.get(id).getString("summary_key").equals("old"),
+                        && MeetingRows.read(store, id).getString("summary").startsWith("Old")
+                        && MeetingRows.read(store, id).getString("summary_key").equals("old"),
                 "cancel preserved prior text and signature");
         store.startJob(id, "summarizing");
         store.prepareSummary(id, "new", false);
@@ -125,19 +125,20 @@ public final class AndroidDiarizationRegression {
         } catch (IOException expected) {
         }
         check(
-                store.get(id).getString("summary").startsWith("Old") && store.summaryPending(id),
+                MeetingRows.read(store, id).getString("summary").startsWith("Old")
+                        && store.summaryPending(id),
                 "stale publication rolled back");
         store.prepareSummary(id, "new", true);
         check(
                 store.note(id, 0, 0) == null
-                        && store.get(id).getString("summary").startsWith("Old"),
+                        && MeetingRows.read(store, id).getString("summary").startsWith("Old"),
                 "restart kept accepted summary");
         store.publishSummary(id, "new", "New text [#2]");
         check(
                 !store.summaryPending(id)
-                        && store.get(id).getString("summary").equals("New text [#2]")
-                        && store.get(id).getString("summary_key").equals("new")
-                        && store.get(id).getString("state").equals("done"),
+                        && MeetingRows.read(store, id).getString("summary").equals("New text [#2]")
+                        && MeetingRows.read(store, id).getString("summary_key").equals("new")
+                        && MeetingRows.read(store, id).getString("state").equals("done"),
                 "publish text and key together");
         store.delete(context, id);
     }
@@ -186,6 +187,33 @@ public final class AndroidDiarizationRegression {
                 snapshot.getString("summaryTag").equals(detail.getString("summaryTag"))
                         && detail.getInt("turnCount") == 103,
                 "consistent compact and full projections");
+        check(
+                !detail.has("title_fold")
+                        && !snapshot.has("heartbeat")
+                        && !detail.has("source_uri")
+                        && !snapshot.getBoolean("video")
+                        && !snapshot.getBoolean("hasParts")
+                        && MeetingRows.checkProjections(store, id)
+                        && "Резюме моста".equals(store.title(id)),
+                "bounded detail and worker projections");
+        values.clear();
+        values.put("video_url", "https://example.org/watch?v=synthetic-private");
+        values.put("summary", "world");
+        store.update(id, values);
+        org.json.JSONObject updated = q.meeting(id, false);
+        check(
+                updated.getBoolean("summaryNeedsUpdate")
+                        && updated.getBoolean("video")
+                        && !updated.has("video_url")
+                        && !updated.toString().contains("synthetic-private")
+                        && !updated.getString("summaryTag").equals(snapshot.getString("summaryTag"))
+                        && MeetingRows.checkProjections(store, id),
+                "source URL stays native and a same-length summary replacement invalidates the"
+                    + " view");
+        values.clear();
+        values.put("video_url", "");
+        values.put("summary", "hello");
+        store.update(id, values);
         check(
                 q.turns(id, "", 0).getJSONArray("turns").length() == 100
                         && q.turns(id, "", 100).getJSONArray("turns").length() == 3,
@@ -316,15 +344,15 @@ public final class AndroidDiarizationRegression {
                             && turns.getCount() == 1
                             && turns.moveToFirst()
                             && "first".equals(turns.getString(4))
-                            && store.get(id).getInt("asr_done") == 0,
+                            && MeetingRows.read(store, id).getInt("asr_done") == 0,
                     "failure after turn rebuild rolls back to earlier checkpoint");
         }
         store.finishRecognition(id);
         try (Cursor turns = store.turns(id)) {
             check(
                     turns.getCount() == 2
-                            && store.get(id).getInt("asr_done") == 1
-                            && "done".equals(store.get(id).getString("state")),
+                            && MeetingRows.read(store, id).getInt("asr_done") == 1
+                            && "done".equals(MeetingRows.read(store, id).getString("state")),
                     "retry commits turns and job state together");
         }
         store.delete(context, id);
@@ -338,7 +366,7 @@ public final class AndroidDiarizationRegression {
             checkWorkBatches(context, store);
             String id = store.create("Speaker regression", true, 0);
             check(
-                    store.get(id)
+                    MeetingRows.read(store, id)
                             .getString("diarization_engine")
                             .equals(SpeakerDiarization.NEMOTRON),
                     "new jobs select Nemotron");
@@ -346,7 +374,7 @@ public final class AndroidDiarizationRegression {
             store.speakerSegments(
                     id, SpeakerDiarization.segments(new double[] {0, 1, 0, .5, 2, 7}, 32000));
             check(
-                    store.get(id).getInt("speakers_done") == 1,
+                    MeetingRows.read(store, id).getInt("speakers_done") == 1,
                     "speaker map and checkpoint committed together");
             check(store.speakerAt(id, 100) == 1, "first native channel becomes speaker one");
             check(
@@ -398,7 +426,8 @@ public final class AndroidDiarizationRegression {
                     "changing diarization without restart preserves saved words and notes");
             store.prepareRecognition(id, true, 0, null, false, "en");
             check(
-                    store.get(id).getString("asr_language").equals("ru") && store.partDone(id, 0),
+                    MeetingRows.read(store, id).getString("asr_language").equals("ru")
+                            && store.partDone(id, 0),
                     "resume keeps original job locale");
             store.flag(id, "asr_done", true);
             store.editTurn(id, 1, 2, "Corrected");
@@ -415,17 +444,17 @@ public final class AndroidDiarizationRegression {
             }
             store.prepareRecognition(id, true, 0, null, true, "en");
             check(
-                    store.get(id).getString("asr_language").equals("en")
+                    MeetingRows.read(store, id).getString("asr_language").equals("en")
                             && !store.speakers(id).get(1).equals("Один"),
                     "confirmed restart clears speaker edits and assigns current locale");
             check(
                     !store.partDone(id, 0)
                             && store.speakerAt(id, 100) == 0
-                            && store.get(id).getInt("speakers_done") == 0,
+                            && MeetingRows.read(store, id).getInt("speakers_done") == 0,
                     "restart clears both word and speaker checkpoints");
             store.prepareRecognition(id, true, 2, SpeakerDiarization.LEGACY, false, "en");
             check(
-                    store.get(id).getString("diarization_engine").equals("cam++"),
+                    MeetingRows.read(store, id).getString("diarization_engine").equals("cam++"),
                     "explicit CAM++ comparison supported");
             store.embedding(id, 0, 0, 1000, new float[] {1});
             ContentValues v = new ContentValues();
@@ -454,7 +483,8 @@ public final class AndroidDiarizationRegression {
             check(failed, "Nemotron never pretends to enforce a fixed speaker count");
             store.speakerSegments(id, Collections.emptyList());
             check(
-                    store.get(id).getInt("speakers_done") == 1 && store.speakerAt(id, 100) == 0,
+                    MeetingRows.read(store, id).getInt("speakers_done") == 1
+                            && store.speakerAt(id, 100) == 0,
                     "silence persists as completed empty map");
             store.delete(context, id);
             try (Cursor c =

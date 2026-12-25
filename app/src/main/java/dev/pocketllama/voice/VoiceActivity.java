@@ -487,10 +487,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             case "openVideo":
                 prepare(
                         request,
-                        () ->
-                                VideoUrl.at(
-                                        store.get(id).optString("video_url"),
-                                        a.optLong("position")),
+                        () -> VideoUrl.at(store.videoUrl(id), a.optLong("position")),
                         this::openUrl);
                 return;
             case "importAudio":
@@ -514,7 +511,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             case "export":
                 prepare(
                         request,
-                        () -> store.get(id).optString("title", I18n.t("Запись")),
+                        () -> store.title(id),
                         title -> showExport(id, title, a.optString("format", "md")));
                 return;
             case "licenses":
@@ -655,7 +652,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     }
 
     private void editable(String id) throws Exception {
-        if (store.anyBusy() || store.get(id).optInt("asr_done") == 0)
+        if (store.anyBusy() || !store.transcribed(id))
             throw new IOException(I18n.t("Исправления доступны после завершения распознавания"));
     }
 
@@ -671,8 +668,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                     () -> {
                         jobs.requireIdle();
                         if (clip) validateSampleSource(id);
-                        if (a.optBoolean("summary"))
-                            a.put("text", store.get(id).optString("summary", ""));
+                        if (a.optBoolean("summary")) a.put("text", store.summary(id));
                         return a;
                     },
                     args -> {
@@ -715,7 +711,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     }
 
     private void validateSampleSource(String id) throws Exception {
-        if (!store.get(id).optString("video_url").isEmpty()) throw new IOException();
+        if (store.isVideo(id)) throw new IOException();
     }
 
     private byte[] voiceSample(String id, long offset) throws Exception {

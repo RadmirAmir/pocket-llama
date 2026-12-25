@@ -265,7 +265,7 @@ function fixture() {
             }
             q.empty = false;
             Object.assign(q.meeting, {
-              video_url: a.url,
+              video: true,
               video_platform: 'YouTube',
               video_stage: 'queued',
               state: 'downloading',

@@ -83,7 +83,7 @@ public final class RagSources {
                         notes.getReadableDatabase()
                                 .rawQuery(
                                         "SELECT id,title,body FROM personal_notes WHERE deleted=0"
-                                            + " ORDER BY id",
+                                                + " ORDER BY id",
                                         new String[0])) {
             while (c.moveToNext()) {
                 check.run();
@@ -261,17 +261,19 @@ public final class RagSources {
                 }
             else if (kind.equals("voice"))
                 try (VoiceStore voice = new VoiceStore(context)) {
-                    JSONObject meeting = voice.get(id);
-                    source =
-                            loc.optString("section").equals("summary")
-                                    ? text(
-                                            "voice",
-                                            id,
-                                            ":summary",
-                                            meeting.optString("title"),
-                                            meeting.optString("summary"),
-                                            new JSONObject().put("section", "summary"))
-                                    : transcript(voice, id, meeting.optString("title"));
+                    if (loc.optString("section").equals("summary")) {
+                        JSONObject meeting = voice.summaryForIndex(id);
+                        source =
+                                text(
+                                        "voice",
+                                        id,
+                                        ":summary",
+                                        meeting.optString("title"),
+                                        meeting.optString("summary"),
+                                        new JSONObject().put("section", "summary"));
+                    } else {
+                        source = transcript(voice, id, voice.title(id));
+                    }
                 }
             else {
                 JSONObject page = new PhotoStore(context).forLocalIndex(id);

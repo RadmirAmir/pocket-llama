@@ -94,7 +94,7 @@ final class StudioJobs {
         requireIdle();
         if (config.load().modelName.isEmpty())
             throw new IOException(I18n.t("Добавьте модель для конспектов в Настройках"));
-        if (store.get(id).optInt("asr_done") == 0)
+        if (!store.transcribed(id))
             throw new IOException(I18n.t("Сначала завершите распознавание"));
         launch(
                 id,

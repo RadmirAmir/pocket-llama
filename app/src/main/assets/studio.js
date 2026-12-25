@@ -399,7 +399,7 @@
   function renderVideoSource() {
     var host = $('videoSource'),
       m = meeting;
-    host.hidden = !(m && m.video_url);
+    host.hidden = !(m && m.video);
     host.textContent = '';
     if (host.hidden) return;
     var line = el('div', 'source-platform');
@@ -522,12 +522,12 @@
         button(
           m.asr_done
             ? _t('Продолжить конспект')
-            : m.video_url && !m.samples
+            : m.video && !m.samples
               ? _t('Повторить импорт')
               : _t('Продолжить распознавание'),
           'text-button',
           function () {
-            m.asr_done ? startSummary() : m.video_url && !m.samples ? startProcess() : processSheet();
+            m.asr_done ? startSummary() : m.video && !m.samples ? startProcess() : processSheet();
           },
           'reload'
         )
@@ -581,7 +581,7 @@
           '',
           previous
             ? _t('Предыдущий конспект')
-            : m.video_url
+            : m.video
               ? _t('Главное из видео')
               : _t('Главное из разговора')
         )
@@ -636,7 +636,7 @@
       );
       return;
     }
-    if (m.video_url && !m.samples) {
+    if (m.video && !m.samples) {
       panelEmpty(
         host,
         'link',
@@ -1861,7 +1861,7 @@
     if (
       screen !== 'detail' ||
       !meeting ||
-      meeting.video_url ||
+      meeting.video ||
       busyState(meeting.state) ||
       !(meeting.samples >= 48000)
     )

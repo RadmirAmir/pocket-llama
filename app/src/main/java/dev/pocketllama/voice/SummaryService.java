@@ -7,7 +7,6 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
-import android.database.Cursor;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -23,8 +22,6 @@ import dev.pocketllama.core.ServerConfig;
 import dev.pocketllama.core.SummaryProfile;
 import dev.pocketllama.photo.PhotoStore;
 import dev.pocketllama.security.Vault;
-
-import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.List;
@@ -147,19 +144,13 @@ public final class SummaryService extends Service {
 
     private void generate(VoiceStore store, boolean restart) throws Exception {
         check();
-        JSONObject job = store.get(id);
-        if (job.getInt("asr_done") == 0) throw new IOException("Сначала завершите распознавание");
-        try (Cursor turns = store.turns(id)) {
-            if (!turns.moveToFirst())
-                throw new IOException("В записи не найдена речь для конспекта");
-        }
+        boolean video = store.videoForSummary(id);
         ConfigStore settings = new ConfigStore(this);
         ServerConfig config = settings.load();
         if (config.modelName.isEmpty())
             throw new IOException("Для конспекта импортируйте GGUF на главном экране");
         int context = SummaryProfile.context(config.contextPerSlot);
-        boolean video = !job.optString("video_url").isEmpty(),
-                english = I18n.language().equals("en");
+        boolean english = I18n.language().equals("en");
         String signature =
                 LocalSummary.version(video)
                         + (video ? "|video|" : "|meeting|")
