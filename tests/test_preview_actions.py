@@ -132,6 +132,28 @@ class PreviewActions(unittest.TestCase):
                 trace.assert_called_once()
                 shell.assert_not_called()
 
+    @patch('time.sleep')
+    def test_await_actual_widget_in_focused_webview(self, pause):
+        dock = {'package': probe.PACKAGE, 'resource-id': 'notesDock'}
+        button = dict(dock, **{'resource-id': 'newNote', 'enabled': 'true'})
+        other = dict(button, package='other')
+        with patch.object(probe, 'snapshot', side_effect=([dock, other], [button])) as snapshots, \
+                patch.object(probe, 'shell') as shell:
+            self.assertEqual(probe.find('new note', probe.matches('newNote')), button)
+            self.assertEqual([c.kwargs for c in snapshots.call_args_list],
+                             [{'compressed': False}, {'compressed': True}])
+            shell.assert_not_called()
+        with patch.object(probe, 'snapshot', return_value=[dock, other]), \
+                patch.object(probe, 'shell') as shell:
+            with self.assertRaisesRegex(AssertionError, 'Missing new note'):
+                probe.find('new note', probe.matches('newNote'), 2)
+            shell.assert_not_called()
+        ready = 'mCurrentFocus=Window{abc u0 ' + probe.PACKAGE + '/dev.pocketllama.notes.NotesActivity}'
+        for dump in (ready, ready.replace(probe.PACKAGE, 'other'), ready.replace('Notes', 'OtherNotes'),
+                     ready.replace('mCurrentFocus', 'mFocusedApp')):
+            with patch.object(probe, 'shell', return_value=dump):
+                self.assertEqual(probe.focused_activity('NotesActivity'), dump == ready)
+
     def test_camera_positions(self):
         self.assertTrue(probe.camera_separated('[32,66][700,520]', '[20,660][760,770]', False))
         self.assertTrue(probe.camera_separated('[10,80][500,410]', '[510,260][740,390]', True))

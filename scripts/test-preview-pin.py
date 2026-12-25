@@ -168,8 +168,11 @@ def tap(node):
 
 def find(label, match, tries=7):
     waited = False
-    for _ in range(tries):
-        nodes=snapshot()
+    # A WebView may expose a group before its virtual controls. The compact
+    # tree asks for actionable descendants without decorative parents. Never
+    # infer a control's location from its container or retry an input event.
+    for attempt in range(tries):
+        nodes = snapshot(compressed=attempt % 2 == 1)
         for node in nodes:
             if node.get('package')==PACKAGE and match(node):
                 return node
@@ -327,9 +330,22 @@ def scanner():
     print('PASS Camera2 resume, page 2 with edges, document, gallery and Back',flush=True)
 
 
+def focused_activity(name):
+    window = shell('dumpsys', 'window')
+    return any('mCurrentFocus=' in line and PACKAGE + '/' in line and line.rstrip('} ').endswith('.' + name)
+               for line in window.splitlines())
+
+
 def notes():
     tap(find('notes tab',matches('navNotes','Notes','Заметки')))
     await_activity('NotesActivity')
+    # onResume may run before the previous Activity loses focus.
+    for _ in range(32):
+        if focused_activity('NotesActivity'):
+            break
+        time.sleep(.25)
+    else:
+        raise AssertionError('Notes did not take focus')
     new_note=matches('newNote','New note','Новая заметка')
     tap(find('new note',new_note))
     def body(node):
@@ -408,10 +424,7 @@ def chat_back():
     stable = 0
     hid_keyboard = False
     for _ in range(20):
-        window = shell('dumpsys', 'window')
-        focus = any('mCurrentFocus=' in line and PACKAGE + '/' in line and 'ChatActivity' in line
-                    for line in window.splitlines())
-        if not focus:
+        if not focused_activity('ChatActivity'):
             stable = 0
             time.sleep(.25)
             continue
