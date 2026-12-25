@@ -43,6 +43,43 @@ def package_assets(archive, assets):
             raise SystemExit('Retired scanner asset in APK input: ' + str(relative))
         archive.write(asset, 'assets/' + relative.as_posix(), compress_type=zipfile.ZIP_STORED if asset.suffix=='.gguf' else zipfile.ZIP_DEFLATED)
 
+def runtime_jars(root):
+    speech = json.loads((root / 'speech-runtime.lock.json').read_bytes())
+    files = list(speech['files'])
+    for name in ('scanner', 'security'):
+        lock = json.loads((root / f'{name}-runtime.lock.json').read_bytes())
+        for artifact in lock['artifacts']:
+            files.extend(artifact['files'])
+    return [root / item['path'] for item in files if item['path'].endswith('.jar')]
+
+
+def compile_app(build, package, info, jdk, tools, android, jars):
+    """Compile the same resources, app sources and DEX for the SDK build and minSdk probe."""
+    suffix = '.exe' if os.name == 'nt' else ''
+    build.mkdir(parents=True, exist_ok=True)
+    # Regenerate staging directories to avoid silently including stale classes or dex files.
+    for subdir in ('generated', 'classes', 'dex'):
+        target = build / subdir
+        if target.exists(): shutil.rmtree(target)
+        target.mkdir()
+    manifest = build / 'AndroidManifest.xml'
+    manifest_text = (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
+    manifest_text = manifest_text.replace('<manifest ', '<manifest package="'+package+'" ', 1)
+    manifest.write_text(manifest_text, encoding='utf-8')
+    aapt = tools / ('aapt2'+suffix)
+    run(aapt, 'compile', '--dir', ROOT / 'app/src/main/res', '-o', build / 'resources.zip')
+    run(aapt, 'link', '-o', build / 'resources.ap_', '-I', android, '--manifest', manifest,
+        '--java', build / 'generated', '--custom-package', 'dev.pocketllama', '--min-sdk-version', '29', '--target-sdk-version', '36',
+        '--version-code', str(info['versionCode']), '--version-name', info['versionName'], build / 'resources.zip')
+    classpath = os.pathsep.join([str(android), *map(str, jars)])
+    java, javac = jdk / 'bin' / ('java'+suffix), jdk / 'bin' / ('javac'+suffix)
+    sources = source_files(ROOT / 'app/src/main/java', '*.java') + source_files(build / 'generated', '*.java')
+    run(javac, '--release', '11', '-encoding', 'UTF-8', '-cp', classpath, '-d', build / 'classes', *sources)
+    classes = package_classes(build)
+    run(java, '-cp', tools / 'lib/d8.jar', 'com.android.tools.r8.D8', '--release', '--min-api', '29',
+        '--lib', android, '--output', build / 'dex', classes, *jars)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sdk', default=os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME'))
@@ -109,29 +146,9 @@ def main():
         if not path.is_file() or path.stat().st_size != item['bytes'] or hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
             parser.error('Scanner runtime mismatch: run python3 scripts/prepare-scanner.py: ' + item['path'])
     build = ROOT / 'build' / ('sdk-apk-'+args.channel) 
-    build.mkdir(parents=True, exist_ok=True)
-    # Regenerate staging directories to avoid silently including stale classes or dex files.
-    for subdir in ('generated', 'classes', 'dex'):
-        target = build / subdir
-        if target.exists(): shutil.rmtree(target)
-        target.mkdir()
-    manifest = build / 'AndroidManifest.xml'
-    manifest_text = (ROOT / 'app/src/main/AndroidManifest.xml').read_text()
-    manifest_text = manifest_text.replace('<manifest ', '<manifest package="'+package+'" ', 1)
-    manifest.write_text(manifest_text)
+    compile_app(build, package, info, jdk, tools, android, runtime_jars(ROOT))
     aapt = tools / ('aapt2'+suffix)
-    run(aapt, 'compile', '--dir', ROOT / 'app/src/main/res', '-o', build / 'resources.zip')
-    run(aapt, 'link', '-o', build / 'resources.ap_', '-I', android, '--manifest', manifest,
-        '--java', build / 'generated', '--custom-package', 'dev.pocketllama', '--min-sdk-version', '29', '--target-sdk-version', '36',
-        '--version-code', str(info['versionCode']), '--version-name', info['versionName'], build / 'resources.zip')
-    jars = [ROOT / 'app/libs/onnxruntime-android-1.23.2.jar', ROOT / 'app/libs/opencv-4.12.0.jar', ROOT / 'app/libs/jsoup-1.21.2.jar'] + [ROOT / item['path'] for artifact in json.loads((ROOT / 'security-runtime.lock.json').read_text())['artifacts'] for item in artifact['files'] if item['path'].endswith('.jar')]
-    classpath = os.pathsep.join([str(android), *map(str, jars)])
-    java, javac = jdk / 'bin' / ('java'+suffix), jdk / 'bin' / ('javac'+suffix)
-    sources = source_files(ROOT / 'app/src/main/java', '*.java') + source_files(build / 'generated', '*.java')
-    run(javac, '--release', '11', '-encoding', 'UTF-8', '-cp', classpath, '-d', build / 'classes', *sources)
-    classes = package_classes(build)
-    run(java, '-cp', tools / 'lib/d8.jar', 'com.android.tools.r8.D8', '--release', '--min-api', '29',
-        '--lib', android, '--output', build / 'dex', classes, *jars)
+    java = jdk / 'bin' / ('java'+suffix)
     unsigned = build / 'unsigned.apk'
     shutil.copyfile(build / 'resources.ap_', unsigned)
     with zipfile.ZipFile(unsigned, 'a', compression=zipfile.ZIP_DEFLATED) as z:

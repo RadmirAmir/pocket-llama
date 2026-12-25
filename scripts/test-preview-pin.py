@@ -186,7 +186,7 @@ def matches(*labels):
     return lambda n: any(v in allowed for v in strings(n))
 
 
-def reader():
+def open_reader_and_back():
     assert any(shell('getprop', key)=='1' for key in ('ro.kernel.qemu','ro.boot.qemu'))
     tap(find('standalone editor',matches('openSpeech','Read aloud','Озвучить текст')))
     find('text input',lambda n: n.get('class','').endswith('EditText') or matches('speechInput','Text to read aloud','Текст для озвучки')(n))
@@ -195,6 +195,10 @@ def reader():
     find('library after system back',matches('openSpeech','Read aloud','Озвучить текст'))
     await_activity('VoiceActivity')
     print('PASS Android system Back returned to library on API',shell('getprop','ro.build.version.sdk'),flush=True)
+
+
+def reader():
+    open_reader_and_back()
     tap(find('reader after system back',matches('openSpeech','Read aloud','Озвучить текст')))
     tap(find('add voice',matches('Create my voice','Создать мой голос','+ Mine','+ Мой','+Mine','+Мой')))
     button=matches('voiceCreate','Record 5 seconds','Записать 5 секунд')
@@ -417,7 +421,7 @@ def chat():
     print('PASS installed chat, encrypted draft, Home, toolbar and system Back', flush=True)
 
 
-def main():
+def first_launch():
     if not any(shell('getprop', key) == '1' for key in ['ro.kernel.qemu', 'ro.boot.qemu']):
         raise SystemExit('Only an Android emulator is allowed')
     if shell('pm', 'list', 'packages', PACKAGE):
@@ -433,7 +437,13 @@ def main():
     enter(pin)
     await_activity('VoiceActivity')
     pid = shell('pidof', PACKAGE)
-    assert pid.isdecimal(), 'Missing app process'
+    if not pid.isdecimal():
+        raise AssertionError('Missing app process')
+    return pid, pin
+
+
+def main():
+    pid, pin = first_launch()
     time.sleep(2)
     background(3)
     launch('VoiceActivity')

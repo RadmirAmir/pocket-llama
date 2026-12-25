@@ -323,6 +323,47 @@ jobs:
           name: search-runtime-evidence
           path: build/search-android/evidence/
 
+  min-sdk:
+    name: Android 10 PIN and Studio
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Prepare pinned Java dependencies and SQLCipher
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          python3 scripts/prepare-security.py
+          python3 scripts/prepare-scanner.py
+          PYTHONPATH=scripts python3 -c "import runpy; runpy.run_path('scripts/prepare-runtime.py')['prepare_onnx']()"
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise minimum SDK on a disposable package with real screens and encrypted storage
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 scripts/test-android10.py
+
   llm-runtime:
     name: Local Qwen and Android CPU worker
     if: >-
@@ -382,7 +423,7 @@ jobs:
           script: python3 scripts/test-llm-android.py
 
   publish-mobile-preview:
-    needs: [host, frontend, android, search-runtime, speech-runtime, llm-runtime]
+    needs: [host, frontend, android, min-sdk, search-runtime, speech-runtime, llm-runtime]
     if: >-
       github.event_name == 'push' &&
       github.repository == 'RadmirAmir/pocket-llama' &&
