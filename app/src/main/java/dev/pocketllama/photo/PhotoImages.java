@@ -58,15 +58,8 @@ public final class PhotoImages {
                     int w = info.getSize().getWidth(), h = info.getSize().getHeight();
                     if (w < 1 || h < 1 || (long) w * h > 200000000)
                         throw new IllegalArgumentException("Слишком большое фото");
-                    double scale =
-                            Math.min(
-                                    1,
-                                    Math.min(
-                                            (double) side / Math.max(w, h),
-                                            Math.sqrt(12000000. / ((double) w * h))));
-                    decoder.setTargetSize(
-                            Math.max(1, (int) Math.round(w * scale)),
-                            Math.max(1, (int) Math.round(h * scale)));
+                    int[] fitted = ScanGeometry.fit(w, h, side);
+                    decoder.setTargetSize(fitted[0], fitted[1]);
                     decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
                 });
     }

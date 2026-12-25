@@ -7,6 +7,11 @@ public final class ScannerCoreTests {
  static int checks;interface Work{void run()throws Exception;}static void ok(boolean value,String message){if(!value)throw new AssertionError(message);checks++;}static void fails(Work w)throws Exception{try{w.run();throw new AssertionError("must fail");}catch(IOException|IllegalArgumentException|JSONException e){checks++;}}
  public static void main(String[] args)throws Exception {
   ScanGeometry.validate(ScanGeometry.full());ok(Math.abs(ScanGeometry.area(ScanGeometry.full())-1)<1e-12,"full area");ok(Arrays.equals(ScanGeometry.size(ScanGeometry.full(),3000,4000),new int[]{3000,4000}),"full size");ok(ScanGeometry.size(ScanGeometry.full(),12000,16000)[1]==4000,"pixel bound");
+  for(int[] source:new int[][]{{4001,3800},{3800,4001},{3000,4000},{1,15000},{4740,4600},{8128,6130}}) {
+    int[] target=ScanGeometry.size(ScanGeometry.full(),source[0],source[1]);
+    ok(target[0]>0&&target[1]>0&&Math.max(target[0],target[1])<=4096&&(long)target[0]*target[1]<=12000000L,"strict decoded pixel budget");
+    ok(Arrays.equals(target,ScanGeometry.size(ScanGeometry.full(),target[0],target[1])),"stable crop dimensions");
+  }
   double[] q={.1,.1,.9,.15,.85,.9,.15,.85};ScanGeometry.validate(q);double[] unordered={q[4],q[5],q[0],q[1],q[6],q[7],q[2],q[3]};ok(ScanGeometry.distance(ScanGeometry.order(unordered),q)<1e-12,"clockwise ordering");
   fails(()->ScanGeometry.validate(new double[]{0,0,1,1,1,0,0,1}));fails(()->ScanGeometry.validate(new double[]{0,0,-.1,0,1,1,0,1}));fails(()->ScanGeometry.validate(new double[]{0,0,Double.NaN,0,1,1,0,1}));fails(()->ScanGeometry.read(new JSONArray("[0,0,1]")));
   JSONArray layout=SuryaProtocol.parse("[{\"label\":\"Table\",\"bbox\":\"10 20 900 800\",\"count\":120}]",false,2000,1000);JSONObject b=layout.getJSONObject(0);ok(b.getJSONArray("bbox").getDouble(0)==20&&b.getJSONArray("bbox").getDouble(3)==800,"coordinate projection");ok(b.getJSONArray("box").length()==8&&!b.getBoolean("complete"),"quadrilateral checkpoint");

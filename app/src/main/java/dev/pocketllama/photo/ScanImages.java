@@ -14,80 +14,90 @@ public final class ScanImages {
     private ScanImages() {}
 
     public static Bitmap render(byte[] bytes, JSONObject page, int side) throws Exception {
-        Bitmap source = PhotoImages.decode(bytes, Math.min(4096, Math.max(480, side))),
-                result = null;
-        // Already normalized and bounded by the decoder. Avoid allocating a second page
-        // and applying an identity perspective matrix for the common unedited case.
-        if (page.optJSONObject("scan") == null && page.optInt("rotation") % 4 == 0) return source;
+        JSONObject scan = page.optJSONObject("scan");
+        int turns = Math.floorMod(page.optInt("rotation"), 4);
+        String filter = scan == null ? "color" : scan.optString("filter", "color");
+        double[] q =
+                scan == null
+                        ? ScanGeometry.full()
+                        : ScanGeometry.read(scan.optJSONArray("corners"));
+        Bitmap source = PhotoImages.decode(bytes, Math.min(4096, Math.max(480, side)));
+        if (turns == 0 && filter.equals("color") && java.util.Arrays.equals(q, ScanGeometry.full()))
+            return source;
+        Bitmap result;
         try {
-            JSONObject scan = page.optJSONObject("scan");
-            double[] q =
-                    scan == null
-                            ? ScanGeometry.full()
-                            : ScanGeometry.read(scan.optJSONArray("corners"));
-            int[] size = ScanGeometry.size(q, source.getWidth(), source.getHeight());
-            float[] from = new float[8], to = {0, 0, size[0], 0, size[0], size[1], 0, size[1]};
-            for (int i = 0; i < 4; i++) {
-                from[i * 2] = (float) (q[i * 2] * source.getWidth());
-                from[i * 2 + 1] = (float) (q[i * 2 + 1] * source.getHeight());
-            }
-            Matrix map = new Matrix();
-            if (!map.setPolyToPoly(from, 0, to, 0, 4))
-                throw new IOException("Не удалось выпрямить страницу. Измените углы рамки");
-            result = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(result);
-            canvas.drawColor(Color.WHITE);
-            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            canvas.drawBitmap(source, map, paint);
-            int rotation = page.optInt("rotation") % 4;
-            if (rotation != 0) {
-                Matrix m = new Matrix();
-                m.postRotate(rotation * 90);
-                Bitmap rotated =
-                        Bitmap.createBitmap(
-                                result, 0, 0, result.getWidth(), result.getHeight(), m, true);
-                if (rotated != result) {
-                    result.recycle();
-                    result = rotated;
-                }
-            }
-            String filter = scan == null ? "color" : scan.optString("filter", "color");
-            if (filter.equals("gray")) {
-                ColorMatrix cm = new ColorMatrix();
-                cm.setSaturation(0);
-                paint.setColorFilter(new ColorMatrixColorFilter(cm));
-                Bitmap gray =
-                        Bitmap.createBitmap(
-                                result.getWidth(), result.getHeight(), Bitmap.Config.ARGB_8888);
-                new Canvas(gray).drawBitmap(result, 0, 0, paint);
-                result.recycle();
-                result = gray;
-            } else if (filter.equals("bw")) {
-                DocumentEdges.load();
-                Mat rgba = new Mat(), gray = new Mat();
-                try {
-                    Utils.bitmapToMat(result, rgba);
-                    Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY);
-                    Imgproc.adaptiveThreshold(
-                            gray,
-                            gray,
-                            255,
-                            Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
-                            Imgproc.THRESH_BINARY,
-                            51,
-                            15);
-                    Utils.matToBitmap(gray, result);
-                } finally {
-                    rgba.release();
-                    gray.release();
-                }
-            }
-            Bitmap out = result;
-            result = null;
-            return out;
+            result = transform(source, q, turns, filter.equals("gray"));
         } finally {
             source.recycle();
-            if (result != null) result.recycle();
+        }
+        if (!filter.equals("bw")) return result;
+        // The source bitmap can be large. Release it before allocating OpenCV planes.
+        try {
+            threshold(result);
+            return result;
+        } catch (Exception | Error failure) {
+            result.recycle();
+            throw failure;
+        }
+    }
+
+    private static Bitmap transform(Bitmap source, double[] q, int turns, boolean gray)
+            throws IOException {
+        int[] size = ScanGeometry.size(q, source.getWidth(), source.getHeight());
+        int w = size[turns % 2], h = size[1 - turns % 2];
+        float[] corners = {0, 0, w, 0, w, h, 0, h}, from = new float[8], to = new float[8];
+        for (int i = 0; i < 4; i++) {
+            from[2 * i] = (float) (q[2 * i] * source.getWidth());
+            from[2 * i + 1] = (float) (q[2 * i + 1] * source.getHeight());
+            // Rotate the corner correspondence. Crop, warp, quarter-turn and
+            // grayscale now need just one destination bitmap and one draw.
+            int target = 2 * ((i + turns) % 4);
+            to[2 * i] = corners[target];
+            to[2 * i + 1] = corners[target + 1];
+        }
+        Matrix map = new Matrix();
+        if (!map.setPolyToPoly(from, 0, to, 0, 4))
+            throw new IOException("Не удалось выпрямить страницу. Измените углы рамки");
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        if (gray) {
+            ColorMatrix cm = new ColorMatrix();
+            cm.setSaturation(0);
+            paint.setColorFilter(new ColorMatrixColorFilter(cm));
+        }
+        Bitmap result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        try {
+            Canvas canvas = new Canvas(result);
+            canvas.drawColor(Color.WHITE);
+            canvas.drawBitmap(source, map, paint);
+            return result;
+        } catch (RuntimeException | Error failure) {
+            result.recycle();
+            throw failure;
+        }
+    }
+
+    private static void threshold(Bitmap image) {
+        DocumentEdges.load();
+        Mat gray = new Mat();
+        try {
+            Mat rgba = new Mat();
+            try {
+                Utils.bitmapToMat(image, rgba);
+                Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY);
+            } finally {
+                rgba.release();
+            }
+            Imgproc.adaptiveThreshold(
+                    gray,
+                    gray,
+                    255,
+                    Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
+                    Imgproc.THRESH_BINARY,
+                    51,
+                    15);
+            Utils.matToBitmap(gray, image);
+        } finally {
+            gray.release();
         }
     }
 
