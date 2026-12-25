@@ -118,6 +118,26 @@ public final class ScannerCoreTests {
         ok(
                 !html.getString("text").contains("secret") && html.getString("text").contains("☑☐"),
                 "script removed and checkboxes preserved");
+        JSONObject ordinary =
+                SafeOcrHtml.parse(
+                        "<FORM>private <input></FORM><p>Start   </p><br><br><br><p>End</p>"
+                                + "<button>hide</button><svg><text>skip</text></svg>"
+                                + "<INPUT><img src='x'><input CHECKED><i>!</i>");
+        ok(
+                ordinary.getString("text").equals("Start\n\nEnd\n☐☑!")
+                        && ordinary.getJSONArray("tables").length() == 0,
+                "one pass removes whole subtrees and handles adjacent checkboxes and blanks");
+        JSONObject nested =
+                SafeOcrHtml.parse(
+                        "<table><tr><td colspan='bad' rowspan=9999>outer<table><tr><td"
+                            + " rowspan='002'>inner</td></tr></table></td></tr></table>");
+        ok(
+                nested.getJSONArray("tables").length() == 1
+                        && nested.getJSONArray("tables").getJSONObject(0).getInt("rowCount") == 1
+                        && !nested.getString("html").contains("bad")
+                        && !nested.getString("html").contains("9999")
+                        && nested.getString("html").contains("rowspan=\"2\""),
+                "nested table text appears only in its parent and all spans are normalized");
         JSONObject table = html.getJSONArray("tables").getJSONObject(0);
         ok(table.getInt("rowCount") == 2 && table.getInt("colCount") == 3, "table shape");
         ok(table.getJSONArray("cells").getJSONObject(0).getInt("rowspan") == 2, "rowspan retained");

@@ -4,6 +4,7 @@ import org.json.*;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.*;
 import org.jsoup.safety.*;
+import org.jsoup.select.NodeFilter;
 
 import java.io.IOException;
 import java.util.*;
@@ -47,29 +48,54 @@ public final class SafeOcrHtml {
                 if (size >= 2 && text.charAt(size - 2) == '\n' && text.charAt(size - 1) == '\n')
                     continue;
             }
-            text.setCharAt(size++, c);
+            if (size != i) text.setCharAt(size, c);
+            size++;
         }
         return text.substring(0, size).trim();
     }
 
-    public static JSONObject parse(String raw) throws Exception {
-        if (raw == null || raw.length() > 600000)
-            throw new IOException("Область содержит слишком много текста");
-        if (raw.chars().filter(c -> c == '<').count() > 20000)
-            throw new IOException("Слишком сложная разметка области");
-        String value = raw.trim();
-        if (value.startsWith("```")) {
-            int n = value.indexOf('\n');
-            if (n >= 0) value = fencedContent(value, n);
+    /** Only preprocessing. The safelist still applies to every fragment, including plain text. */
+    private static final class FragmentFilter implements NodeFilter {
+        private final List<Element> inputs = new ArrayList<>();
+        boolean hasTables;
+
+        @Override
+        public FilterResult head(Node node, int depth) {
+            if (!(node instanceof Element)) return FilterResult.CONTINUE;
+            Element element = (Element) node;
+            switch (element.normalName()) {
+                case "script":
+                case "style":
+                case "iframe":
+                case "object":
+                case "embed":
+                case "svg":
+                case "form":
+                case "textarea":
+                case "button":
+                case "link":
+                case "meta":
+                case "img":
+                    return FilterResult.REMOVE;
+                case "input":
+                    inputs.add(element);
+                    break;
+                case "table":
+                case "th":
+                case "td":
+                    hasTables = true;
+                    break;
+            }
+            return FilterResult.CONTINUE;
         }
-        Document source = Jsoup.parseBodyFragment(value);
-        source.select("script,style,iframe,object,embed,svg,form,textarea,button,link,meta")
-                .remove();
-        for (Element e : source.select("input"))
-            e.replaceWith(new TextNode(e.hasAttr("checked") ? "☑" : "☐"));
-        for (Element e : source.select("img")) e.remove();
-        Document clean = new Cleaner(ALLOWED).clean(source);
-        clean.outputSettings().prettyPrint(false);
+
+        void apply(Document source) {
+            source.filter(this);
+            for (Element e : inputs) e.replaceWith(new TextNode(e.hasAttr("checked") ? "☑" : "☐"));
+        }
+    }
+
+    private static void sanitizeSpans(Document clean) {
         for (Element e : clean.select("[rowspan],[colspan]"))
             for (String attribute : SPANS)
                 if (e.hasAttr(attribute)) {
@@ -81,16 +107,36 @@ public final class SafeOcrHtml {
                         e.removeAttr(attribute);
                     }
                 }
+    }
+
+    public static JSONObject parse(String raw) throws Exception {
+        if (raw == null || raw.length() > 600000)
+            throw new IOException("Область содержит слишком много текста");
+        for (int i = raw.indexOf('<'), count = 0; i >= 0; i = raw.indexOf('<', i + 1))
+            if (++count > 20000) throw new IOException("Слишком сложная разметка области");
+        String value = raw.trim();
+        if (value.startsWith("```")) {
+            int n = value.indexOf('\n');
+            if (n >= 0) value = fencedContent(value, n);
+        }
+        Document source = Jsoup.parseBodyFragment(value);
+        FragmentFilter fragments = new FragmentFilter();
+        fragments.apply(source);
+        Document clean = new Cleaner(ALLOWED).clean(source);
+        clean.outputSettings().prettyPrint(false);
+        if (fragments.hasTables) sanitizeSpans(clean);
         StringBuilder text = new StringBuilder();
         plain(clean.body(), text);
         String plain = normalize(text);
         if (plain.length() > 250000) throw new IOException("Слишком много текста на странице");
         JSONArray tables = new JSONArray();
-        for (Element table : clean.select("table")) {
-            if (table.parents().stream().anyMatch(e -> e.tagName().equals("table"))) continue;
-            if (tables.length() >= 40) throw new IOException("Больше 40 таблиц в одной области");
-            tables.put(table(table));
-        }
+        if (fragments.hasTables)
+            for (Element table : clean.getElementsByTag("table")) {
+                if (table.parents().stream().anyMatch(e -> e.tagName().equals("table"))) continue;
+                if (tables.length() >= 40)
+                    throw new IOException("Больше 40 таблиц в одной области");
+                tables.put(table(table));
+            }
         return new JSONObject()
                 .put("html", clean.body().html())
                 .put("text", plain)
@@ -109,7 +155,7 @@ public final class SafeOcrHtml {
         }
         String tag = node.nodeName();
         if (tag.equals("br") || tag.equals("hr")) text.append('\n');
-        for (Node child : node.childNodes()) plain(child, text, depth + 1);
+        for (int i = 0; i < node.childNodeSize(); i++) plain(node.childNode(i), text, depth + 1);
         if (tag.equals("td") || tag.equals("th")) text.append('\t');
         else if (BLOCKS.contains(tag)) text.append('\n');
     }
@@ -118,7 +164,7 @@ public final class SafeOcrHtml {
         String[][] grid = new String[200][];
         JSONArray cells = new JSONArray();
         int rows = 0, cols = 0, allRows = 0;
-        for (Element row : table.select("tr")) {
+        for (Element row : table.getElementsByTag("tr")) {
             Element owner = row.closest("table");
             if (owner != table) continue;
             if (rows >= 200) throw new IOException("В таблице больше 200 строк");
@@ -174,10 +220,8 @@ public final class SafeOcrHtml {
     }
 
     private static int span(Element cell, String name) {
-        try {
-            return Math.max(1, Math.min(200, Integer.parseInt(cell.attr(name))));
-        } catch (Exception e) {
-            return 1;
-        }
+        // sanitizeSpans has already removed malformed spans. Most cells have neither attribute.
+        String value = cell.attr(name);
+        return value.isEmpty() ? 1 : Integer.parseInt(value);
     }
 }
