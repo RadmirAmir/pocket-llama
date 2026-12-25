@@ -69,6 +69,12 @@ def verify_models(root, archive, *, bundle=False):
     return files
 
 
+def retired_speech(name):
+    # Used both before archiving individual inputs and on the final APK/AAB.
+    return ('assets/moonshine/' in name or '/libmoonshine' in name or
+            name.endswith(('/tokens.tsv', '/gigaam.int8.onnx', '/gigaam.onnx')))
+
+
 def verify(root, archive, channel, *, bundle=False):
     names = Counter(archive.namelist())
     if any(n != 1 for n in names.values()):
@@ -77,8 +83,7 @@ def verify(root, archive, channel, *, bundle=False):
     metadata = json.loads(archive.read(base + 'assets/distribution.json'))
     if metadata['channel'] != channel:
         raise ValueError('Incorrect distribution channel')
-    if any('assets/moonshine/' in name or '/libmoonshine' in name or
-           name.endswith(('/tokens.tsv', '/gigaam.int8.onnx')) for name in names):
+    if any(map(retired_speech, names)):
         raise ValueError('Retired speech package')
     verify_static(Path(root), archive, base)
     models = verify_models(Path(root), archive, bundle=bundle)

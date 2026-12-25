@@ -69,8 +69,14 @@ class SearchDistributionTests(unittest.TestCase):
         builder = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(builder)
         assets = self.root / 'fixture-assets'
-        weights = ['speech/gigaam.onnx', 'ocr/rec.onnx', 'moonshine/encoder.ort', 'moonshine/tokenizer.bin']
-        programs = ['speech/manifest.json', 'search/server.py', 'search/python.zip', 'video/python.zip', 'chat.html']
+        weights = []
+        programs = ['search/server.py', 'search/python.zip', 'video/python.zip', 'chat.html']
+        for group in ('speech', 'ocr'):
+            name = group + '/manifest.json'
+            programs.append(name)
+            spec = json.loads((ROOT / 'app/src/main/assets' / name).read_bytes())
+            weights.extend(group + '/' + item['name'] for item in spec['files'])
+        self.assertIn('speech/gigaam-v4.int8.onnx', weights)
         for name in weights + programs:
             file = assets / name
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -81,6 +87,15 @@ class SearchDistributionTests(unittest.TestCase):
         with zipfile.ZipFile(output) as z:
             for name in programs + weights:
                 self.assertIn('assets/' + name, z.namelist())
+        for old in ('moonshine/encoder.ort', 'moonshine/tokenizer.bin', 'speech/gigaam.onnx',
+                    'speech/gigaam.int8.onnx', 'speech/tokens.tsv'):
+            with self.subTest(old=old):
+                path = assets / old
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_bytes(b'stale')
+                with zipfile.ZipFile(output, 'w') as z, self.assertRaisesRegex(SystemExit, 'Retired speech'):
+                    builder.package_assets(z, assets)
+                path.unlink()
 
 
 if __name__ == '__main__':

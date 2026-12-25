@@ -36,12 +36,17 @@ def package_classes(build):
 
 
 def package_assets(archive, assets):
+    from app_assets import retired_speech
     # Check each actual ZIP input, including files that appear after staging.
     for asset in source_files(assets, '*'):
         relative = asset.relative_to(assets)
         if 'line-detector' in relative.name or relative.name.startswith('Surya-detector-'):
             raise SystemExit('Retired scanner asset in APK input: ' + str(relative))
-        archive.write(asset, 'assets/' + relative.as_posix(), compress_type=zipfile.ZIP_STORED if asset.suffix=='.gguf' else zipfile.ZIP_DEFLATED)
+        name = 'assets/' + relative.as_posix()
+        if retired_speech(name):
+            raise SystemExit('Retired speech asset in APK input: ' + str(relative))
+        archive.write(asset, name, compress_type=(zipfile.ZIP_STORED if asset.suffix == '.gguf'
+                                                 else zipfile.ZIP_DEFLATED))
 
 def runtime_jars(root):
     speech = json.loads((root / 'speech-runtime.lock.json').read_bytes())
