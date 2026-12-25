@@ -1,4 +1,4 @@
-# Publishing Pocket Llama 0.17
+# Publishing Pocket Llama 0.17.1
 
 The CI download is a separately installed preview. Google Play publication still requires a verified publisher account, production signing, real-device results, supported distribution rights and store declarations.
 
@@ -6,7 +6,7 @@ The CI download is a separately installed preview. Google Play publication still
 
 | Build | Package | Delivery |
 | --- | --- | --- |
-| Community preview | `dev.pocketllama.preview.mobile17` | Non-debuggable ARM64 APK labeled **Pocket Llama 17**. Isolated vault and per-build CI test certificate |
+| Community preview | `dev.pocketllama.preview.mobile171` | Non-debuggable ARM64 APK labeled **Pocket Llama 17.1**. Isolated vault and per-build CI test certificate |
 | Community release | `dev.pocketllama` | ARM64 APK. Local speech, speaker labeling, Pokka and PaddleOCR. Optional Surya only under the [community terms](LICENSING.md) |
 | Play release | `dev.pocketllama` | Install-time `speech_pack` for speech, voice and diarization, and `ocr_pack` for OCR. Native code and both UI languages remain in the base. Surya disabled by default |
 | Personal | `dev.pocketllama.memoryfix` | Retain the original private signing key. Keep personal packages and restricted weights out of public distribution |

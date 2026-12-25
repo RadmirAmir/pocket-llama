@@ -19,7 +19,7 @@ python3 scripts/build-diarization.py
 ./gradlew -Ppocket.channel=community :app:assemblePreview
 ```
 
-The bootstrap verifies pinned runtime, speech and OCR assets. The ARMv8-A dispatcher chooses between the baseline build, FP16 with DOTPROD and FP16 with DOTPROD and I8MM. It requires every feature of a variant in the kernel capability masks. Disabling CPU acceleration selects the baseline build. The non-debuggable `app/build/outputs/apk/preview/app-preview.apk` uses a test certificate and the isolated community ID `dev.pocketllama.preview.mobile17`. Debug builds use a `.preview` suffix. Release IDs follow the table below. Keep all weights, native outputs, caches and signing credentials out of git.
+The bootstrap verifies pinned runtime, speech and OCR assets. The ARMv8-A dispatcher chooses between the baseline build, FP16 with DOTPROD and FP16 with DOTPROD and I8MM. It requires every feature of a variant in the kernel capability masks. Disabling CPU acceleration selects the baseline build. The non-debuggable `app/build/outputs/apk/preview/app-preview.apk` uses a test certificate and the isolated community ID `dev.pocketllama.preview.mobile171`. Debug builds use a `.preview` suffix. Release IDs follow the table below. Keep all weights, native outputs, caches and signing credentials out of git.
 
 Pokka Mini Q8 includes the Mimi reference encoder and uses the runtime commit and 12 file hashes in `pokka.lock.json`. The build script installs the pinned Rust toolchain and builds the CPU worker with Cargo's locked dependencies. The community APK contains the models. Play installs them in the speech pack. The initial reader session verifies and copies about 158 MB to the app's private no-backup directory. Compressed dictionaries have a temporary extra suffix in the Android package to preserve their exact bytes.
 
@@ -44,8 +44,9 @@ An unsigned bundle is for structural validation. Upload requires the publisher's
 
 | Profile | Application ID | Model delivery |
 | --- | --- | --- |
-| `community` | `dev.pocketllama` | GigaAM v4 E2E CTC INT8 for RU/EN, Silero VAD, CAM++, Nemotron Q8, Pokka Mini with Mimi and PaddleOCR in the APK. Optional Surya weights download on demand. |
+| `community` | `dev.pocketllama` | GigaAM v4 E2E CTC INT8 for RU/EN, Silero VAD, CAM++, Nemotron Q8, Pokka Mini with Mimi and PaddleOCR with bilingual and English-only readers in the APK. Optional Surya weights download on demand. |
 | `play` | `dev.pocketllama` | Built-in speech, voice, diarization and OCR models in install-time AI packs. Surya is disabled. |
+| `preview` | `dev.pocketllama.preview.mobile171` | ARM64 community features with a separate vault and per-build test signature |
 | Personal | `dev.pocketllama.memoryfix` | Separate existing installation. Restricted components require their own redistribution rights |
 
 The free community profile enables Surya for personal, noncommercial use. The VLM is downloaded from the author after the user accepts the full model terms. Play keeps Surya disabled by default. See [the license inventory](LICENSING.md). A personal package's vault does not automatically migrate to the public package.
@@ -79,7 +80,7 @@ bash scripts/test-server-recovery.sh
 python3 scripts/release-check.py
 ```
 
-The [GitHub workflow](../.github/workflows/android.yml) restores pinned dependencies and checks the host, frontend and Android build. [0.17 review notes](MOBILE-REVIEW-0.17.md) distinguish automated checks from the phone and Play-track checks still needed.
+The [GitHub workflow](../.github/workflows/android.yml) restores pinned dependencies and checks the host, frontend and Android build. The [0.17 review](MOBILE-REVIEW-0.17.md) and [0.17.1 follow-up](MOBILE-UPDATE-0.17.1.md) distinguish automated checks from the phone and Play-track checks still needed.
 
 ## Documentation graphics
 

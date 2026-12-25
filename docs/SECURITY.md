@@ -8,7 +8,7 @@ This page describes the current source tree. Older APKs can have different defau
 
 Recording, GigaAM v4 (RU/EN) speech recognition, speaker grouping, PaddleOCR, Pokka text-to-speech, local chat and summaries run on the Android device. There is no cloud inference account, advertising SDK, automatic analytics or automatic crash-reporting integration. Recordings, scans, transcripts and conversations are not automatically uploaded.
 
-The public APK includes GigaAM, Pokka and OCR assets. Chat and summaries need a compatible language model downloaded or imported once. After preparation, the core tools can run in airplane mode.
+GigaAM, Pokka and the OCR models ship with the public APK. Key excerpts run on the saved transcript. Chat and model-assisted summaries need a compatible language model downloaded or imported once. After preparation, the core tools can run in airplane mode.
 
 ### My voice
 
@@ -52,7 +52,7 @@ Model downloads verify SHA-256 and use a signed catalog. This checks downloaded 
 
 There is no cloud sync, cloud vault copy or PIN reset service. Uninstalling the app or clearing its data removes access to the encrypted vault. Android backup is disabled. Export important content while you have access and protect exported copies yourself.
 
-The personal and public packages use separate storage and keys. The 0.17 preview has its own package `dev.pocketllama.preview.mobile17` and temporary test certificate. It opens an empty vault alongside your other installations. Compatible updates must preserve the package and signing identity.
+The personal and public packages use separate storage and keys. The 0.17.1 preview has its own package `dev.pocketllama.preview.mobile171` and temporary test certificate. It opens an empty vault alongside your other installations. Compatible updates must preserve the package and signing identity.
 
 ## Inspect the implementation
 

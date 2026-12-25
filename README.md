@@ -1,8 +1,8 @@
 <p align="center"><b>English</b> · <a href="README-RU.md">Русский</a></p>
 
-> **[Get Pocket Llama 17 for Android](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.0-preview.1/PocketLlama-0.17.0-preview.1-arm64.apk)** · [Release notes](docs/RELEASE-NOTES-0.17.0.md) · [Measurements](docs/MOBILE-MODELS-0.17.md) · [Preserved 0.13.4](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.13.4-rc.1)
+> **[Get Pocket Llama 17.1 for Android](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.1-preview.1/PocketLlama-0.17.1-preview.1-arm64.apk)** · [Release notes](docs/RELEASE-NOTES-0.17.1.md) · [Measurements](docs/MOBILE-UPDATE-0.17.1.md) · [Preserved 0.13.4](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.13.4-rc.1)
 
-> The 0.17.0 preview installs alongside earlier versions with its own vault. Keep any earlier installation that holds data you need.
+> The 0.17.1 preview installs alongside earlier versions with its own vault. Keep any earlier installation that holds data you need.
 
 ![Pocket. Your AI. Your phone. Your business. Record conversations, scan documents and think things through offline.](docs/media/hero-en.png)
 
@@ -10,7 +10,7 @@
 
 <p align="center">Speech-to-text, meeting summaries, private notes, document OCR and local LLM chat.<br><b>All AI processing happens on your Android phone.</b></p>
 
-<p align="center"><a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.0-preview.1/PocketLlama-0.17.0-preview.1-arm64.apk"><b>↓ Download for Android</b></a> · <a href="docs/GETTING-STARTED.md">Get started</a> · <a href="docs/SECURITY.md">Privacy & security</a></p>
+<p align="center"><a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.1-preview.1/PocketLlama-0.17.1-preview.1-arm64.apk"><b>↓ Download for Android</b></a> · <a href="docs/GETTING-STARTED.md">Get started</a> · <a href="docs/SECURITY.md">Privacy & security</a></p>
 
 <p align="center">Android 10+ · ARM64 · Open source · No account · No ads</p>
 
@@ -18,19 +18,19 @@
 
 Pocket turns a meeting into a searchable transcript, helps you find a detail in your notes and scans, and reads the summary aloud. It’s a free, open-source Android app. Recordings, notes and documents stay in an encrypted vault on your phone.
 
-Notes, recording, transcription, read-aloud and scanning work offline from the first launch. For chat and summaries, download or import a compatible GGUF language model once.
+From the first launch you can record, transcribe, listen, scan and save notes offline. Try **Key excerpts** on a recording or video to get a short selection of linked quotes. For chat and model-assisted summaries, download or import one compatible GGUF language model.
 
 **On a Galaxy A with 8 GB**, start with Qwen 3.5 2B when Pocket recommends it. If memory is tight, use 0.8B. [How the catalog checks RAM and storage](docs/COMPATIBILITY.md).
 
 ## Offline speech-to-text and meeting summaries
 
-Record a meeting, a lecture or a thought before it disappears. Pocket turns English or Russian speech into a searchable transcript, separates speakers and can build a short summary with links back to the relevant words. Tap a source to hear what was actually said.
+Record a meeting, a lecture or a thought. Pocket transcribes English and Russian, groups speakers and lets you search the text. Open **Summary → Key excerpts** for a quick read. With a chat model, **Create summary** can also organize meeting quotes into decisions, tasks and open questions. Tap a source to hear it in context. Check names, dates and missed commitments against the recording.
 
 **GigaAM v4** recognizes English and Russian independently of the interface language. Video takeaways point back to selected passages across the recording. **Update takeaways** reuses the transcript you already have.
 
 ## Read aloud and My voice
 
-Open **Recordings → Read aloud**, enter some text and tap **Listen**. On a completed meeting or video summary, tap **Listen to summary**. Bundled Pokka Mini speaks English and Russian. Adjust playback speed from 0.8× to 1.5×.
+Open **Recordings → Read aloud**, enter some text and tap **Listen**. On a completed meeting or video summary, tap **Listen to summary**. Bundled Pokka Mini speaks English and Russian. Try a date, a price or a fictional code such as “PIN 0824”. Adjust playback speed from 0.8× to 1.5×.
 
 In **My voice**, record a five-second sample or pick a clip from a saved recording. Use your own voice or one you have permission to use. Preview the result before saving a single encrypted profile. [Voice guide](docs/GETTING-STARTED.md#read-aloud-and-my-voice).
 
@@ -54,7 +54,7 @@ Connect **Tools → Personal knowledge** in Chat. Find an agreement in a transcr
 
 Scan a receipt, a page of notes or a document. Adjust the edges, correct the perspective, recognize the text, and find it again later. Add multiple pages, import photos or PDFs, edit the result, and export a searchable PDF.
 
-**Bundled PaddleOCR** reads English and Russian. For complex layouts and tables the free community preview also offers Surya OCR 2 as a separate 1.47 GB download after you accept its terms. The Play build omits it.
+**Bundled PaddleOCR** uses **Russian and English** by default. Choose **English only** for a receipt with no Cyrillic text. For complex layouts and tables the free community preview also offers Surya OCR 2 as a separate 1.47 GB download after you accept its terms. The Play build omits it.
 
 <table>
   <tr><th>Record</th><th>Chat</th><th>Scan</th></tr>
@@ -84,9 +84,9 @@ Scan a receipt, a page of notes or a document. Adjust the edges, correct the per
 
 ## Download and get started
 
-1. **[Download the APK](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.0-preview.1/PocketLlama-0.17.0-preview.1-arm64.apk)** on an Android 10+ ARM64 phone. Allow installation from your browser when Android asks.
+1. **[Download the APK](https://github.com/RadmirAmir/pocket-llama/releases/download/v0.17.1-preview.1/PocketLlama-0.17.1-preview.1-arm64.apk)** on an Android 10+ ARM64 phone. Allow installation from your browser when Android asks.
 2. **Create a six-digit PIN.** Choose the interface language and the delay under **Require PIN after leaving Pocket** in Settings.
-3. **Open Settings → model catalog.** Start with Pocket's recommendation, download the model and choose **Use**. Chat and summaries can now run locally too.
+3. **Open Settings → model catalog.** Start with Pocket's recommendation, download the model and choose **Use**. You can now chat and build model-assisted summaries.
 4. **Make it yours.** Write a note, record a thought, scan a page or open Chat. Try the core tools with airplane mode enabled after setup.
 
 [Full user guide and troubleshooting →](docs/GETTING-STARTED.md)
@@ -109,7 +109,7 @@ Pocket requires **Android 10 or newer with a 64-bit ARM system**. The portable C
 
 ## Frequently asked questions
 
-**What works offline?** GigaAM v4, Pokka and PaddleOCR ship with the app. Chat, summaries and personal search work offline after their models are installed.
+**What works offline?** GigaAM v4, Pokka, PaddleOCR and key excerpts are ready after installation. Chat, model-assisted summaries and personal search work offline after you install their models.
 
 **Is this already on Google Play?** The APK preview is available now. The Play bundle and release workflow are prepared; store publication and phone validation remain.
 
@@ -117,7 +117,7 @@ Pocket requires **Android 10 or newer with a 64-bit ARM system**. The portable C
 
 **Can I recover a forgotten PIN?** There is no cloud recovery. Export important content while you have access. Uninstalling or clearing app data removes access to the vault. Exported files are outside Pocket's encryption.
 
-**Already have Pocket?** Preview 0.17 installs separately. Vaults stay with each app. Keep your earlier installation if you need its recordings. [Updates and existing installations](docs/GETTING-STARTED.md#updates-and-existing-installations).
+**Already have Pocket?** Preview 0.17.1 installs separately. Vaults stay with each app. Keep your earlier installation if you need its recordings. [Updates and existing installations](docs/GETTING-STARTED.md#updates-and-existing-installations).
 
 ## Build from source and contribute
 

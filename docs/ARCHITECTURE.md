@@ -1,6 +1,6 @@
-# Architecture of Pocket Llama 0.17
+# Architecture of Pocket Llama 0.17.1
 
-[Build](BUILDING.md) · [Review and measurements](MOBILE-REVIEW-0.17.md) · [Model evaluation](MOBILE-MODELS-0.17.md) · [Release and rollback](RELEASE.md)
+[Build](BUILDING.md) · [0.17.1 results](MOBILE-UPDATE-0.17.1.md) · [0.17 review](MOBILE-REVIEW-0.17.md) · [Model evaluation](MOBILE-MODELS-0.17.md) · [Release and rollback](RELEASE.md)
 
 The Android app hosts local HTML screens, Java platform code and CPU inference workers. The preview has an independent application ID and vault. The production ID, Keystore aliases, encrypted media formats and the [0.13.4 recovery point](../AGENTS.md) remain separate from preview installation.
 
@@ -15,7 +15,7 @@ The Android app hosts local HTML screens, Java platform code and CPU inference w
 | Heavy jobs | `ModelLease`, job-specific services | A canonical path and a file lock exclude competing heavy workers within and across app processes. Stop requests remain observable while waiting. |
 | ASR and speakers | `SpeechService`, `RecognitionCheckpoints`, `SpeechModels` | Stream encrypted PCM through separate stages. Keep model sessions scoped to their stage. |
 | OCR | `OcrService`, `OcrEngine`, `SuryaPipeline` | Sequential pages, lazy CPU sessions, cancellable execution and per-page state. Manual corrections survive interrupted work. |
-| Chat and summaries | `ChatTurn`, `ChatApi`, `LocalSummary`, `SummaryService` | Bound context, validate citations and separate generated output from the last usable result. |
+| Chat and summaries | `ChatTurn`, `ChatApi`, `LocalSummary`, `SummaryService`, `TranscriptHighlights` | Bound context, resolve citations to stored turns and keep the last usable result until commit. |
 | Private model processes | `PrivateModelServer`, runtime-specific adapters | Per-run launch, readiness, cancellation and retirement. Chat, embeddings and generative OCR have different deadlines and stop conditions. |
 | Model assets | `BundledAssets`, `VerifiedDownload`, `CatalogRepository` | Check length and digest against pinned metadata, keep partial files separate and publish complete assets atomically. |
 
@@ -40,9 +40,11 @@ Studio reads run separately from controls. The library pages recordings before c
 
 Changing the VAD span order or the 12-second core would change the meaning of stored part IDs and needs a migration or an explicit clean restart. Widening model context can change text on pending parts. Completed text stays in place.
 
+`WordSpeakers` keeps the half-open midpoint rule for point queries and overlapping Nemotron windows. For a CAM++ word whose midpoint falls just outside a confident, unanimous set of windows, it can borrow the adjacent word’s label when the word touches the outer boundary within 80 ms. A rejected window, disagreement, interior gap or different checkpoint prevents that correction.
+
 ## Local speech synthesis and voice profiles
 
-`SpeechText` produces bounded phrases for the standalone reader, a recording summary or video takeaways. Original Markdown, links, display text and citation positions remain untouched. Android sends the optional profile and the request to the Pokka process over stdin. Text, microphone audio and profile values stay out of command arguments. The native worker picks the language per phrase, expands spoken forms and delegates tokenization to the pinned Pokka frontend. It streams framed 24 kHz mono samples back with the original phrase index. Pausing waits for a signal and cancellation can release a blocked pipe off the main thread.
+`SpeechText` produces bounded phrases for the standalone reader, a recording summary or video takeaways. Original Markdown, links, display text and citation positions remain untouched. Android sends the optional profile and the request to the Pokka process over stdin. Text, microphone audio and profile values stay out of command arguments. The native worker picks the language per phrase, expands spoken forms including explicitly labeled digit strings and delegates tokenization to the pinned Pokka frontend. It streams framed 24 kHz mono samples back with the original phrase index. Pausing waits for a signal and cancellation can release a blocked pipe off the main thread.
 
 After consent, `VoiceEnrollment` accepts a short microphone sample or an excerpt from an encrypted recording. The 16 kHz path resamples to the 24 kHz Mimi input. The worker rejects quiet or clipped samples. It checks the header, frame count and finite values of the PKV1 profile. Audition precedes explicit encrypted save. One saved profile can be replaced or deleted independently of its source recording.
 
@@ -50,7 +52,9 @@ After consent, `VoiceEnrollment` accepts a short microphone sample or an excerpt
 
 Camera2 ownership, rotation, edge previews and shutter deadlines are serialized. The scanner bounds input size, transforms the page once and reads gallery metadata without loading every page. The normal CPU recognizer runs one tiny PP-OCRv6 detector and chooses between two bilingual recognition graphs. It starts with the mobile PP-OCRv5 recognizer, checks script evidence after region one and if needed after region five, and uses the wider Cyrillic PP-OCRv6 recognizer for the remaining regions of a Cyrillic page. Sparse pages stay on the first graph.
 
-Both graphs share a verified alphabet. The sampler preserves the full quadrilateral, including for lines wider than 3,200 input columns. Reducing horizontal resolution can still lose characters. Detection components use scanline spans. Adjacent equal strides can share a batch, with at most four regions and a combined 1,280-column batch budget. Each recognizer calibrates separately on real 320-column lines. Keep batching only if the first four-line batch saves at least 5% per line against the best warmed single. If a batch fails, retry as single lines before publishing any row from that batch.
+Both bilingual graphs share a verified alphabet. The sampler preserves the full quadrilateral, including for lines wider than 3,200 input columns. Reducing horizontal resolution can still lose characters. Detection components use scanline spans. Adjacent equal strides can share a batch, with at most four regions and a combined 1,280-column batch budget. Each recognizer calibrates separately on real 320-column lines. Keep batching only if the first four-line batch saves at least 5% per line against the best warmed single. If a batch fails, retry as single lines before publishing any row from that batch.
+
+New documents start with the offline bilingual reader. English-only mode uses the same detector and an English PP-OCRv5 mobile recognizer with its own alphabet. Its engine skips the script switch and does not open either bilingual graph. A stored Surya selection is respected when available. The Play variant offers only the two local modes.
 
 Optional Surya uses its own generation limits, layout parser and HTML allowlist. The public Play profile excludes it. PDF and workbook export stream their output, preserving edited text and rejecting conflicting table spans.
 
@@ -60,7 +64,9 @@ CPU selection uses Linux capability masks and a portable ARMv8-A dispatcher. The
 
 The [chat planner](AGENT.md) validates a completed action before executing any enabled tool. [Web search](SEARCH.md) receives a bounded query. A local model can include pieces of personal context in that query. [Personal search](RAG.md) runs the embedder and chat model sequentially. The index retains a bounded set of semantic and lexical candidates, then discounts redundant excerpts. Final evidence has an exact tokenizer budget.
 
-Recording summaries validate decisions and commitments against cited speech. Video summarization groups adjacent turns, shares repeated speaker labels inside a prompt and keeps the original positions of selected quotes. An interrupted refresh leaves the previous summary available. Reading a saved result needs no second LLM generation.
+`LocalSummary` asks the model to select turn identifiers. `MeetingEvidence` reconstructs meeting quotes from the transcript, checks category and attribution cues in English and Russian and keeps owner and deadline separate. `MeetingNotes` assembles the linked points. A task can be missed if it is only implied. A valid quote can still be an unhelpful selection or contain an ASR error. Video summarization groups adjacent turns, shares repeated speaker labels inside a prompt and keeps the original positions of selected quotes.
+
+`TranscriptHighlights` also works without a chat model. One pass accumulates word frequencies into a fixed table. A second pass keeps a bounded set of candidates across the timeline. A penalty for term overlap limits repetition. The cursors close before publication. `SummaryService` preserves the prior result if a refresh stops. Switching away from a paused job asks before discarding progress. `SpeechText` can read the saved result without inference by the chat model.
 
 ## Extension and verification
 

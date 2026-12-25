@@ -1,4 +1,4 @@
-# Devices and model choice for Pocket Llama 17
+# Devices and model choice for Pocket Llama 17.1
 
 [← Pocket](../README.md) · [User guide](GETTING-STARTED.md) · [Русский ↓](#русский)
 
@@ -8,7 +8,7 @@ Pocket requires **Android 10 or newer (API 29+) with a 64-bit ARM installation**
 
 Snapdragon, MediaTek, Exynos and Google Tensor are targets. No dedicated NPU is required. API 29 and API 36 emulator checks and native Linux ARM64 results are documented in the [review](MOBILE-REVIEW-0.17.md). We still need physical handsets for latency, battery and heat measurements. There are no public 32-bit, x86, desktop or iOS packages.
 
-The [0.17 preview](RELEASE-NOTES-0.17.0.md) installs alongside earlier apps, has a separate test certificate and opens a new encrypted vault. The Play bundle is a separate build profile. The app has not been published on Google Play.
+The [0.17.1 preview](RELEASE-NOTES-0.17.1.md) installs alongside earlier apps, has a separate test certificate and opens a new encrypted vault. The Play bundle is a separate build profile. The app has not been published on Google Play.
 
 ## Choose a chat model
 
@@ -35,9 +35,10 @@ Plan for around **6 GB free** for installation and a 0.8B or 2B model, or **8 GB
 | --- | --- | --- |
 | Recording and transcription | GigaAM v4 INT8, Silero VAD, CAM++ | English and Russian, independent of interface language. Approximate speaker grouping. Restart explicitly to switch an older partial transcript. |
 | Read aloud | Pokka Mini Q8 and Mimi encoder | English and Russian, two stock voices per language and one optional encrypted profile. Short mixed-language phrases can need manual language selection. |
-| Page OCR | PaddleOCR and a Cyrillic recognition model | English and Russian print. Check amounts and noisy or handwritten text. |
+| Page OCR | Bundled PaddleOCR | Bilingual by default, plus an English-only reader for receipts. Check amounts and noisy or handwritten text. |
 | Page layout and table structure | Optional Surya OCR 2, about 1.47 GB | Personal use under separate terms in the community preview. Excluded from the Play build. |
-| Chat and summaries | Download or import one GGUF | Language support, accuracy and speed depend on the model. |
+| Key excerpts | Bundled transcript selector | Recording and video quotes with source links, no GGUF required. |
+| Chat and model-assisted summaries | Download or import one GGUF | Language support, accuracy and speed depend on the model. |
 | Personal knowledge | Optional EmbeddingGemma 300M Q8_0, 328,577,056 bytes | Separate terms. Encrypted index. Embeddings alone need around 31 MB per 10,000 passages. The embedder and chat run sequentially. [Details](RAG.md). |
 
 ## Русский
@@ -50,6 +51,6 @@ Plan for around **6 GB free** for installation and a 0.8B or 2B model, or **8 GB
 
 Для установки и одной модели удобно иметь от **6 ГБ свободного места**, для 4B — от **8 ГБ**. Заложите дополнительное место под личные файлы. Модель поиска по материалам EmbeddingGemma занимает ещё около 329 МБ плюс зашифрованный индекс. Дополнительная Surya OCR 2 для разметки таблиц занимает около 1,47 ГБ и в сборку Google Play не включена.
 
-Распознавание речи GigaAM v4, озвучка Pokka Mini и обычный сканер работают на русском и английском без отдельной загрузки. Для чата и составления конспектов нужна языковая модель. Прослушать уже готовый конспект можно без неё.
+Распознавание речи GigaAM v4, озвучка Pokka Mini, сканер и ключевые реплики доступны на русском и английском без отдельной загрузки. Для чата и подробных конспектов нужна языковая модель. Прослушать уже готовый конспект можно без неё.
 
-Версия **Pocket Llama 17** устанавливается отдельно и создаёт своё зашифрованное хранилище. Сохраните приложение с прежними записями. Скорость, нагрев и расход батареи на телефонах ещё предстоит измерить. [Инструкция на русском](GETTING-STARTED-RU.md).
+Версия **Pocket Llama 17.1** устанавливается отдельно и создаёт своё зашифрованное хранилище. Сохраните приложение с прежними записями. Скорость, нагрев и расход батареи на телефонах ещё предстоит измерить. [Инструкция на русском](GETTING-STARTED-RU.md).
