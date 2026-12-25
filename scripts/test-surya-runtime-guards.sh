@@ -15,6 +15,10 @@ javac --release 11 -encoding UTF-8 -cp "$surya_cp" -d "$surya_build/classes" \
  "$surya_project/tests/runtime-stubs/dev/pocketllama/photo/ScanImages.java" \
  "$surya_project"/app/src/main/java/dev/pocketllama/core/*.java \
  "$surya_project/app/src/main/java/dev/pocketllama/ChatApi.java" \
+ "$surya_project"/app/src/main/java/dev/pocketllama/inference/{NativeProcess,PrivateModelServer}.java \
+ "$surya_project"/app/src/main/java/dev/pocketllama/rag/{RagRuntime,RagText}.java \
  "$surya_project"/app/src/main/java/dev/pocketllama/photo/{SuryaRuntime,SuryaProtocol,SuryaInputProgress,SuryaImageSize,SuryaPageHtml,SuryaOutputGuard,SuryaDeadline,SafeOcrHtml}.java \
- "$surya_project/tests/SuryaRuntimeGuardTests.java"
+ "$surya_project"/tests/{SuryaRuntimeGuardTests,PrivateServerTests}.java
 java -Dsurya.fixture="$surya_project/tests/fixtures/scan-page.jpg" -cp "$surya_build/classes:$surya_cp" SuryaRuntimeGuardTests "$surya_build" "$surya_build/files/surya-runtime/models/surya-2.gguf" "$surya_build/native"
+
+java -cp "$surya_build/classes:$surya_cp" PrivateServerTests "$surya_build" "$surya_build/native"
