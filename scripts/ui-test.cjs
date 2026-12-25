@@ -5,11 +5,11 @@ const { chromium } = require('playwright');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const root = path.resolve(__dirname, '../app/src/main/assets');
 const origin = 'https://pocket.local/assets/';
-const translations = fs.readFileSync(path.join(root, 'i18n-en.json'), 'utf8');
 
-async function run(suite) {
+async function run(suite, repository = path.resolve(__dirname, '..')) {
+  const root = path.resolve(repository, 'app/src/main/assets');
+  const translations = fs.readFileSync(path.join(root, 'i18n-en.json'), 'utf8');
   const browser = await chromium.launch({
     executablePath: process.env.CHAT_QA_BROWSER || undefined,
     headless: true,

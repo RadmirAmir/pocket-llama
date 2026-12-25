@@ -3,6 +3,8 @@
 // with synthetic snapshots and no inference, SQL or network traffic.
 const assert = require('node:assert/strict');
 const { run } = require('../../scripts/ui-test.cjs');
+const reference = process.argv[2] === '--reference' ? process.argv[3] : undefined;
+if (process.argv.length > 2 && !reference) throw new Error('Expected --reference REF_REPO');
 
 function init({ size, language, translations }) {
   const stamp = Date.UTC(2026, 10, 8, 13);
@@ -55,12 +57,12 @@ function init({ size, language, translations }) {
   };
 }
 
-run(async (open) => {
+async function exercise(open) {
   for (const language of ['ru', 'en']) {
     const size = 100;
     const page = await open('studio', init, { size, language });
     await page.waitForSelector('.meeting-row');
-    if (!process.argv.includes('--reference')) {
+    if (!reference) {
       assert.equal(await page.locator('#libraryList').getAttribute('aria-live'), null);
       assert.equal(await page.locator('#librarySubtitle').getAttribute('role'), 'status');
       assert((await page.getByRole('heading', { level: 2 }).count()) > 0);
@@ -153,14 +155,14 @@ run(async (open) => {
     assert.match(result.status, /21%/);
     assert(result.updated && result.removed && result.inserted && result.paged && result.speakersCleared);
     assert.equal(result.opened, 'new');
-    if (!process.argv.includes('--reference')) {
+    if (!reference) {
       assert(result.retained && result.focus && result.scroll);
       assert(result.keptAfterAdd && result.pageFocus);
       assert.equal(result.replaced, 0);
     }
     await page.close();
   }
-  if (process.argv.includes('--reference')) return;
+  if (reference) return;
   const page = await open('studio', init, { size: 2051, language: 'ru' });
   await page.waitForSelector('.meeting-row');
   const traversal = await page.evaluate(async () => {
@@ -231,7 +233,9 @@ run(async (open) => {
   assert.deepEqual(traversal.found, ['id-3']);
   assert(traversal.reset);
   await page.close();
-}).catch((e) => {
+}
+
+run(exercise, reference).catch((e) => {
   console.error(e);
   process.exitCode = 1;
 });
