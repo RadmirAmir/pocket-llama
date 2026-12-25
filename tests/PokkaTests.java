@@ -183,6 +183,33 @@ public final class PokkaTests {
                     SpeechText.prepare(sentence, true)
                             .equals(Arrays.asList("Один two!", "42 числа.")));
         }
+        check(
+                SpeechText.prepare(
+                                "## Задачи\n"
+                                    + "- Я отправлю отчёт до среды. · Ответственный: Спикер 2 ·"
+                                    + " Срок: до среды [#4]",
+                                true)
+                        .equals(
+                                Arrays.asList(
+                                        "Задачи.",
+                                        "Ответственный: Спикер 2.",
+                                        "Я отправлю отчёт до среды.")));
+        check(
+                SpeechText.prepare(
+                                "- I will deliver. · Owner: Sam $5 · Due: tomorrow [#3] [#4]", true)
+                        .equals(
+                                Arrays.asList(
+                                        "Owner: Sam $5.", "I will deliver.", "Due: tomorrow.")));
+        check(
+                SpeechText.prepare(
+                                "- Review. · Owner: not specified · Due: not specified [#1]", true)
+                        .equals(Arrays.asList("Review.")));
+        check(
+                SpeechText.prepare("Original. · Something!", true)
+                        .equals(Arrays.asList("Original.", "Something!")));
+        check(
+                SpeechText.prepare("Original. · Something!", false)
+                        .equals(Arrays.asList("Original.", "· Something!")));
         String placeholders =
                 "Встреча в пять.\n## Решения\nНе зафиксировано.\n\n## Tasks\nNot recorded.\n";
         check(SpeechText.prepare(placeholders, true).equals(Arrays.asList("Встреча в пять.")));
