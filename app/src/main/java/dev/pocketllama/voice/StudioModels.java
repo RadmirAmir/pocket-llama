@@ -28,6 +28,15 @@ final class StudioModels {
         catalog = new CatalogRepository(this.context);
     }
 
+    boolean hasSummaryModel() {
+        try {
+            return !config.load().modelName.isEmpty();
+        } catch (IllegalStateException unavailable) {
+            // The offline picker still works. Never overwrite a failed settings read.
+            return false;
+        }
+    }
+
     void requireIdleModels() throws IOException {
         if (RuntimeState.active
                 || store.anyBusy()

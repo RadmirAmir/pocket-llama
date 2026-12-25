@@ -364,8 +364,14 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                                         a.optString("query"),
                                         a.optInt("limit", 100),
                                         a.optInt("offset")));
-                    if (!id.isEmpty())
-                        result.put("meeting", queries.meeting(id, a.optString("summaryTag")));
+                    if (!id.isEmpty()) {
+                        JSONObject meeting = queries.meeting(id, a.optString("summaryTag"));
+                        // Only on a full transcript detail read. Status ticks must not decrypt
+                        // settings, enumerate model files or re-open the model catalogue.
+                        if (meeting.has("names") && meeting.optInt("asr_done") != 0)
+                            meeting.put("hasSummaryModel", models.hasSummaryModel());
+                        result.put("meeting", meeting);
+                    }
                     return result;
                 }
             case "turns":

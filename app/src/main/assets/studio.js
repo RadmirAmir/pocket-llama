@@ -276,6 +276,7 @@
       meeting.summaryPending,
       meeting.summaryCheckpoint,
       meeting.highlights,
+      meeting.hasSummaryModel,
       meeting.state,
       meeting.asr_done,
       !!meeting.turnCount,
@@ -499,6 +500,7 @@
       );
       return;
     }
+    const quickFirst = m.hasSummaryModel === false;
     panelEmpty(
       host,
       'spark',
@@ -506,10 +508,10 @@
       m.video
         ? _t('Выберите главное из расшифровки. Каждая ссылка откроет нужный момент видео.')
         : _t('Главные мысли, решения и следующие шаги — в коротком конспекте со ссылками на источник.'),
-      _t('Создать конспект'),
-      startSummary,
-      _t('Ключевые реплики'),
-      startHighlights
+      quickFirst ? _t('Ключевые реплики') : _t('Создать конспект'),
+      quickFirst ? startHighlights : startSummary,
+      quickFirst ? _t('Конспект с моделью') : _t('Ключевые реплики'),
+      quickFirst ? startSummary : startHighlights
     );
     var hint = el('div', 'inline-hint');
     hint.append(
@@ -517,9 +519,11 @@
       el(
         'span',
         '',
-        _t(
-          'Быстрый режим выбирает реплики с отметками времени. Для конспекта с языковой моделью добавьте GGUF в Настройках.'
-        )
+        quickFirst
+          ? _t(
+              'Ключевые реплики можно читать и слушать сразу. Для подробного конспекта выберите модель в Настройках.'
+            )
+          : _t('Для быстрого обзора выберите «Ключевые реплики». Модель чата для них не нужна.')
       )
     );
     host.append(hint);
@@ -643,20 +647,11 @@
       );
     else return begin();
   }
-  async function startSummary(restart) {
-    if (!meeting) return;
-    const id = selected;
-    try {
-      var c = await call('config');
-      if (!visible() || screen !== 'detail' || id !== selected || !meeting) return;
-      if (!c.config.modelName) {
-        modelNeededSheet();
-        return;
-      }
-      await perform('summarize', { id: selected, restart: restart === true });
-    } catch (e) {
-      fail(e);
-    }
+  function startSummary(restart) {
+    if (!visible() || screen !== 'detail' || !meeting) return;
+    if (meeting.hasSummaryModel === false) return modelNeededSheet();
+    // The job validates the current selection before starting the model.
+    return perform('summarize', { id: selected, restart: restart === true });
   }
   async function perform(action, args) {
     if (localBusy && !busyState((meeting && meeting.state) || '')) {
@@ -1431,7 +1426,8 @@
         toast(d.message);
         break;
       case 'configChanged':
-        settings.refresh(true);
+        if (screen === 'detail' && visible()) poll(true);
+        else settings.refresh(true);
         break;
       case 'importProgress':
         settings.updateImport(d);

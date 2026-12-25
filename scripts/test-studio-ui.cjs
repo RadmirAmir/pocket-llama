@@ -237,7 +237,7 @@ function fixture() {
               value.meeting =
                 a.summaryTag === q.meeting.summaryTag
                   ? Object.assign({}, q.meeting, { summary: undefined, names: undefined })
-                  : q.meeting;
+                  : Object.assign({}, q.meeting, { hasSummaryModel: !q.noModel });
           }
           if (action === 'turns' && q.sourcePage && !a.query && (a.offset || 0) === q.sourcePage.offset)
             value = q.sourcePage;
@@ -955,6 +955,29 @@ function fixture() {
     await page.locator('#summaryTab').click();
     const quick = page.getByRole('button', { name: 'Ключевые реплики', exact: true });
     await quick.waitFor();
+    const primary = page.locator('#summaryContent button.primary');
+    const modelAction = page.getByRole('button', { name: 'Конспект с моделью', exact: true });
+    check((await primary.textContent()) === 'Ключевые реплики', 'first install favors the ready action');
+    await modelAction.click();
+    await page.locator('#sheetContent').getByText('Добавить модель', { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('#sheetOverlay').waitFor({ state: 'hidden' });
+    await page.evaluate(() => {
+      qa.noModel = false;
+      window.StudioEvents({ type: 'configChanged', data: {} });
+    });
+    await primary.filter({ hasText: 'Создать конспект' }).waitFor();
+    check((await quick.count()) === 1, 'model selection keeps quick excerpts available');
+    await page.evaluate(() => {
+      qa.noModel = true;
+      qa.calls.length = 0;
+      window.StudioEvents({ type: 'configChanged', data: {} });
+    });
+    await primary.filter({ hasText: 'Ключевые реплики' }).waitFor();
+    check(
+      await page.evaluate(() => !qa.calls.some((c) => c.action === 'config' || c.action === 'summarize')),
+      'model availability uses the existing snapshot without loading all settings or starting work'
+    );
     await quick.scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelector('#toast').hidden);
     await page.screenshot({ path: out + '/quick-choice.png' });
