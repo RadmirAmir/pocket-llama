@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Local bilingual ASR check. Use the public Google FLEURS test split only."""
-from array import array
 import argparse
 import io
 import json
@@ -83,16 +82,11 @@ def audio(archive, item):
     return pcm
 
 
-def trim(block):
-    """Simulate a short speaker transition. Keep 80 ms on both sides of audible content."""
-    values = array("h", block)
-    if sys.byteorder == "big":
-        values.byteswap()
-    left = next((i for i, v in enumerate(values) if abs(v) >= 480), 0)
-    right = next((i for i, v in enumerate(reversed(values)) if abs(v) >= 480), 0)
-    left = max(0, left - 1280)
-    right = max(0, right - 1280)
-    return block[2 * left:len(block) - 2 * right]
+def concatenate(blocks):
+    # Keep quiet speakers and the source recordings' own pauses. A fixed
+    # amplitude cut can discard nearly an entire low-level clip. Insert
+    # 80 ms of digital silence between the complete 16 kHz PCM streams.
+    return bytes(2 * 1280).join(blocks)
 
 
 def group(source, series, mode):
@@ -109,7 +103,7 @@ def recognize(proc, archive, batch):
     if len(batch) == 1:
         pcm = audio(archive, batch[0])
     else:
-        pcm = bytes(2 * 1280).join(trim(audio(archive, item)) for item in batch)
+        pcm = concatenate(audio(archive, item) for item in batch)
     samples = len(pcm) // 2
     text = " ".join(r["text"] for r in batch)
     proc.stdin.write(struct.pack(">i", samples) + pcm)
@@ -129,6 +123,8 @@ def recognize(proc, archive, batch):
 def evaluate(args):
     cmd = inputs(args)
     report = {"dataset": REV, "mode": args.mode, "series": args.series}
+    if args.series:
+        report["seriesInput"] = "three intact clips, 80 ms inserted between clips"
     with (args.out / "ort.log").open("wb") as log, subprocess.Popen(
             cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log) as proc:
         try:
@@ -137,6 +133,7 @@ def evaluate(args):
                 rows = []
                 source = (root / "manifest.jsonl").read_text(encoding="utf8").splitlines()
                 source = [json.loads(line) for line in source]
+                calibration_text = {tuple(tokens(r["text"])) for i, r in enumerate(source) if i % 3 == 0}
                 eligible = group(source, args.series, args.mode)
                 if args.limit:
                     eligible = eligible[:args.limit]
@@ -147,6 +144,8 @@ def evaluate(args):
                         for held, batch in eligible:
                             result = recognize(proc, archive, batch)
                             result["held"] = held
+                            result["unseenText"] = held and all(
+                                tuple(tokens(r["text"])) not in calibration_text for r in batch)
                             rows.append(result)
                             print(json.dumps(result), file=out, flush=True)
                             if len(rows) % 100 == 0:
@@ -156,7 +155,8 @@ def evaluate(args):
                                    ("short", lambda row: row["seconds"] <= 12),
                                    ("digits", lambda row: row["numbers"]),
                                    ("plain", lambda row: not row["numbers"]),
-                                   ("held", lambda row: row["held"])):
+                                   ("held", lambda row: row["held"]),
+                                   ("unseenText", lambda row: row["unseenText"])):
                     selected = [r for r in rows if test(r)]
                     if selected:
                         stats[name] = summarize(selected)
@@ -182,7 +182,7 @@ if __name__ == "__main__":
     cli.add_argument("--data", type=Path, default=ROOT / "build/bench/fleurs")
     cli.add_argument("--mode", choices=["windows", "whole"], default="windows")
     cli.add_argument("--prepare", action="store_true", help="First fetch and verify the public test sets")
-    cli.add_argument("--series", action="store_true", help="Join held-out clips in threes with short gaps")
+    cli.add_argument("--series", action="store_true", help="Join three unmodified held-out clips with 80 ms of extra silence")
     cli.add_argument("--limit", type=int, help="First N eligible clips per language for a quick smoke test")
     args = cli.parse_args()
     if args.limit is not None and args.limit < 1:
