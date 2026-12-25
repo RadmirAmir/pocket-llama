@@ -53,7 +53,7 @@ def build(tmp):
     classes.mkdir()
     run('javac', '--release', '11', '-encoding', 'UTF-8', '-cp', ANDROID, '-d', classes, types,
         SRC / 'I18n.java', SRC / 'security/GateSession.java', SRC / 'security/AccessSession.java',
-        SRC / 'photo/EncryptedFiles.java', *sorted((SRC / 'tts').glob('*.java')), ROOT / 'tests/PokkaPlaybackActivity.java')
+        SRC / 'photo/EncryptedFiles.java', SRC / 'models/BundledAssets.java', *sorted((SRC / 'tts').glob('*.java')), ROOT / 'tests/PokkaPlaybackActivity.java')
     run('java', '-cp', TOOLS / 'lib/d8.jar', 'com.android.tools.r8.D8', '--release', '--min-api', '29',
         '--lib', ANDROID, '--output', tmp, *sorted(classes.rglob('*.class')))
     base = tmp / 'base.apk'

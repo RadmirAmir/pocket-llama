@@ -132,7 +132,8 @@ public final class SpeechService extends Service {
         boolean nemotron = SpeakerDiarization.NEMOTRON.equals(job.getString("diarization_engine"));
         boolean asrPending = job.getInt("asr_done") == 0;
         if (!asrPending) return;
-        File models = SpeechAssets.prepare(this, diarize && speakersPending && !nemotron);
+        File models =
+                SpeechAssets.prepare(this, diarize && speakersPending && !nemotron, this::guard);
         try (PcmFile audio = new PcmFile(path, false, Vault.key(this))) {
             if (audio.samples() < 8000) throw new IOException("Запись короче половины секунды");
             guard();
@@ -286,7 +287,8 @@ public final class SpeechService extends Service {
     private void nemotronSpeakers(PcmFile audio) throws Exception {
         progress("Загрузка Nemotron · спикеры…", 0.08);
         List<SpeakerDiarization.Segment> segments;
-        try (NemotronDiarizer model = new NemotronDiarizer(DiarizationAssets.prepare(this))) {
+        try (NemotronDiarizer model =
+                new NemotronDiarizer(DiarizationAssets.prepare(this, this::guard))) {
             segments =
                     SpeakerDiarization.run(
                             audio.samples(),

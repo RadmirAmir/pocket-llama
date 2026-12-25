@@ -7,7 +7,9 @@ mkdir -p "$test_dir"
 javac --release 17 --add-modules jdk.httpserver -cp "$CHAT_JSON_JAR" -d "$test_dir" \
  "$project_dir/app/src/main/java/dev/pocketllama/models/ModelCatalog.java" \
  "$project_dir/app/src/main/java/dev/pocketllama/models/VerifiedDownload.java" \
- "$project_dir/tests/ModelDistributionTests.java"
+ "$project_dir/app/src/main/java/dev/pocketllama/models/BundledAssets.java" \
+ "$project_dir/tests/BundledAssetsTests.java" "$project_dir/tests/ModelDistributionTests.java"
+java -cp "$test_dir:$CHAT_JSON_JAR" BundledAssetsTests
 java --add-modules jdk.httpserver -cp "$test_dir:$CHAT_JSON_JAR" ModelDistributionTests "$project_dir"
 
 python3 -m unittest discover -s "$project_dir/tests" -p test_surya_distribution.py

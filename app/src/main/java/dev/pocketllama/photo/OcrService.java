@@ -132,7 +132,7 @@ public final class OcrService extends Service {
                         "interrupted",
                         cancelled
                                 ? "Остановлено. Готовые страницы и области сохранены; можно"
-                                      + " продолжить."
+                                        + " продолжить."
                                 : "Обработка прервана. " + message(failure),
                         0);
             } catch (Exception ignored) {
@@ -172,7 +172,7 @@ public final class OcrService extends Service {
                 surya = null;
             }
         } else {
-            File models = OcrAssets.prepare(this);
+            File models = OcrAssets.prepare(this, this::check);
             check();
             try (OcrEngine paddle = new OcrEngine(models)) {
                 engine = paddle;
