@@ -26,6 +26,51 @@ public final class SpeakerDiarizationTests {
         throw new AssertionError(label);
     }
 
+    static void wordEdges() {
+        // A clipped pronoun, a direct hit, a clipped trailing syllable.
+        long[] times = {940, 1420, 2000};
+        WordSpeakers cam = new WordSpeakers(times, false);
+        cam.add(1000, 2000, 2, 0.82);
+        check(cam.at(0) == 0 && cam.at(2) == 0, "point lookups stay half-open");
+        check(cam.forWord(0, 880, 1000) == 2, "first word touches confident window");
+        check(cam.forWord(1, 1210, 1630) == 2, "centered word");
+        check(cam.forWord(2, 1680, 2320) == 2, "last word midpoint at exclusive end");
+        check(cam.forWord(0, 881, 999) == 0, "never extend through silence");
+        check(cam.forWord(2, 2000, 2001) == 0, "no word overlap after the edge");
+        WordSpeakers distant = new WordSpeakers(new long[] {919, 1400, 2081}, false);
+        distant.add(1000, 2000, 2, .93);
+        check(
+                distant.forWord(0, 838, 1000) == 0 && distant.forWord(2, 1900, 2262) == 0,
+                "bounded by time");
+        WordSpeakers pause = new WordSpeakers(new long[] {940, 2370}, false);
+        pause.add(1000, 3000, 1, .77);
+        check(pause.forWord(0, 880, 1000) == 0, "no distant neighbor across a pause");
+        WordSpeakers isolated = new WordSpeakers(new long[] {940}, false);
+        isolated.add(1000, 2000, 1, .93);
+        check(isolated.forWord(0, 880, 1000) == 0, "no other word as evidence");
+        WordSpeakers gap = new WordSpeakers(new long[] {1200, 1510, 1860}, false);
+        gap.add(1000, 1500, 1, .93);
+        gap.add(1540, 2000, 1, .85);
+        check(gap.forWord(1, 1480, 1540) == 0, "never fill an interior gap");
+        WordSpeakers neural = new WordSpeakers(times, true);
+        neural.add(1000, 2000, 2, 1);
+        check(
+                neural.forWord(0, 880, 1000) == 0 && neural.forWord(2, 1680, 2320) == 0,
+                "neural timeline unchanged");
+        for (int other : new int[] {0, 1, 2, 13}) {
+            for (boolean reverse : new boolean[] {false, true}) {
+                WordSpeakers mixed = new WordSpeakers(times, false);
+                if (!reverse) mixed.add(1000, 2000, 2, .82);
+                mixed.add(1100, 1700, other, other == 2 ? .47 : .78);
+                if (reverse) mixed.add(1000, 2000, 2, .82);
+                check(
+                        mixed.forWord(0, 880, 1000) == 0 && mixed.forWord(2, 1680, 2320) == 0,
+                        "weak, unassigned, conflicting or invalid windows disable fallback in any"
+                                + " order");
+            }
+        }
+    }
+
     static void compareWordSpeakers() {
         long[] edges = {999, 0, 1000, 500, 2000, 700, 650};
         WordSpeakers boundary = new WordSpeakers(edges, true);
@@ -76,6 +121,7 @@ public final class SpeakerDiarizationTests {
 
     public static void main(String[] args) throws Exception {
         compareWordSpeakers();
+        wordEdges();
         var parsed = SpeakerDiarization.segments(new double[] {1, 3, 7, 0, 2, 0}, 32000);
         check(parsed.get(0).speaker == 1, "channel zero is speaker one, never unknown");
         check(parsed.get(1).speaker == 8, "last channel is speaker eight");

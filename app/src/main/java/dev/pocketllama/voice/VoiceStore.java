@@ -818,7 +818,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 v.put("idx", n++);
                 v.put("start", w.startMs);
                 v.put("end", w.endMs);
-                v.put("speaker", speakers != null ? speakers.at(word) : 1);
+                v.put("speaker", speakers != null ? speakers.forWord(word, w.startMs, w.endMs) : 1);
                 v.put("text", w.text);
                 d.insertOrThrow("words", null, v);
                 lastText = w.text;
