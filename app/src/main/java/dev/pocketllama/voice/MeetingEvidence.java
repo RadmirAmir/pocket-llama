@@ -112,8 +112,8 @@ final class MeetingEvidence {
     private static final Pattern NAMED =
             Pattern.compile(
                     "^(?:(?:[Pp]lease )?[Aa]sk ([\\p{Lu}][\\p{Ll}-]{1,39}) to"
-                        + " |([\\p{Lu}][\\p{Ll}-]{1,39}), (?:[Pp]lease (?!do not |don['’]t"
-                        + " )|[Пп]ожалуйста, (?!не )|"
+                            + " |([\\p{Lu}][\\p{Ll}-]{1,39}), (?:[Pp]lease (?!do not |don['’]t"
+                            + " )|[Пп]ожалуйста, (?!не )|"
                             + REQUEST_RU
                             + "\\b)|(?!He |She |We |It |They |You |I |There |This"
                             + " )([A-Z][a-z-]{1,39}) will "
@@ -231,8 +231,9 @@ final class MeetingEvidence {
             if (line.isEmpty()) continue;
             // Carry a following qualification along on every pass. Dropping a trailing
             // "unless..." must never promote a conditional to a firm promise.
-            if (i + 1 < sentences.length && QUALIFIER.matcher(sentences[i + 1]).find())
-                line += " " + sentences[++i];
+            boolean qualified =
+                    i + 1 < sentences.length && QUALIFIER.matcher(sentences[i + 1]).find();
+            if (qualified) line += " " + sentences[++i];
             boolean truncated = line.codePointCount(0, line.length()) > limit;
             if (truncated) {
                 int cut = line.offsetByCodePoints(0, limit - 1);
@@ -243,7 +244,10 @@ final class MeetingEvidence {
             Section section = Section.BRIEF;
             boolean explicit = false;
             String owner = null, due = null;
-            if (!incomplete && !QUALIFIER.matcher(line).find() && !UNCERTAIN.matcher(line).find()) {
+            if (!qualified
+                    && !incomplete
+                    && !QUALIFIER.matcher(line).find()
+                    && !UNCERTAIN.matcher(line).find()) {
                 Matcher named = NAMED.matcher(line);
                 boolean namedTask = named.find();
                 boolean task = COMMITMENT.matcher(line).find(),
