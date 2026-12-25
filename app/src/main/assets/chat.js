@@ -181,7 +181,7 @@
     }
     return function update(text) {
       if (text.length <= position) return;
-      if (!position) parent.replaceChildren();
+      if (!position) parent.textContent = '';
       const blocks = (partial + text.slice(position)).split(FENCE);
       position = text.length;
       blocks.forEach(function (block, index) {
@@ -422,7 +422,7 @@
   }
   function renderPending() {
     var host = $('pending');
-    host.replaceChildren();
+    host.textContent = '';
     pending.forEach(function (file, index) {
       host.appendChild(
         fileCard(file, file.data_url, function () {

@@ -27,7 +27,7 @@
     function setStage(name) {
       view.stage = name;
       view.play = null;
-      view.panel.replaceChildren();
+      view.panel.textContent = '';
       $('sheet').scrollTop = 0;
     }
 

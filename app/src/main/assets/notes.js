@@ -119,10 +119,8 @@
   }
   function heading() {
     $('listEyebrow').textContent = t(trash ? 'Можно вернуть' : 'Мысли под рукой');
-    $('listTitle').replaceChildren(
-      document.createTextNode(t(trash ? 'Корзина' : 'Ваши заметки')),
-      el('span', '', '.')
-    );
+    $('listTitle').textContent = t(trash ? 'Корзина' : 'Ваши заметки');
+    $('listTitle').append(el('span', '', '.'));
     $('listIntro').textContent = t(
       trash
         ? 'Удалённые заметки остаются здесь, пока вы не удалите их навсегда.'
@@ -142,7 +140,7 @@
   }
   function render() {
     var root = $('noteList');
-    root.replaceChildren();
+    root.textContent = '';
     if (!items.length) {
       var empty = el('div', 'notes-empty'),
         art = el('div', 'empty-note');
@@ -353,7 +351,7 @@
     $('dialogTitle').textContent = t(title);
     $('dialogText').textContent = t(copy);
     $('dialogText').hidden = !copy;
-    $('dialogActions').replaceChildren();
+    $('dialogActions').textContent = '';
     actions.forEach(function (a) {
       var b = el('button', a.danger ? 'danger' : 'secondary', t(a.label));
       b.type = 'button';

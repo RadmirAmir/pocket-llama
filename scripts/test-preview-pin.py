@@ -189,7 +189,10 @@ def matches(*labels):
 def open_reader_and_back():
     assert any(shell('getprop', key)=='1' for key in ('ro.kernel.qemu','ro.boot.qemu'))
     tap(find('standalone editor',matches('openSpeech','Read aloud','Озвучить текст')))
-    find('text input',lambda n: n.get('class','').endswith('EditText') or matches('speechInput','Text to read aloud','Текст для озвучки')(n))
+    # An EditText alone could also be the search box on an uninitialized library.
+    find('Pokka reader', matches('Pokka Mini', 'speechTitle', 'speechInput'))
+    find('reader text input', lambda n: matches('speechInput', 'Text to read aloud', 'Текст для озвучки')(n)
+         or n.get('class', '').endswith('EditText') and strings(n)[0] != 'librarysearch')
     print('PASS installed WebView library -> standalone reader',flush=True)
     shell('input','keyevent','KEYCODE_BACK')
     find('library after system back',matches('openSpeech','Read aloud','Озвучить текст'))
@@ -431,6 +434,10 @@ def first_launch():
     shell('input', 'keyevent', 'KEYCODE_WAKEUP')
     shell('wm', 'dismiss-keyguard')
     shell('settings','put','system','screen_off_timeout','600000')
+    info = shell('dumpsys', 'webviewupdate')
+    provider = re.search(r'Current WebView package[^\n]*?([0-9]+(?:\.[0-9]+){2,3})', info)
+    if provider:
+        print('Android WebView', provider[1], flush=True)
     launch('LockActivity')
     pin = f'{secrets.randbelow(1000000):06d}'
     enter(pin)

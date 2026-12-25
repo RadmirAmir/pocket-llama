@@ -158,7 +158,9 @@
     source = -1;
     region = -1;
     ['image', 'layoutImage', 'cropImage'].forEach((id) => $(id).removeAttribute('src'));
-    ['boxes', 'layoutBoxes', 'regions', 'tables', 'ocrText'].forEach((id) => $(id).replaceChildren());
+    ['boxes', 'layoutBoxes', 'regions', 'tables', 'ocrText'].forEach((id) => {
+      $(id).textContent = '';
+    });
     $('pageContent').hidden = true;
   }
   function renderList(data) {
@@ -166,7 +168,7 @@
     if (key === listKey) return;
     listKey = key;
     var host = $('grid');
-    host.replaceChildren();
+    host.textContent = '';
     $('more').hidden = !data.more;
     $('notice').hidden = !data.unreadable;
     if (data.unreadable)
@@ -224,7 +226,7 @@
     $('gallery').hidden = true;
     $('detail').hidden = false;
     $('title').textContent = _t('Открываем документ…');
-    $('pages').replaceChildren();
+    $('pages').textContent = '';
     $('pageToolbar').hidden = true;
     $('recognize').disabled = true;
     setTab('text');
@@ -242,7 +244,7 @@
     listKey = detailKey = stripKey = '';
     $('gallery').hidden = false;
     $('detail').hidden = true;
-    $('pages').replaceChildren();
+    $('pages').textContent = '';
     poll();
   }
   function renderDetail(data) {
@@ -416,7 +418,7 @@
     $('edit').disabled = work || !page.text;
     $('copy').disabled = !page.text;
     var host = $('ocrText');
-    host.replaceChildren();
+    host.textContent = '';
     if (page.edited) {
       host.append(
         el('div', 'edited-badge', _t('Текст исправлен вручную. Исходная разметка сохранена отдельно.')),
@@ -529,7 +531,7 @@
     if ($('image').getAttribute('src') !== src) $('image').src = src;
     var svg = $('boxes');
     svg.setAttribute('viewBox', '0 0 ' + page.renderWidth + ' ' + page.renderHeight);
-    svg.replaceChildren();
+    svg.textContent = '';
     $('sourceCaption').textContent = '';
     if (source >= 0 && page.lines && page.lines[source] && !page.edited) {
       var line = page.lines[source];
@@ -546,8 +548,8 @@
       regions = $('regions'),
       blocks = (a && a.blocks) || [];
     svg.setAttribute('viewBox', '0 0 ' + page.renderWidth + ' ' + page.renderHeight);
-    svg.replaceChildren();
-    regions.replaceChildren();
+    svg.textContent = '';
+    regions.textContent = '';
     var ready =
         page.engine === 'surya' &&
         a &&
@@ -653,7 +655,7 @@
   }
   function renderTables() {
     var host = $('tables');
-    host.replaceChildren();
+    host.textContent = '';
     if (!page) return;
     var count = 0;
     ((page.analysis && page.analysis.blocks) || []).forEach(function (b, i) {
@@ -1009,7 +1011,7 @@
   });
   function cropDraw() {
     var svg = $('cropSvg');
-    svg.replaceChildren();
+    svg.textContent = '';
     svg.append(
       svgNode('polygon', {
         points: points(

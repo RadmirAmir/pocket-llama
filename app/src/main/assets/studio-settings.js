@@ -131,7 +131,7 @@
       var host = $('settingsContent'),
         c = data.config,
         locked = data.active || data.busy || data.importing;
-      host.replaceChildren();
+      host.textContent = '';
       var languageSection = settingsSection(_t('Язык интерфейса')),
         languages = el('div', 'language-picker');
       [
@@ -643,7 +643,7 @@
       ]);
       if (key !== catalogueKey) {
         catalogueKey = key;
-        host.replaceChildren();
+        host.textContent = '';
         host.append(
           el(
             'p',
@@ -801,7 +801,7 @@
       var p = $('catalogueProgress');
       if (p) {
         p.hidden = !job.active && job.state !== 'error' && job.state !== 'paused';
-        p.replaceChildren();
+        p.textContent = '';
         if (!p.hidden) {
           p.append(el('strong', '', window.PocketI18n.status(job.stage) || _t('Можно продолжить загрузку')));
           if (job.total) p.append(el('p', '', bytes(job.done || 0) + ' / ' + bytes(job.total)));

@@ -7,7 +7,7 @@
     $,
     el,
     button,
-    icon,
+    setIcon,
     call,
     fail,
     navigate,
@@ -148,7 +148,7 @@
       ui.host.dataset.state = state;
       ui.play.disabled = !job && (ui.compact ? !summaryId : !input.value.trim());
       ui.play.setAttribute('aria-label', loading ? t('Отменить озвучку') : caption);
-      ui.disc.replaceChildren(icon(loading ? 'stop' : playing ? 'pause' : 'play'));
+      setIcon(ui.disc, loading ? 'stop' : playing ? 'pause' : 'play');
       ui.title.textContent = caption;
       ui.note.textContent = job
         ? job.part

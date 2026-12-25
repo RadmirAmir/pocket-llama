@@ -118,7 +118,8 @@
   function setIcon(node, name) {
     if (node._icon === name) return;
     node._icon = name;
-    node.replaceChildren(icon(name));
+    node.textContent = '';
+    node.append(icon(name));
   }
   function text(node, value) {
     if (node.textContent !== value) node.textContent = value;
@@ -285,7 +286,7 @@
     libraryKey = key;
     var host = $('libraryList'),
       rows = data.items || [];
-    host.replaceChildren();
+    host.textContent = '';
     $('clearSearch').hidden = !libraryQuery;
     if (!libraryQuery) {
       $('librarySubtitle').textContent = rows.length
@@ -397,9 +398,9 @@
     $('transcriptSearch').value = '';
     $('meetingTitle').textContent = _t('Открываем запись…');
     $('meetingDate').textContent = '';
-    $('meetingMeta').replaceChildren();
-    $('summaryContent').replaceChildren();
-    $('transcriptContent').replaceChildren();
+    $('meetingMeta').textContent = '';
+    $('summaryContent').textContent = '';
+    $('transcriptContent').textContent = '';
     $('jobStatus').hidden = true;
     $('detailScreen').scrollTop = 0;
     dismissToast();
@@ -474,7 +475,7 @@
         minute: '2-digit'
       });
     var meta = $('meetingMeta');
-    meta.replaceChildren();
+    meta.textContent = '';
     var a = el('span');
     a.append(icon('clock'), el('span', '', durationText(meeting.samples)));
     var b = el('span');
@@ -539,7 +540,7 @@
     var host = $('videoSource'),
       m = meeting;
     host.hidden = !(m && m.video_url);
-    host.replaceChildren();
+    host.textContent = '';
     if (host.hidden) return;
     var line = el('div', 'source-platform');
     line.append(icon('link'), el('span', '', m.video_platform || _t('Видео по ссылке')));
@@ -596,7 +597,7 @@
     host.hidden = !(running || problem);
     if (host.hidden) return;
     host.classList.toggle('error', problem);
-    host.replaceChildren();
+    host.textContent = '';
     var heading = el('div', 'job-heading');
     heading.append(
       el(
@@ -690,7 +691,7 @@
     var host = $('summaryContent'),
       m = meeting;
     speech.showSummary(m.summary && !busyState(m.state) ? m : null);
-    host.replaceChildren();
+    host.textContent = '';
     if (m.summary) {
       var previous = m.state === 'summarizing' || m.summaryPending;
       if (!previous && m.summaryNeedsUpdate && !busyState(m.state)) {
@@ -946,7 +947,7 @@
   }
   function renderTurns(baseOffset) {
     var host = $('transcriptContent');
-    host.replaceChildren();
+    host.textContent = '';
     turnNodes.clear();
     highlightedTurn = null;
     if (transcriptQuery)
@@ -1116,7 +1117,8 @@
     dismissToast();
     if ($('sheetOverlay').hidden) dialogReturn = document.activeElement;
     $('sheetTitle').textContent = title;
-    $('sheetContent').replaceChildren(content);
+    $('sheetContent').textContent = '';
+    $('sheetContent').append(content);
     $('sheetOverlay').hidden = false;
     $('sheet').scrollTop = 0;
     $('app').inert = true;
@@ -1656,10 +1658,8 @@
       );
       text(banner.querySelector('span'), paused ? _t('Запись на паузе') : _t('Идёт запись'));
       p._paused = paused;
-      p.replaceChildren(
-        icon(paused ? 'play' : 'pause'),
-        el('span', '', paused ? _t('Продолжить') : _t('Пауза'))
-      );
+      p.textContent = '';
+      p.append(icon(paused ? 'play' : 'pause'), el('span', '', paused ? _t('Продолжить') : _t('Пауза')));
     }
     var value = time(recordSamples / 16, true);
     text($('bannerTimer'), value);
@@ -1999,7 +1999,7 @@
     $,
     el,
     button,
-    icon,
+    setIcon,
     call,
     fail,
     navigate,
@@ -2017,6 +2017,7 @@
   if (native) {
     native.ready();
   } else {
-    $('libraryList').replaceChildren(el('p', 'loading-line', _t('Откройте Pocket Llama на телефоне.')));
+    $('libraryList').textContent = '';
+    $('libraryList').append(el('p', 'loading-line', _t('Откройте Pocket Llama на телефоне.')));
   }
 })();

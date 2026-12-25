@@ -2,7 +2,11 @@
 const assert = require('node:assert/strict');
 const { run } = require('./ui-test.cjs');
 
-function init({ scanner }) {
+function init({ scanner, legacyWebView }) {
+  if (legacyWebView) {
+    // Several Android 10 system images ship a WebView predating Chromium 86.
+    delete Element.prototype.replaceChildren;
+  }
   const item = {
     id: 'fixture',
     title: 'A',
@@ -95,6 +99,12 @@ const minute = async (page) => {
 };
 
 run(async (open) => {
+  const legacy = await open('studio', init, { legacyWebView: true });
+  await click(legacy, '#openSpeech');
+  assert.equal(await legacy.locator('#speechInput').isVisible(), true, 'older WebView opens the reader');
+  assert.equal(await legacy.evaluate(() => window.StudioBack()), true);
+  assert.equal(await legacy.locator('#librarySearch').isVisible(), true);
+  await legacy.close();
   const studio = await open('studio', init, { clock: true, scanner: false });
   const result = {};
   result.library = await minute(studio);
@@ -178,7 +188,8 @@ run(async (open) => {
   assert.deepEqual(await minute(photos), {});
   // A reply dropped at lock must not hold a foreground refresh until its timeout.
   for (const [view, action, selector] of [
-    [studio, 'snapshot', '.meeting-name'], [photos, 'list', '.photo-card strong']
+    [studio, 'snapshot', '.meeting-name'],
+    [photos, 'list', '.photo-card strong']
   ]) {
     await view.evaluate((action) => {
       probe.hold = action;
