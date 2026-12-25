@@ -129,7 +129,7 @@
         : 'Идеи, планы и всё, что хочется сохранить.'
     );
     $('trashLabel').textContent = t(trash ? 'Все заметки' : 'Корзина');
-    $('newNote').hidden = trash;
+    $('notesDock').hidden = trash;
     $('noteSearch').placeholder = t(trash ? 'Найти в корзине' : 'Найти в заметках');
   }
   function showList() {

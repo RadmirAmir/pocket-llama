@@ -216,8 +216,31 @@ module.exports = async function notesUI() {
           (await page.locator('#listTitle').innerText()).includes(ui('Ваши заметки')),
           'localized heading'
         );
-        await page.locator('#newNote').click();
+        const tapTarget = async (selector) =>
+          page.locator(selector).evaluate((e) => {
+            const r = e.getBoundingClientRect();
+            return (
+              r.left >= 0 &&
+              r.right <= innerWidth + 1 &&
+              r.top >= 0 &&
+              r.bottom <= innerHeight + 1 &&
+              r.height >= 48 &&
+              e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+            );
+          });
+        for (const size of [
+          { width: 320, height: 426 },
+          { width: 852, height: 320 },
+          { width: 393, height: 852 }
+        ]) {
+          await page.setViewportSize(size);
+          check(await tapTarget('#newNote'), 'new note available without scrolling at ' + size.height);
+        }
+        await page.getByRole('button', { name: ui('Новая заметка'), exact: true }).click();
         await page.locator('#noteTitle').waitFor({ state: 'visible' });
+        await page.setViewportSize({ width: 393, height: 334 });
+        check(await tapTarget('#doneEditing'), 'Done stays above the keyboard');
+        await page.setViewportSize({ width: 393, height: 852 });
         await page.locator('#noteTitle').fill('Ваши заметки');
         const payload = await page.locator('#noteBody').evaluate((n) => {
           n.value = 'длинный текст — abc\n'.repeat(9000);

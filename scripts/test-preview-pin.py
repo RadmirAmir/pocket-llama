@@ -176,7 +176,7 @@ def find(label, match, tries=7):
         time.sleep(.45)
     # The emulator is a private throwaway with no supplied text. Exclude all
     # input contents, screenshots and native PIN controls from diagnostics.
-    print('UI roles',[(n.get('class','').split('.')[-1],n.get('resource-id','').split('/')[-1])
+    print('UI roles and bounds',[(n.get('class','').split('.')[-1],n.get('resource-id','').split('/')[-1],n.get('bounds'))
           for n in nodes if n.get('package')==PACKAGE][:55],flush=True)
     raise AssertionError('Missing '+label)
 
