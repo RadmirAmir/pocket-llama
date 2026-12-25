@@ -35,8 +35,9 @@ public final class RetrievalProbe {
             ranker.finishSemantic();
             JSONArray keywords = matches.getJSONArray(i);
             for (int k = 0; k < keywords.length() && k < RagRanker.WINDOW; k++) {
-                int j = keywords.getInt(k);
-                ranker.keyword(j, Integer.toString(j), vectors[j]);
+                JSONArray match = keywords.getJSONArray(k);
+                int j = match.getInt(0);
+                ranker.keyword(j, Integer.toString(j), vectors[j], match.getDouble(1));
             }
             JSONArray ids = new JSONArray();
             while (ids.length() < 5) {

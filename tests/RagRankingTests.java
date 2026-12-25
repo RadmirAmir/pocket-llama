@@ -4,7 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.*;
 
-/** Cross-check the incremental diversifier against the original complete recomputation. */
+/** Cross-check selection against an independent full sort and recomputed redundancy. */
 public final class RagRankingTests {
     private static int checks;
 
@@ -29,24 +29,21 @@ public final class RagRankingTests {
     }
 
     private static Map<Long, Row> reference(List<Row> rows, List<Row> keywords) {
-        PriorityQueue<Row> queue =
-                new PriorityQueue<>(Comparator.comparingDouble(r -> r.similarity));
-        for (Row row : rows) {
-            if (row.similarity < .36) continue;
-            queue.add(row);
-            if (queue.size() > 40) queue.poll();
-        }
-        List<Row> dense = new ArrayList<>(queue);
-        dense.sort((a, b) -> Double.compare(b.similarity, a.similarity));
+        List<Row> sorted = new ArrayList<>(rows);
+        sorted.sort(
+                Comparator.comparingDouble((Row r) -> r.similarity)
+                        .reversed()
+                        .thenComparingLong(r -> r.id));
         Map<Long, Row> hits = new HashMap<>();
-        for (int i = 0; i < dense.size(); i++) {
-            Row row = dense.get(i);
-            row.rank = 1.0 / (60 + i + 1);
+        for (Row row : sorted) {
+            if (hits.size() >= 40 || row.similarity < .36) break;
+            row.rank = row.similarity - .36;
             hits.put(row.id, row);
         }
         for (int i = 0; i < keywords.size(); i++) {
             Row row = keywords.get(i);
-            row.rank += 1.15 / (60 + i + 1);
+            double strength = 40.0 - i;
+            row.rank = Math.max(0, row.similarity - .36) + .06 * (strength / (strength + 3));
             hits.put(row.id, row);
         }
         return hits;
@@ -97,7 +94,10 @@ public final class RagRankingTests {
         List<Row> terms = new ArrayList<>(rows);
         Collections.shuffle(terms, rng);
         terms = terms.subList(0, Math.min(rows.size(), seed % 3 == 0 ? 0 : 40));
-        for (Row term : terms) actual.keyword(term.id, term.source, RagRanker.encode(term.vector));
+        for (int i = 0; i < terms.size(); i++) {
+            Row term = terms.get(i);
+            actual.keyword(term.id, term.source, RagRanker.encode(term.vector), i - 40.);
+        }
         Map<Long, Row> remaining = reference(rows, terms);
         List<Row> selected = new ArrayList<>();
         double max = remaining.values().stream().mapToDouble(r -> r.rank).max().orElse(0);
@@ -130,8 +130,33 @@ public final class RagRankingTests {
         }
     }
 
+    private static void fusion(Random r) {
+        RagRanker ranker = new RagRanker(vector(1, r));
+        byte[] related = RagRanker.encode(vector(.68, r));
+        byte[] literal = RagRanker.encode(vector(.48, r));
+        ranker.semantic(1, "cross-language answer", related);
+        ranker.semantic(2, "keyword only", literal);
+        ranker.finishSemantic();
+        ranker.keyword(2, "keyword only", literal, -100);
+        check(ranker.next().id == 1, "a common term must not bury a clear semantic match");
+
+        ranker = new RagRanker(vector(1, r));
+        byte[] near = RagRanker.encode(vector(.67, r));
+        ranker.semantic(1, "other invoice", related);
+        ranker.semantic(2, "matching invoice", near);
+        ranker.finishSemantic();
+        ranker.keyword(2, "matching invoice", near, -4);
+        check(ranker.next().id == 2, "strong keyword settles a near tie");
+        ranker.keyword(3, "other", RagRanker.encode(vector(.1, r)), -1e-6);
+        ranker.keyword(4, "unique number", RagRanker.encode(vector(.1, r)), -5);
+        check(ranker.next().id == 1 && ranker.next().id == 4, "lexical-only order");
+        for (double bad : new double[] {Double.NaN, Double.NEGATIVE_INFINITY, 1})
+            invalid(() -> new RagRanker(vector(1, r)).keyword(1, "invalid", near, bad));
+    }
+
     public static void main(String[] args) {
         Random rng = new Random(11);
+        fusion(rng);
         for (int i = 0; i < 80; i++) {
             float[] values = new float[768];
             ByteBuffer bytes = ByteBuffer.allocate(3072).order(ByteOrder.LITTLE_ENDIAN);

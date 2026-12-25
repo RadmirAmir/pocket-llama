@@ -103,8 +103,9 @@ def score(args, cases, docs, questions, pins):
         db.execute("CREATE VIRTUAL TABLE passages USING fts5(title, body, tokenize='unicode61 remove_diacritics 2')")
         db.executemany("INSERT INTO passages(rowid,title,body) VALUES(?,?,?)",
                        [(i + 1, d["title"], d["text"]) for i, d in enumerate(prepared["documents"])])
-        matches = [[item[0] - 1 for item in db.execute(
-            "SELECT rowid FROM passages WHERE passages MATCH ? ORDER BY bm25(passages,2.0,1.0) LIMIT 40",
+        matches = [[(item[0] - 1, item[1]) for item in db.execute(
+            "SELECT rowid,bm25(passages,2.0,1.0) AS relevance FROM passages WHERE passages MATCH ? "
+            "ORDER BY relevance,rowid LIMIT 40",
             (q["match"],)
         )] if q["match"] else [] for q in prepared["queries"]]
     finally:
@@ -125,9 +126,10 @@ def score(args, cases, docs, questions, pins):
             cosines = [sum(x * y for x, y in zip(q, vec)) for vec in result["documents"]]
             dense = sorted(range(len(docs)), key=cosines.__getitem__, reverse=True)
             hit = item["expected"]
+            keywords = [idx for idx, _ in matches[i]]
             details.append({
                 **item, "dense": dense.index(hit) + 1,
-                "fts": matches[i].index(hit) + 1 if hit in matches[i] else None,
+                "fts": keywords.index(hit) + 1 if hit in keywords else None,
                 "hybrid": hybrid[i].index(hit) + 1 if hit in hybrid[i] else None,
                 "firstDense": dense[0], "firstHybrid": hybrid[i][0] if hybrid[i] else None,
                 "expectedCosine": round(cosines[hit], 4),

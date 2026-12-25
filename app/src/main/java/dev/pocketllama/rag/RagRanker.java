@@ -5,7 +5,7 @@ import java.nio.ByteOrder;
 import java.util.*;
 
 /**
- * One exact search. Fuse semantic and lexical ranks, then diversify only with hits actually shown.
+ * One exact search. Combine cosine and FTS5 scores, then diversify only with hits actually shown.
  * The cursor hands us one immutable BLOB per row. Only the top candidates survive the scan.
  */
 final class RagRanker {
@@ -13,10 +13,17 @@ final class RagRanker {
     private static final int BYTES = Float.BYTES * RagText.DIMENSIONS;
     private static final int PER_SOURCE = 3;
     private static final double MIN_COSINE = 0.36;
+    // A matching term can settle a close call. It must not promote a differently
+    // worded passage above a much stronger cross-language match. FTS5 returns
+    // negative BM25 values, with tiny magnitudes for common words.
+    private static final double MAX_KEYWORD_BOOST = 0.06;
+    private static final double BM25_HALF_WEIGHT = 3.0;
     private final float[] query;
     private final float[] scratch = new float[RagText.DIMENSIONS];
     private final PriorityQueue<Hit> dense =
-            new PriorityQueue<>(Comparator.comparingDouble(h -> h.cosine));
+            new PriorityQueue<>(
+                    Comparator.comparingDouble((Hit h) -> h.cosine)
+                            .thenComparing((a, b) -> Long.compare(b.id, a.id)));
     private final Map<Long, Hit> candidates = new HashMap<>();
     private final Map<String, Integer> counts = new HashMap<>();
     private int lexical;
@@ -34,6 +41,7 @@ final class RagRanker {
             this.id = id;
             this.source = source;
             this.cosine = cosine;
+            rank = Math.max(0, cosine - MIN_COSINE);
             this.raw = raw;
         }
 
@@ -54,30 +62,33 @@ final class RagRanker {
     void semantic(long id, String source, byte[] bytes) {
         double cosine = score(bytes);
         if (cosine < MIN_COSINE) return;
+        if (dense.size() == WINDOW) {
+            Hit last = dense.element();
+            if (cosine < last.cosine || (cosine == last.cosine && id >= last.id)) return;
+            dense.remove();
+        }
         dense.add(new Hit(id, source, cosine, bytes));
-        if (dense.size() > WINDOW) dense.poll();
     }
 
     void finishSemantic() {
-        List<Hit> ranked = new ArrayList<>(dense);
-        dense.clear();
-        ranked.sort((a, b) -> Double.compare(b.cosine, a.cosine));
-        int rank = 0;
-        for (Hit h : ranked) {
-            h.rank = 1.0 / (60 + ++rank);
+        for (Hit h : dense) {
             candidates.put(h.id, h);
             maximum = Math.max(maximum, h.rank);
         }
+        dense.clear();
     }
 
-    void keyword(long id, String source, byte[] bytes) {
+    void keyword(long id, String source, byte[] bytes, double bm25) {
+        if (!Double.isFinite(bm25) || bm25 > 0)
+            throw new IllegalStateException("Invalid FTS5 score");
         if (++lexical > WINDOW) throw new IllegalStateException("Too many keyword results");
         Hit hit = candidates.get(id);
         if (hit == null) {
             hit = new Hit(id, source, score(bytes), bytes);
             candidates.put(id, hit);
         }
-        hit.rank += 1.15 / (60 + lexical);
+        double weight = -bm25;
+        hit.rank += MAX_KEYWORD_BOOST * (weight / (BM25_HALF_WEIGHT + weight));
         maximum = Math.max(maximum, hit.rank);
     }
 
