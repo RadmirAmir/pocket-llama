@@ -255,6 +255,37 @@ def scanner():
     print('PASS Camera2 resume, page 2 with edges, document, gallery and Back',flush=True)
 
 
+def notes():
+    tap(find('notes tab',matches('navNotes','Notes','Заметки')))
+    await_activity('NotesActivity')
+    new_note=matches('newNote','New note','Новая заметка')
+    tap(find('new note',new_note))
+    def body(node):
+        return node.get('class','').endswith('EditText') and matches(
+            'noteBody','Note text','Текст заметки','Начните писать…','Start writing…')(node)
+    tap(find('editor body',body))
+    # Typed into the disposable test application. Leave immediately after
+    # input, without pressing Done, to cover a pending native autosave.
+    shell('input','text','pocket42')
+    shell('input','keyevent','KEYCODE_HOME')
+    time.sleep(2)
+    launch('NotesActivity')
+    find('retained note text',lambda n:any('pocket42' in s for s in strings(n)))
+    tap(find('end editing',matches('doneEditing','Готово','Done')))
+    time.sleep(.6)
+    shell('input','keyevent','KEYCODE_BACK')
+    find('note list after Back',new_note)
+    saved=find('encrypted note preview',lambda n:any('pocket42' in s for s in strings(n)))
+    tap(saved)
+    find('saved note body',lambda n:n.get('class','').endswith('EditText')
+         and any('pocket42' in s for s in strings(n)))
+    shell('input','keyevent','KEYCODE_BACK')
+    find('notes after reopen',new_note)
+    shell('input','keyevent','KEYCODE_BACK')
+    await_activity('VoiceActivity')
+    print('PASS installed WebView note typing, Home, resume, Back, saved preview and reopen',flush=True)
+
+
 def main():
     if not any(shell('getprop', key) == '1' for key in ['ro.kernel.qemu', 'ro.boot.qemu']):
         raise SystemExit('Only an Android emulator is allowed')
@@ -281,6 +312,7 @@ def main():
     print('PASS: PIN required after one minute, encrypted storage reopened', flush=True)
     reader()
     scanner()
+    notes()
     background(2)
     shell('am', 'force-stop', PACKAGE)
     launch('LockActivity')
