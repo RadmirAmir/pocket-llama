@@ -68,6 +68,9 @@ html{overflow:hidden}body{overflow:hidden}#app{height:100%;max-width:760px;margi
 .source-ref{position:relative;min-width:40px;min-height:36px;margin:0 5px;justify-content:center;font-size:.6875rem}
 .source-ref::after{content:'';position:absolute;inset:-6px -4px}
 .turn-time,.edit-turn{min-width:48px;min-height:48px}
+#previousTurns{margin-bottom:24px}
+#previousTurns,#moreTurns{min-height:48px}
+.turn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
 .theme-picker button{min-height:48px}
 .video-entry .text-button{min-height:48px}
 @media(max-width:350px){.brandbar .privacy,.recording-top .privacy{font-size:.625rem}}

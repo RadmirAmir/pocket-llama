@@ -26,7 +26,12 @@ public final class VoiceQueries {
         videoPrefix = videoVersion + "|video|";
     }
 
-    public JSONObject meeting(String id, boolean detail) throws Exception {
+    /**
+     * Send title, status and counters together. Only attach the summary and speaker directory if
+     * this view does not already have the current text. An empty tag requests a full read after
+     * opening, editing or resuming.
+     */
+    public JSONObject meeting(String id, String cachedTag) throws Exception {
         JSONObject job = store.studio(id);
         String summary = job.optString("summary");
         boolean video = job.optInt("video") != 0;
@@ -38,11 +43,15 @@ public final class VoiceQueries {
                         && !job.optString("summary_key").startsWith(videoPrefix));
         job.put("imported", video || job.optInt("imported") != 0);
         job.remove("summary_key");
-        job.put("summaryTag", summary.length() + ":" + summary.hashCode());
+        String tag =
+                job.optInt("asr_done")
+                        + ":"
+                        + (summary.isEmpty() ? "" : dev.pocketllama.core.Digests.text(summary));
+        job.put("summaryTag", tag);
         job.put("has_summary", !summary.isEmpty());
         job.put("summaryPending", !summary.isEmpty() && job.optInt("summaryPending") != 0);
         job.put("hasParts", job.optInt("hasParts") != 0);
-        if (detail) job.put("names", store.speakers(id).json());
+        if (!tag.equals(cachedTag)) job.put("names", store.speakers(id).json());
         else job.remove("summary");
         return job;
     }
@@ -59,25 +68,24 @@ public final class VoiceQueries {
         return turns(id, "", (before / PAGE) * PAGE);
     }
 
-    public JSONObject source(String id, int index) throws Exception {
+    /**
+     * A citation identifies a turn, not a time. Overlapping speakers can have identical timestamps
+     * on opposite sides of a page boundary. Count rows preceding the requested primary key even
+     * when legacy IDs have gaps.
+     */
+    public JSONObject citation(String id, int index) throws Exception {
+        int before;
         try (Cursor c =
                 store.getReadableDatabase()
                         .rawQuery(
-                                "SELECT"
-                                    + " t.start,COALESCE(e.speaker,t.speaker),COALESCE(e.text,t.text)"
-                                    + " FROM turns t LEFT JOIN edits e ON e.mid=t.mid AND"
-                                    + " e.idx=t.idx WHERE t.mid=? AND t.idx=?",
-                                new String[] {id, "" + index})) {
+                                "SELECT (SELECT count(*) FROM turns p WHERE p.mid=t.mid AND"
+                                    + " p.idx<t.idx) FROM turns t WHERE t.mid=? AND t.idx=?",
+                                new String[] {id, Integer.toString(index)})) {
             if (!c.moveToFirst())
                 throw new IOException(dev.pocketllama.I18n.t("Реплика не найдена"));
-            return object(
-                    "start",
-                    c.getLong(0),
-                    "name",
-                    store.speaker(id, c.getInt(1)),
-                    "text",
-                    c.getString(2));
+            before = c.getInt(0);
         }
+        return turns(id, "", (before / PAGE) * PAGE);
     }
 
     private int countTurns(String id, String query) {

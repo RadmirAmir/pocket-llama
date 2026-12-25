@@ -361,17 +361,16 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                                         a.optString("query"),
                                         a.optInt("limit", 100),
                                         a.optInt("offset")));
-                    if (!id.isEmpty()) result.put("meeting", queries.meeting(id, false));
+                    if (!id.isEmpty())
+                        result.put("meeting", queries.meeting(id, a.optString("summaryTag")));
                     return result;
                 }
-            case "detail":
-                return queries.meeting(id, true);
             case "turns":
                 return queries.turns(id, a.optString("query"), a.optInt("offset"));
             case "sourceTurns":
-                return queries.sourceTurns(id, a.optLong("start"));
-            case "source":
-                return queries.source(id, a.getInt("index"));
+                return a.has("index")
+                        ? queries.citation(id, a.getInt("index"))
+                        : queries.sourceTurns(id, a.optLong("start"));
             case "rename":
                 {
                     String title = a.optString("title").trim();

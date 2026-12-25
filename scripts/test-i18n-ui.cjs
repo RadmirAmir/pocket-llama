@@ -171,9 +171,9 @@ async function checkLibrarySizes(page, lang) {
               busy: false,
               recording: false,
               modelAvailable: true,
-              library: { items: [meeting], more: false }
+              library: { items: [meeting], more: false },
+              meeting: args.id ? meeting : undefined
             };
-          if (action === 'detail') value = meeting;
           if (action === 'turns')
             value = {
               id: meeting.id,

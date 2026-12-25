@@ -112,7 +112,7 @@ public final class AndroidDiarizationRegression {
         store.state(id, "interrupted", "cancel", 0);
         VoiceQueries q = new VoiceQueries(store, "test");
         check(
-                q.meeting(id, true).getBoolean("summaryPending")
+                q.meeting(id, "").getBoolean("summaryPending")
                         && MeetingRows.read(store, id).getString("summary").startsWith("Old")
                         && MeetingRows.read(store, id).getString("summary_key").equals("old"),
                 "cancel preserved prior text and signature");
@@ -216,10 +216,14 @@ public final class AndroidDiarizationRegression {
         values.put("summary", "hello");
         store.update(id, values);
         VoiceQueries q = new VoiceQueries(store, "test");
-        org.json.JSONObject snapshot = q.meeting(id, false), detail = q.meeting(id, true);
+        org.json.JSONObject detail = q.meeting(id, ""),
+                snapshot = q.meeting(id, detail.getString("summaryTag"));
         check(
                 !snapshot.has("source_uri")
                         && !snapshot.has("summary")
+                        && !snapshot.has("names")
+                        && detail.has("names")
+                        && detail.getString("summary").equals("hello")
                         && !detail.has("summary_key")
                         && detail.getBoolean("imported"),
                 "omit private import handles and compact snapshots");
@@ -240,10 +244,11 @@ public final class AndroidDiarizationRegression {
         values.put("video_url", "https://example.org/watch?v=synthetic-private");
         values.put("summary", "world");
         store.update(id, values);
-        org.json.JSONObject updated = q.meeting(id, false);
+        org.json.JSONObject updated = q.meeting(id, snapshot.getString("summaryTag"));
         check(
                 updated.getBoolean("summaryNeedsUpdate")
                         && updated.getBoolean("video")
+                        && updated.getString("summary").equals("world")
                         && !updated.has("video_url")
                         && !updated.toString().contains("synthetic-private")
                         && !updated.getString("summaryTag").equals(snapshot.getString("summaryTag"))
@@ -272,8 +277,39 @@ public final class AndroidDiarizationRegression {
                 "folded title and turn lookup");
         check(
                 q.sourceTurns(id, 10000).getInt("offset") == 100
-                        && q.source(id, 101).getString("name").equals("Рада"),
+                        && q.citation(id, 101)
+                                .getJSONArray("turns")
+                                .getJSONObject(0)
+                                .getString("name")
+                                .equals("Рада"),
                 "source at contiguous page boundary and corrected speaker");
+        store.getWritableDatabase().beginTransaction();
+        try {
+            // Put the same timestamp on both sides of the page boundary.
+            store.getWritableDatabase()
+                    .execSQL(
+                            "UPDATE turns SET start=9900 WHERE mid=? AND idx=101",
+                            new String[] {id});
+            check(
+                    q.citation(id, 100).getInt("offset") == 0
+                            && q.citation(id, 101).getInt("offset") == 100,
+                    "an overlapping citation lands on the exact page");
+            store.getWritableDatabase()
+                    .execSQL("DELETE FROM turns WHERE mid=? AND idx=2", new String[] {id});
+            check(
+                    q.citation(id, 101).getInt("offset") == 0
+                            && q.citation(id, 102).getInt("offset") == 100,
+                    "citation page respects non-contiguous turn IDs");
+            boolean missing = false;
+            try {
+                q.citation(id, 2);
+            } catch (java.io.IOException absent) {
+                missing = true;
+            }
+            check(missing, "a missing citation cannot silently select another speaker");
+        } finally {
+            store.getWritableDatabase().endTransaction();
+        }
         store.name(id, 1, "Guest: [#88]\nQuote");
         store.editTurn(id, 1, 1, "Example [#77]\n[#99] with 12:45 inside.");
         VoiceSummarySource source = new VoiceSummarySource(store, id);

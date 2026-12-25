@@ -9,22 +9,13 @@
     screen = 'library',
     selected = '',
     meeting = null;
-  var detailKey = '',
-    summaryKey = '',
-    turnKey = '',
+  var summaryKey = '',
+    pendingSource = null,
     libraryQuery = '',
-    transcriptQuery = '',
-    turns = [],
-    turnTotal = 0,
     tab = 'summary';
-  var turnNodes = new Map(),
-    highlightedTurn = null,
-    startingUntil = 0,
+  var startingUntil = 0,
     recordingRevision = 0,
     viewActive = true,
-    turnsAgain = false;
-  var detailsLoading = false,
-    turnsLoading = false,
     recordPending = false,
     recording = false,
     recordId = '',
@@ -32,14 +23,11 @@
   var dialogReturn = null,
     toastTimer = 0,
     searchTimer = 0,
-    transcriptTimer = 0,
     waveHistory = new Array(64).fill(0),
     waveFrame = 0,
     recordSamples = 0,
     localBusy = false;
-  var transcriptCopying = false,
-    turnOffset = 0,
-    turnEpoch = 0;
+  var transcriptCopying = false;
   var icons = {
     headphones:
       'M3 14v-2a9 9 0 0 1 18 0v2M3 14a2 2 0 0 1 2-2h2v9H5a2 2 0 0 1-2-2Zm18 0a2 2 0 0 0-2-2h-2v9h2a2 2 0 0 0 2-2Z',
@@ -203,6 +191,7 @@
         query = libraryQuery,
         page = library.page();
       const data = await call('snapshot', {
+        summaryTag: id && meeting && !force ? meeting.summaryTag || '' : '',
         id,
         library: screen === 'library' && (!query || force || localBusy),
         query,
@@ -233,7 +222,14 @@
   function navigate(next) {
     if (screen !== next) {
       dismissToast();
-      if (screen === 'detail') player.leave();
+      if (screen === 'detail') {
+        player.leave();
+        transcript.reset();
+        speech.showSummary(null);
+        pendingSource = meeting = null;
+        selected = summaryKey = '';
+        $('summaryContent').textContent = '';
+      }
       speech.stop();
       refresh.suspend();
       settings.suspend();
@@ -244,116 +240,60 @@
     $('navSettings').setAttribute('aria-current', next === 'settings' ? 'page' : 'false');
     closeSheet();
     if (next === 'settings') settings.refresh(true);
-    else poll(true);
+    else return poll(true);
   }
-  async function openMeeting(id) {
+  function openMeeting(id, source = null) {
     refresh.suspend();
     speech.showSummary(null);
-    turnEpoch++;
-    turnOffset = 0;
+    transcript.reset();
     selected = id;
     meeting = null;
     updateTranscriptTools();
-    detailKey = summaryKey = turnKey = '';
-    turns = [];
-    transcriptQuery = '';
-    $('transcriptSearch').value = '';
+    summaryKey = '';
     recordingStatus.reset();
     $('turnCount').textContent = '';
     $('summaryContent').textContent = '';
-    $('transcriptContent').textContent = '';
     $('detailScreen').scrollTop = 0;
     dismissToast();
     player.select(id);
     setTab('summary');
-    navigate('detail');
-    await loadDetail();
+    pendingSource = source;
+    return navigate('detail');
   }
-  async function openKnowledgeSource(id, start, summary) {
-    try {
-      await openMeeting(id);
-      if (summary) return;
-      for (var n = 0; turnsLoading && n < 100; n++)
-        await new Promise(function (r) {
-          setTimeout(r, 30);
-        });
-      if (id !== selected) return;
-      var data = await call('sourceTurns', { id: id, start: start });
-      if (id !== selected) return;
-      turnEpoch++;
-      turnOffset = data.offset || 0;
-      turns = data.turns;
-      turnTotal = data.total;
-      renderTurns(turnOffset);
-      setTab('transcript');
-      var turn =
-          turns.find(function (t) {
-            return t.end >= start;
-          }) || turns[0],
-        row = turn && turnNodes.get(turn.index);
-      if (row) {
-        row.classList.add('is-playing');
-        row.scrollIntoView({ block: 'center' });
-      }
-    } catch (e) {
-      fail(e);
-    }
+  function reloadMeeting() {
+    refresh.suspend();
+    return poll(true);
   }
-  var detailVersion = 0;
-  async function loadDetail() {
-    if (!selected) return;
-    const id = selected,
-      version = ++detailVersion;
-    detailsLoading = true;
-    try {
-      const detail = await call('detail', { id });
-      if (id !== selected || screen !== 'detail' || version !== detailVersion) return;
-      meeting = detail;
-      applyMeeting(detail, true, true);
-      if (busyState(detail.state)) refresh.follow(1800, 3000);
-    } catch (e) {
-      if (id === selected && version === detailVersion) fail(e);
-    } finally {
-      if (version === detailVersion) detailsLoading = false;
-    }
-  }
-  function applyMeeting(m, force, full) {
+  function applyMeeting(m, force) {
     if (m.id !== selected) return;
-    if (!meeting) meeting = m;
-    else meeting = Object.assign({}, meeting, m);
+    const previous = meeting;
+    meeting = previous ? Object.assign({}, previous, m) : m;
     recordingStatus.render(meeting);
-    var k = [
-      meeting.asr_done,
-      meeting.turnCount,
+    const sk = [
       meeting.summaryTag,
-      meeting.state,
-      full ? JSON.stringify(meeting.names || []) : ''
-    ].join('|');
-    if (!full && (!meeting.names || meeting.summary === undefined || detailKey !== k) && !detailsLoading) {
-      detailKey = k;
-      loadDetail();
-      return;
-    }
-    if (full)
-      detailKey = [meeting.asr_done, meeting.turnCount, meeting.summaryTag, meeting.state, ''].join('|');
-    var sk = [
-      meeting.summary || '',
       meeting.summaryNeedsUpdate,
       meeting.summaryPending,
-      meeting.asr_done,
       meeting.state,
-      meeting.turnCount
+      meeting.asr_done,
+      !!meeting.turnCount,
+      !!meeting.video,
+      !!meeting.imported,
+      meeting.diarize,
+      meeting.expected,
+      !meeting.samples ? 0 : meeting.samples < 8000 ? 1 : 2
     ].join('|');
-    if (sk !== summaryKey || force) {
+    if (!previous || previous.summary !== meeting.summary || sk !== summaryKey) {
       summaryKey = sk;
       renderSummary();
     }
-    $('turnCount').textContent = meeting.turnCount || '';
+    text($('turnCount'), String(meeting.turnCount || ''));
     updateTranscriptTools();
-    var tk = [meeting.turnCount, meeting.asr_done, JSON.stringify(meeting.names || [])].join('|');
-    if (tk !== turnKey || force) {
-      turnKey = tk;
-      loadTurns(false);
+    transcript.update(meeting, force);
+    if (tab === 'transcript') transcript.visible(true);
+    if (pendingSource) {
+      const target = pendingSource;
+      pendingSource = null;
+      transcript.jump(target);
     }
   }
   function setTab(next) {
@@ -365,6 +305,8 @@
     $('transcriptTab').tabIndex = next === 'transcript' ? 0 : -1;
     $('summaryPanel').hidden = next !== 'summary';
     $('transcriptPanel').hidden = next !== 'transcript';
+    pendingSource = null;
+    transcript.visible(next === 'transcript');
   }
   function updateTranscriptTools() {
     $('transcriptTools').hidden = !(meeting && meeting.turnCount > 0);
@@ -564,7 +506,7 @@
           'source-ref',
           (function (n) {
             return function () {
-              showSource(n);
+              transcript.jump({ index: n });
             };
           })(idx),
           'file'
@@ -604,186 +546,6 @@
         list = null;
       }
     });
-  }
-  async function loadTurns(append, offsetOverride) {
-    if (!meeting) return;
-    if (turnsLoading) {
-      turnsAgain = true;
-      return;
-    }
-    turnsLoading = true;
-    var id = selected,
-      query = transcriptQuery,
-      epoch = turnEpoch,
-      offset =
-        offsetOverride !== undefined ? offsetOverride : append ? turnOffset + turns.length : turnOffset;
-    try {
-      var data = await call('turns', { id: id, query: query, offset: offset });
-      if (epoch !== turnEpoch || id !== selected || query !== transcriptQuery) return;
-      if (!append) turnOffset = data.offset === undefined ? offset : data.offset;
-      turns = append ? turns.concat(data.turns) : data.turns;
-      turnTotal = data.total;
-      renderTurns(turnOffset);
-    } catch (e) {
-      if (epoch === turnEpoch) fail(e);
-    } finally {
-      turnsLoading = false;
-      if (turnsAgain) {
-        turnsAgain = false;
-        setTimeout(function () {
-          loadTurns(false);
-        }, 0);
-      }
-    }
-  }
-  function highlighted(node, text, query) {
-    if (!query) {
-      node.textContent = text;
-      return;
-    }
-    var at = 0,
-      lower = text.toLocaleLowerCase(window.PocketI18n.locale()),
-      q = query.toLocaleLowerCase(window.PocketI18n.locale()),
-      i;
-    while ((i = lower.indexOf(q, at)) >= 0) {
-      node.appendChild(document.createTextNode(text.slice(at, i)));
-      node.appendChild(el('mark', '', text.slice(i, i + query.length)));
-      at = i + query.length;
-    }
-    node.appendChild(document.createTextNode(text.slice(at)));
-  }
-  function renderTurns(baseOffset) {
-    var host = $('transcriptContent');
-    host.textContent = '';
-    turnNodes.clear();
-    highlightedTurn = null;
-    if (transcriptQuery)
-      host.appendChild(
-        el(
-          'div',
-          'search-count',
-          turnTotal + ' ' + plural(turnTotal, _t('совпадение'), _t('совпадения'), _t('совпадений'))
-        )
-      );
-    if (!turns.length) {
-      if (transcriptQuery)
-        panelEmpty(host, 'search', _t('Нет совпадений.'), _t('Попробуйте другое слово или короткую фразу.'));
-      else if (meeting.asr_done)
-        panelEmpty(
-          host,
-          'audio',
-          _t('Речь не найдена.'),
-          _t('Прослушайте оригинал и проверьте, слышны ли голоса.')
-        );
-      else if (busyState(meeting.state))
-        panelEmpty(
-          host,
-          'audio',
-          _t('Слова появляются постепенно.'),
-          _t('Распознаём запись небольшими фрагментами, чтобы беречь память телефона.')
-        );
-      else
-        panelEmpty(
-          host,
-          'file',
-          _t('У каждого слова — своё место.'),
-          _t('В расшифровке будут время, реплики и спикеры. Нажмите на текст, чтобы услышать оригинал.'),
-          _t('Распознать запись'),
-          startProcess,
-          _t('Настроить спикеров'),
-          processSheet
-        );
-      $('moreTurns').hidden = true;
-      return;
-    }
-    var colors = [
-      'var(--muted)',
-      'var(--green)',
-      'var(--speaker-2)',
-      'var(--speaker-3)',
-      'var(--speaker-4)',
-      'var(--speaker-5)'
-    ];
-    var frag = document.createDocumentFragment();
-    turns.forEach(function (t) {
-      var row = el('article', 'turn');
-      row.dataset.index = t.index;
-      turnNodes.set(t.index, row);
-      row.dataset.start = t.start;
-      row.dataset.end = t.end;
-      row.style.setProperty('--speaker', colors[t.speaker % colors.length]);
-      var heading = el('div', 'turn-heading'),
-        speaker = button('', 'speaker-button', function () {
-          nameSheet(t.speaker, t.name);
-        });
-      speaker.append(el('span', 'speaker-number', t.speaker || '?'), el('span', '', t.name));
-      speaker.disabled = !meeting.asr_done || busyState(meeting.state);
-      var stamp = button(time(t.start), 'turn-time', function () {
-        player.playAt(t.start);
-      });
-      stamp.setAttribute('aria-label', _t('Слушать с ') + time(t.start));
-      var edit = button(
-        '',
-        'edit-turn',
-        function () {
-          editSheet(t);
-        },
-        'edit'
-      );
-      edit.setAttribute('aria-label', _t('Исправить реплику ') + t.index);
-      edit.hidden = !meeting.asr_done || busyState(meeting.state);
-      heading.append(speaker, stamp, edit);
-      var text = button('', 'turn-text', function () {
-        player.playAt(t.start);
-      });
-      highlighted(text, t.text, transcriptQuery);
-      row.append(heading, text);
-      frag.appendChild(row);
-    });
-    host.append(frag);
-    $('moreTurns').hidden = (baseOffset || 0) + turns.length >= turnTotal;
-    if (!meeting.asr_done)
-      host.appendChild(
-        el('p', 'draft-note', _t('Распознавание продолжается. Метки спикеров могут уточняться.'))
-      );
-    else {
-      var note = el('p', 'draft-note');
-      note.append(
-        icon('info'),
-        document.createTextNode(
-          _t('Метки спикеров приблизительные. Нажмите имя или карандаш, чтобы исправить.')
-        )
-      );
-      host.append(note);
-    }
-  }
-  async function showSource(index) {
-    var id = selected,
-      epoch = ++turnEpoch;
-    clearTimeout(transcriptTimer);
-    transcriptQuery = '';
-    $('transcriptSearch').value = '';
-    try {
-      var source = await call('source', { id: id, index: index });
-      if (selected !== id || epoch !== turnEpoch) return;
-      var data = await call('sourceTurns', { id: id, start: source.start });
-      if (selected !== id || epoch !== turnEpoch) return;
-      epoch = ++turnEpoch;
-      turnOffset = data.offset || 0;
-      turns = data.turns;
-      turnTotal = data.total;
-      renderTurns(turnOffset);
-      setTab('transcript');
-      var row = turnNodes.get(index);
-      if (row) {
-        row.classList.add('is-playing');
-        row.tabIndex = -1;
-        row.scrollIntoView({ block: 'center' });
-        row.focus({ preventScroll: true });
-      } else toast(_t('Реплика не найдена'), true);
-    } catch (e) {
-      if (selected === id && epoch === turnEpoch) fail(e);
-    }
   }
   async function startProcess() {
     if (!meeting) return;
@@ -1086,8 +848,7 @@
         try {
           await save(input.value.trim());
           closeSheet();
-          detailKey = summaryKey = turnKey = '';
-          loadDetail();
+          reloadMeeting();
           toast(_t('Сохранено'));
         } catch (e) {
           fail(e);
@@ -1140,8 +901,7 @@
             text: input.value
           });
           closeSheet();
-          summaryKey = turnKey = '';
-          await loadDetail();
+          await reloadMeeting();
           toast(_t('Исправление сохранено'));
         } catch (e) {
           fail(e);
@@ -1346,7 +1106,6 @@
       if (screen !== 'detail' || selected !== recordId) openMeeting(recordId);
       else {
         navigate('detail');
-        loadDetail();
       }
       setTab('transcript');
     }
@@ -1405,26 +1164,6 @@
     });
     ctx.globalAlpha = 1;
   }
-  function highlight(position) {
-    let next = null;
-    if (position !== null) {
-      let lo = 0,
-        hi = turns.length - 1,
-        best = -1;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        if (turns[mid].start <= position) {
-          best = mid;
-          lo = mid + 1;
-        } else hi = mid - 1;
-      }
-      if (best >= 0 && position < turns[best].end) next = turnNodes.get(turns[best].index);
-    }
-    if (next === highlightedTurn) return;
-    if (highlightedTurn) highlightedTurn.classList.remove('is-playing');
-    if (next) next.classList.add('is-playing');
-    highlightedTurn = next;
-  }
   const library = window.PocketLibrary.create({
     $,
     el,
@@ -1446,7 +1185,36 @@
       call('importAudio').catch(fail);
     }
   });
-  const player = window.PocketPlayer.create({ $, call, fail, text, time, t: _t, setIcon, highlight });
+  const transcript = window.PocketTranscript.create({
+    $,
+    el,
+    button,
+    icon,
+    text,
+    time,
+    plural,
+    busyState,
+    panelEmpty,
+    call,
+    fail,
+    toast,
+    playAt: (ms) => player.playAt(ms),
+    nameSheet,
+    editSheet,
+    startProcess,
+    processSheet,
+    openTab: () => setTab('transcript')
+  });
+  const player = window.PocketPlayer.create({
+    $,
+    call,
+    fail,
+    text,
+    time,
+    t: _t,
+    setIcon,
+    highlight: transcript.highlight
+  });
   const recordingStatus = window.PocketRecordingStatus.create({ $, text, durationText, busyState, player });
   $('openSourceVideo').onclick = () => {
     if (meeting && meeting.video) call('openVideo', { id: selected, position: 0 }).catch(fail);
@@ -1490,7 +1258,7 @@
       case 'boot':
         booted = true;
         if (d.knowledgeSource && d.selection)
-          openKnowledgeSource(d.selection, Number(d.sourceStart) || 0, !!d.sourceSummary);
+          openMeeting(d.selection, d.sourceSummary ? null : { start: Number(d.sourceStart) || 0 });
         else if (d.screen === 'settings') navigate('settings');
         else if (d.selection) {
           recordId = d.selection;
@@ -1646,18 +1414,6 @@
       e.preventDefault();
     }
   };
-  $('transcriptSearch').oninput = function () {
-    clearTimeout(transcriptTimer);
-    transcriptQuery = this.value.trim();
-    turnOffset = 0;
-    turnEpoch++;
-    transcriptTimer = setTimeout(function () {
-      loadTurns(false);
-    }, 240);
-  };
-  $('moreTurns').onclick = function () {
-    loadTurns(true);
-  };
   $('copyTranscript').onclick = copyTranscript;
   $('closeSheet').onclick = closeSheet;
   $('sheetOverlay').onclick = function (e) {
@@ -1704,6 +1460,7 @@
   function schedule() {
     if (!visible()) {
       refresh.suspend();
+      transcript.visible(false);
       settings.suspend();
       cancelAnimationFrame(waveFrame);
       return;

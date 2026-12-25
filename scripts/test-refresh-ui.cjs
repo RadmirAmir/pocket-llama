@@ -55,7 +55,9 @@ function init({ scanner, legacyWebView }) {
       if (action === 'snapshot') {
         value = { busy: probe.busy, recording: false };
         if (args.library) value.library = { items: [item], more: false };
-        if (args.id) value.meeting = { ...item, summary: undefined, names: undefined };
+        if (args.id)
+          value.meeting =
+            args.summaryTag === item.summaryTag ? { ...item, summary: undefined, names: undefined } : item;
       }
       if (action === 'config')
         value = {
@@ -69,8 +71,7 @@ function init({ scanner, legacyWebView }) {
           active: false,
           busy: false
         };
-      if (action === 'detail')
-        value = scanner ? { document: doc, pages: [leaf], model: { ready: true } } : item;
+      if (scanner && action === 'detail') value = { document: doc, pages: [leaf], model: { ready: true } };
       if (action === 'turns')
         value = { turns: [{ index: 1, start: 1, end: 2, text: 'Hey', speaker: 1, name: 'Anne' }], total: 1 };
       if (action === 'page') value = leaf;
@@ -182,7 +183,7 @@ async function checkStatus(open) {
   assert.equal(await page.locator('#summaryContent .summary-prose').innerText(), 'Updated summary');
   // Neither a previous source nor its controls may be shown under the next title while it loads.
   await page.evaluate(() => {
-    probe.hold = 'detail';
+    probe.hold = 'snapshot';
     probe.emit('open', { id: 'second' });
   });
   assert.equal(await page.locator('#videoSource').isVisible(), false);

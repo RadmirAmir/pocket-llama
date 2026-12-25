@@ -233,9 +233,12 @@ function fixture() {
                 );
               value.library = { items, more: false, query: a.query || '' };
             }
-            if (a.id) value.meeting = Object.assign({}, q.meeting, { summary: undefined });
+            if (a.id)
+              value.meeting =
+                a.summaryTag === q.meeting.summaryTag
+                  ? Object.assign({}, q.meeting, { summary: undefined, names: undefined })
+                  : q.meeting;
           }
-          if (action === 'detail') value = q.meeting;
           if (action === 'turns' && q.sourcePage && !a.query && (a.offset || 0) === q.sourcePage.offset)
             value = q.sourcePage;
           else if (action === 'turns') {
@@ -251,8 +254,6 @@ function fixture() {
             };
             if (!q.meeting.asr_done && !q.meeting.turnCount) value = { turns: [], total: 0 };
           }
-          if (action === 'source')
-            value = (q.sourcePage ? q.sourcePage.turns : turns).find((t) => t.index === a.index);
           if (action === 'sourceTurns')
             value = q.sourcePage || { id, query: '', offset: 0, total: turns.length, turns: turns };
           if (action === 'importVideo') {
@@ -333,7 +334,10 @@ function fixture() {
           if (action === 'theme') q.savedTheme = a.value;
           if (action === 'logs')
             value = { logs: 'Тест UI: локальный движок.', memory: 'Доступно 3,2 ГБ', endpoint: '' };
-          setTimeout(() => window.StudioEvents({ type: 'reply', data: { request, value } }), 0);
+          // Like the WebView bridge, each reply owns a JSON snapshot. An edit
+          // cannot mutate a previously delivered page in place.
+          const data = JSON.parse(JSON.stringify({ request, value }));
+          setTimeout(() => window.StudioEvents({ type: 'reply', data }), 0);
         }
       };
       let samples = 0;
