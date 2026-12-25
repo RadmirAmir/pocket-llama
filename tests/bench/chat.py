@@ -125,13 +125,17 @@ def evaluate(args, cp, name, path, pin, trial):
 
 
 def main():
+    from meetings import RU_MEETING
+
     pins = read(HERE / "chat-candidates.json")
+    default_names = list(pins)
+    pins["ru-meeting"] = RU_MEETING  # Explicit, local-only comparison.
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--server", type=Path, required=True)
-    p.add_argument("--models", type=Path, required=True, help="Directory with exact files in chat-candidates.json")
+    p.add_argument("--models", type=Path, required=True, help="Directory of pinned GGUF files (see bench README)")
     p.add_argument("--out", type=Path, default=ROOT / "build/bench/chat")
     p.add_argument("--jar", type=Path, default=ROOT / "build/test-deps/json.jar")
-    p.add_argument("--names", nargs="+", choices=list(pins), default=list(pins))
+    p.add_argument("--names", nargs="+", choices=list(pins), default=default_names)
     p.add_argument("--weights", choices=("mmap", "retain", "no-repack", "read"), default="mmap",
                    help="Default mmap, keep mapped repack pages (bench only), no repack, or direct read")
     p.add_argument("--trials", type=int, default=3)

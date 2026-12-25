@@ -202,6 +202,20 @@ python3 tests/bench/ocr.py --ort build/ort.jar --java21 "$JAVA21" \
 
 `OLD_FORMS` and `reader` refer to the two `spoken_forms` binaries built as above. Repeat for both languages and both shards. [Code fixtures](spoken-codes.json) measure the digits in order. Keep development, holdout and repeat results separate. Long runs influenced the final grouping rule. Count an ASR homophone as an error. Check the current and reference PCM files byte for byte for the independent date and amount controls. The two receipt modes share the detector and geometry. `OCR171` must contain all six files in the app’s OCR manifest. On SROIE the amount check only searches the recognized text. It cannot identify the correct field.
 
+After the [standalone frontend setup](#arm64-linux-and-the-reader), use `--with-normalizers` for a paired audio experiment. Point `RUNORM_ROOT` at the directory containing `models/` and make the pinned [RuModernBERT-small](https://huggingface.co/deepvk/RuModernBERT-small/tree/06d09cc59b2c4f61cb84e398e96e17aeead5b8b8) snapshot available in the local Hugging Face cache. The prepared environment used RUNorm 2.0.4 and WeText 0.2.1. Both passes use the identical Pocket worker. The second pass first normalizes whole RU prompts with RUNorm and whole EN prompts with WeText. Keep the task files, target transcriptions and speaker presets identical. Read the results for equivalent renderings as well as errors.
+
+```bash
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+both=(--reference "$NEW_TTS" --current "$NEW_TTS" --pokka "$bundle"
+      --speech "$SPEECH" --ort build/ort.jar --java21 "$JAVA21"
+      --with-normalizers "$RUNORM_ROOT" --out build/bench/reader-171)
+python3 tests/bench/spoken.py "${both[@]}"
+python3 tests/bench/spoken.py "${both[@]}" --codes
+python3 tests/bench/spoken.py "${both[@]}" --holdout
+python3 tests/bench/spoken.py "${both[@]}" --codes --holdout
+python3 tests/bench/spoken.py "${both[@]}" --codes --repeated
+```
+
 ### Meeting data
 
 Use Python 3.11+, PyArrow, the pinned JSON jar from `scripts/prepare-test-deps.py` and a JDK. Keep these two [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) source trees separate. Preserve the folder names, file names, bytes and original license notices. The scripts verify the required files locally by hash.
@@ -246,6 +260,10 @@ python3 tests/bench/meetings.py "${data[@]}" --family ru --name ru-meeting \
   --server "$SERVER" --models "$out" --out "$out/sample"
 python3 tests/bench/meetings.py "${data[@]}" --family ru --name ru-meeting \
   --server "$SERVER" --models "$out" --long --out "$out/long"
+python3 tests/bench/chat.py --server "$SERVER" --models "$out" --names ru-meeting \
+  --trials 3 --out "$out/chat"
+python3 tests/bench/chat.py --server "$SERVER" --models "$MODELS" --names fast \
+  --trials 3 --out "$out/chat-fast"
 ```
 
-The output directory `hf` must be new. The test requires the exact converted bytes recorded in [meetings.py](meetings.py). Converter, serializer or CPU differences may affect the hash. Investigate any mismatch before using a different build. The app has no automatic download for this derivative. The experiment holds Pocket's citation contract fixed. The author's free-form prompts and summary-quality evaluation are different tasks. See the [0.17.1 results](../../docs/MOBILE-UPDATE-0.17.1.md).
+The general chat test keeps its eight-model default. The Russian specialist is evaluated only when explicitly named. The output directory `hf` must be new. The test requires the exact converted bytes recorded in [meetings.py](meetings.py). Converter, serializer or CPU differences may affect the hash. Investigate any mismatch before using a different build. The app has no automatic download for this derivative. The experiment holds Pocket's citation contract fixed. The author's free-form prompts and summary-quality evaluation are different tasks. See the [0.17.1 results](../../docs/MOBILE-UPDATE-0.17.1.md).

@@ -167,6 +167,21 @@ def analyze(args, items, files):
     return {"totals": totals, "results": files}
 
 
+def normalize_for_comparison(items, runorm_root):
+    """Feed whole prompts through one optional host frontend per language."""
+    from spoken_forms import external
+
+    changed = list(items)
+    for language in ("ru", "en"):
+        rows = [(i, text, target) for i, (lang, text, _, target) in enumerate(items)
+                if lang == language]
+        for i, source, target, _, text in external(language, rows, runorm_root):
+            if not text.strip() or len(text) > 250:
+                raise ValueError(f"Invalid external output for {language} phrase {i}")
+            changed[i] = (language, text, items[i][2], target)
+    return changed
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--reference", type=Path, required=True, help="Previous host pocket-tts executable")
@@ -183,7 +198,13 @@ def main():
     split.add_argument("--holdout", action="store_true", help="Use the separately specified second set")
     split.add_argument("--repeated", action="store_true", help="Use the extra repeated-digit challenge")
     p.add_argument("--codes", action="store_true", help="Score complete digit sequences on synthetic codes")
+    p.add_argument("--with-normalizers", type=Path, metavar="RUNORM_ROOT",
+                   help="Before the second pass use RUNorm RU and WeText EN, same Pokka binary")
     args = p.parse_args()
+    if args.with_normalizers is not None:
+        if not args.reference.samefile(args.current):
+            p.error("Use one Pokka build for both sides of the frontend comparison")
+        args.out = args.out / "normalizers"
     if args.repeated and not args.codes:
         p.error("--repeated requires --codes")
     if args.codes:
@@ -206,6 +227,9 @@ def main():
         items = read(HERE / ("spoken-holdout.json" if args.holdout else "spoken-values.json"))
     assert len(items) == (16 if args.codes else 20)
     assert all(len(row) == 4 and row[0] in ("ru", "en") for row in items)
+    inputs = {"reference": items, "current": items}
+    if args.with_normalizers is not None and not args.replay:
+        inputs["current"] = normalize_for_comparison(items, args.with_normalizers)
     files = []
     if args.profiles and not args.replay:
         enroll(args)
@@ -216,11 +240,13 @@ def main():
             out.mkdir(exist_ok=True, parents=True)
             if not args.replay:
                 profile = encode(worker, args, voice) if args.profiles else None
-                synthesize(worker, args.pokka, voice, items, out, profile)
+                synthesize(worker, args.pokka, voice, inputs[side], out, profile)
             for i in range(len(items)):
                 files.append({"side": side, "voice": voice, "sample": i, "file": out / f"{voice}-{i:02d}.s16"})
         workers.reverse()
     result = analyze(args, items, files)
+    if args.with_normalizers is not None:
+        result["frontends"] = {"reference": "Pocket", "current": "RUNorm RU or WeText EN + Pocket"}
     print(result["totals"])
     (args.out / "report.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
 
