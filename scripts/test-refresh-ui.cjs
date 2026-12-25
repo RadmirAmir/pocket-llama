@@ -176,6 +176,25 @@ run(async (open) => {
   await photos.clock.runFor(4000);
   assert.equal(await photos.locator('.photo-card strong').textContent(), 'Recognized');
   assert.deepEqual(await minute(photos), {});
+  // A reply dropped at lock must not hold a foreground refresh until its timeout.
+  for (const [view, action, selector] of [
+    [studio, 'snapshot', '.meeting-name'], [photos, 'list', '.photo-card strong']
+  ]) {
+    await view.evaluate((action) => {
+      probe.hold = action;
+      probe.emit('resume');
+      probe.emit('lock');
+      probe.item.title = probe.doc.title = 'New after quick unlock';
+      probe.hold = '';
+      probe.emit('resume');
+    }, action);
+    await view.clock.runFor(100);
+    assert.equal(await view.locator(selector).textContent(), 'New after quick unlock');
+    await view.evaluate(() => probe.pending.shift()());
+    await view.clock.runFor(100);
+    assert.equal(await view.locator(selector).textContent(), 'New after quick unlock');
+    assert.deepEqual(await minute(view), {});
+  }
   await click(photos, '.photo-card');
   await click(photos, '.line');
   assert.match(await photos.locator('#image').getAttribute('src'), /photo\.jpg/);

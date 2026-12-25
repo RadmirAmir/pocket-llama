@@ -59,7 +59,19 @@
             return true;
         }
 
-        return {call: call, receive: receive};
+        // The native gate will drop replies from the previous session. Settle
+        // callers so a suspended refresh can resume without its 30 s deadline.
+        // In particular, never replay a mutation with uncertain completion.
+        function cancel(message) {
+            for (var id of pending.keys()) {
+                var entry = take(id);
+                var error = new Error(message || options.unavailableMessage);
+                error.name = 'AbortError';
+                entry.reject(error);
+            }
+        }
+
+        return {call: call, receive: receive, cancel: cancel};
     }
 
     root.PocketRpc = {create: create};

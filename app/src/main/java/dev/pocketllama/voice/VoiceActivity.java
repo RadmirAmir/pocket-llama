@@ -1136,6 +1136,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
 
     @Override
     protected void onVaultLocked() {
+        if (web != null && ready) web.evaluateJavascript(UiMessage.Receiver.STUDIO.lock(), null);
         if (speech != null) speech.stop();
         cancelProfile();
         if (root != null) root.setKeepScreenOn(false);

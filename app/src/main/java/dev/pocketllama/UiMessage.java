@@ -18,6 +18,11 @@ public final class UiMessage {
             this.name = "window." + name;
         }
 
+        /** Contains no private data. Let the document release pending callbacks immediately. */
+        public String lock() {
+            return script("lock", new JSONObject());
+        }
+
         public String script(String type, JSONObject data) {
             String payload =
                     object("type", type, "data", data)

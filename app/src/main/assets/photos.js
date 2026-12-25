@@ -83,6 +83,7 @@
     }, 6500);
   }
   function fail(e) {
+    if (e && e.name === 'AbortError') return;
     toast(window.PocketI18n.status(e.message || String(e)));
   }
   function url(id, kind, version) {
@@ -1217,6 +1218,11 @@
         break;
       case 'exported':
         toast(_t('Файл ') + d.format.toUpperCase() + _t(' сохранён'));
+        break;
+      case 'lock':
+        active = false;
+        stopRefresh();
+        rpc.cancel(_t('Введите код входа'));
         break;
       case 'resume':
         active = true;

@@ -1,5 +1,7 @@
 package dev.pocketllama.notes;
 
+import static dev.pocketllama.UiMessage.object;
+
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
@@ -10,6 +12,7 @@ import android.widget.FrameLayout;
 
 import dev.pocketllama.I18n;
 import dev.pocketllama.UiHost;
+import dev.pocketllama.UiMessage;
 import dev.pocketllama.security.GateSession;
 import dev.pocketllama.security.SecureActivity;
 
@@ -29,7 +32,7 @@ public final class NotesActivity extends SecureActivity {
     private WebView web;
     private FrameLayout root;
     private NoteStore store;
-    private volatile boolean ready, destroyed;
+    private volatile boolean ready, destroyed, pendingBoot;
     private volatile String selection = "";
     private Editing editing;
     private boolean scheduled;
@@ -79,51 +82,23 @@ public final class NotesActivity extends SecureActivity {
 
         @JavascriptInterface
         public void ready() {
-            if (destroyed || !GateSession.isOpen()) return;
+            if (destroyed) return;
             ready = true;
-            io.execute(
-                    () -> {
-                        try {
-                            if (store == null) store = new NoteStore(NotesActivity.this);
-                            store.getWritableDatabase();
-                            emit("boot", object("selection", selection));
-                        } catch (Exception e) {
-                            emit("error", object("message", useful(e)));
-                        }
-                    });
+            pendingBoot = true;
+            main.post(NotesActivity.this::boot);
         }
 
-        // This receives each edit immediately; it never relies on paused JavaScript timers.
         @JavascriptInterface
         public String stage(String token, long sequence, String title, String body) {
-            if (destroyed || !GateSession.isOpen()) return I18n.t("Введите код входа");
+            long epoch = GateSession.epoch();
             try {
                 synchronized (draftLock) {
+                    if (destroyed || !GateSession.accepts(epoch))
+                        return I18n.t("Введите код входа");
                     if (editing == null || !editing.token.equals(token))
                         throw new IOException("Редактор уже закрыт");
                     editing.draft.stage(sequence, title, body);
-                    if (!scheduled) {
-                        scheduled = true;
-                        io.schedule(
-                                () -> {
-                                    synchronized (draftLock) {
-                                        scheduled = false;
-                                    }
-                                    try {
-                                        flushDraft();
-                                    } catch (Exception e) {
-                                        String activeToken;
-                                        synchronized (draftLock) {
-                                            activeToken = editing == null ? "" : editing.token;
-                                        }
-                                        emit(
-                                                "saveError",
-                                                object("token", activeToken, "message", useful(e)));
-                                    }
-                                },
-                                200,
-                                TimeUnit.MILLISECONDS);
-                    }
+                    scheduleSave();
                 }
                 return "";
             } catch (Exception e) {
@@ -132,29 +107,113 @@ public final class NotesActivity extends SecureActivity {
         }
 
         @JavascriptInterface
+        public boolean patch(String token, long sequence, int start, int end, String replacement) {
+            long epoch = GateSession.epoch();
+            synchronized (draftLock) {
+                if (destroyed
+                        || !GateSession.accepts(epoch)
+                        || editing == null
+                        || !editing.token.equals(token)
+                        || !editing.draft.patch(sequence, start, end, replacement)) return false;
+                scheduleSave();
+                return true;
+            }
+        }
+
+        @JavascriptInterface
         public void call(String request, String action, String payload) {
-            if (destroyed) return;
-            if (request == null
+            if (destroyed
+                    || request == null
                     || request.length() > 80
+                    || action == null
                     || payload == null
                     || payload.length() > 1600000) return;
-            io.execute(
+            long epoch = GateSession.epoch();
+            if (!GateSession.accepts(epoch)) return;
+            submit(
                     () -> {
                         try {
-                            GateSession.requireOpen();
+                            GateSession.requireOpen(epoch);
                             if (store == null) throw new IOException("Хранилище ещё открывается");
-                            reply(request, act(action, new JSONObject(payload)));
+                            JSONObject result = act(action, new JSONObject(payload), epoch);
+                            emit("reply", object("request", request, "value", result), epoch);
                         } catch (Exception e) {
-                            emit("reply", object("request", request, "error", useful(e)));
+                            emit("reply", object("request", request, "error", useful(e)), epoch);
                         }
                     });
         }
     }
 
-    private JSONObject act(String action, JSONObject args) throws Exception {
+    private void submit(Runnable action) {
+        if (destroyed) return;
+        try {
+            io.execute(
+                    () -> {
+                        if (!destroyed) action.run();
+                    });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            /* closed */
+        }
+    }
+
+    private void boot() {
+        if (!ready || !pendingBoot || destroyed || !GateSession.isOpen()) return;
+        pendingBoot = false;
+        long epoch = GateSession.epoch();
+        submit(
+                () -> {
+                    if (!GateSession.accepts(epoch)) {
+                        pendingBoot = true;
+                        main.post(this::boot);
+                        return;
+                    }
+                    try {
+                        if (store == null) store = new NoteStore(this);
+                        store.getWritableDatabase();
+                        emit("boot", object("selection", selection), epoch);
+                    } catch (Exception e) {
+                        emit("error", object("message", useful(e)), epoch);
+                    }
+                });
+    }
+
+    // Always called under draftLock. A snapshot is copied only at the save
+    // boundary. A slow SQLCipher write never holds the bridge lock.
+    private void scheduleSave() {
+        if (scheduled || destroyed) return;
+        scheduled = true;
+        try {
+            io.schedule(
+                    () -> {
+                        synchronized (draftLock) {
+                            scheduled = false;
+                        }
+                        if (!destroyed) drain();
+                    },
+                    200,
+                    TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            scheduled = false;
+        }
+    }
+
+    private void drain() {
+        try {
+            flushDraft();
+        } catch (Exception e) {
+            String token;
+            synchronized (draftLock) {
+                token = editing == null ? "" : editing.token;
+            }
+            emit("saveError", object("token", token, "message", useful(e)), GateSession.epoch());
+        }
+    }
+
+    private JSONObject act(String action, JSONObject args, long epoch) throws Exception {
         switch (action) {
             case "list":
                 flushDraft();
+                GateSession.requireOpen(epoch);
                 return store.list(
                         args.optString("query"),
                         args.optBoolean("trash"),
@@ -162,10 +221,12 @@ public final class NotesActivity extends SecureActivity {
                         args.optInt("limit", 50));
             case "create":
                 flushDraft();
+                GateSession.requireOpen(epoch);
                 return edit(store.create());
             case "open":
                 {
                     flushDraft();
+                    GateSession.requireOpen(epoch);
                     JSONObject note = store.get(args.getString("id"));
                     if (note.optLong("deleted") > 0) return note;
                     return edit(note);
@@ -175,6 +236,7 @@ public final class NotesActivity extends SecureActivity {
                 return object("ok", true);
             case "close":
                 flushDraft();
+                GateSession.requireOpen(epoch);
                 synchronized (draftLock) {
                     editing = null;
                     selection = "";
@@ -182,11 +244,13 @@ public final class NotesActivity extends SecureActivity {
                 return object("ok", true);
             case "pin":
                 flushDraft();
+                GateSession.requireOpen(epoch);
                 return store.pin(args.getString("id"), args.getBoolean("pinned"));
             case "trash":
             case "restore":
                 {
                     flushDraft();
+                    GateSession.requireOpen(epoch);
                     String id = args.getString("id");
                     store.trash(id, action.equals("trash"));
                     synchronized (draftLock) {
@@ -202,7 +266,10 @@ public final class NotesActivity extends SecureActivity {
                 return object("ok", true);
             case "back":
                 flushDraft();
-                main.post(this::finish);
+                main.post(
+                        () -> {
+                            if (!destroyed && GateSession.accepts(epoch)) finish();
+                        });
                 return object("ok", true);
             default:
                 throw new IOException("Неизвестное действие");
@@ -225,28 +292,13 @@ public final class NotesActivity extends SecureActivity {
         if (e == null) return;
         NoteDraft.Snapshot snapshot = e.draft.pending();
         if (snapshot == null) return;
-        JSONObject saved = store.save(e.id, e.revision, snapshot.title, snapshot.body);
-        e.revision = saved.getLong("revision");
+        long updated = store.update(e.id, e.revision, snapshot.title, snapshot.body);
+        e.revision++;
         e.draft.acknowledge(snapshot.sequence);
         emit(
                 "saved",
-                object(
-                        "token",
-                        e.token,
-                        "sequence",
-                        snapshot.sequence,
-                        "updated",
-                        saved.getLong("updated")));
-    }
-
-    private static JSONObject object(Object... pairs) {
-        JSONObject result = new JSONObject();
-        try {
-            for (int i = 0; i < pairs.length; i += 2) result.put((String) pairs[i], pairs[i + 1]);
-        } catch (Exception e) {
-            throw new IllegalArgumentException(e);
-        }
-        return result;
+                object("token", e.token, "sequence", snapshot.sequence, "updated", updated),
+                GateSession.epoch());
     }
 
     private static String useful(Exception e) {
@@ -254,21 +306,20 @@ public final class NotesActivity extends SecureActivity {
                 e instanceof IOException || e instanceof IllegalArgumentException
                         ? e.getMessage()
                         : "Не удалось сохранить заметку. Ваш текст остаётся в редакторе. Повторите"
-                              + " сохранение");
+                                + " сохранение");
     }
 
-    private void reply(String request, JSONObject value) {
-        emit("reply", object("request", request, "value", value));
-    }
-
-    private void emit(String type, JSONObject data) {
+    private void emit(String type, JSONObject data, long epoch) {
         if (destroyed || !ready) return;
-        String event = object("type", type, "data", data).toString();
+        String event = UiMessage.Receiver.NOTES.script(type, data);
         main.post(
                 () -> {
-                    if (!destroyed && GateSession.isOpen())
-                        web.evaluateJavascript(
-                                "window.NoteEvents&&window.NoteEvents(" + event + ")", null);
+                    if (destroyed) return;
+                    if (GateSession.accepts(epoch)) web.evaluateJavascript(event, null);
+                    else if ("boot".equals(type)) {
+                        pendingBoot = true;
+                        boot();
+                    }
                 });
     }
 
@@ -281,38 +332,43 @@ public final class NotesActivity extends SecureActivity {
             UiHost.colors(this, root, web);
             UiHost.syncLanguage(web);
         }
-        if (ready)
-            io.execute(
-                    () -> {
-                        try {
-                            flushDraft();
-                        } catch (Exception e) {
-                            emit("saveError", object("message", useful(e)));
-                        }
-                    });
-        emit("resume", new JSONObject());
+        if (!ready) return;
+        boot();
+        long epoch = GateSession.epoch();
+        submit(
+                () -> {
+                    drain();
+                    Editing active;
+                    synchronized (draftLock) {
+                        active = editing;
+                    }
+                    emit(
+                            "resume",
+                            object(
+                                    "selection",
+                                    selection,
+                                    "token",
+                                    active == null ? "" : active.token,
+                                    "sequence",
+                                    active == null ? 0 : active.draft.savedSequence()),
+                            epoch);
+                });
     }
 
     @Override
     protected void onPause() {
         if (secureInitialized()) {
-            // Capture already accepted bridge input before Android can stop the process.
-            try {
-                io.submit(
-                                () -> {
-                                    try {
-                                        flushDraft();
-                                    } catch (Exception e) {
-                                        emit("saveError", object("message", useful(e)));
-                                    }
-                                })
-                        .get(700, TimeUnit.MILLISECONDS);
-            } catch (Exception ignored) {
-                /* A slow encrypted write remains queued; no draft is discarded. */
-            }
+            // Edits were already staged natively. Drain on the same serial
+            // executor before the delayed timer, even if WebView is suspended.
+            submit(this::drain);
             if (web != null) web.onPause();
         }
         super.onPause();
+    }
+
+    @Override
+    protected void onVaultLocked() {
+        if (web != null && ready) web.evaluateJavascript(UiMessage.Receiver.NOTES.lock(), null);
     }
 
     @Override

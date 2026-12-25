@@ -154,6 +154,7 @@
     );
   }
   function fail(e) {
+    if (e && e.name === 'AbortError') return;
     toast(window.PocketI18n.status(e.message || String(e)), true);
   }
   function time(ms, pad) {
@@ -1750,6 +1751,11 @@
       case 'navigate':
         if (d.screen === 'settings') navigate('settings');
         else navigate('library');
+        break;
+      case 'lock':
+        viewActive = false;
+        schedule();
+        rpc.cancel(_t('Введите код входа'));
         break;
       case 'resume':
         viewActive = true;

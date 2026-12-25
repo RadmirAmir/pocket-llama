@@ -538,6 +538,11 @@ public final class PhotoActivity extends dev.pocketllama.security.SecureActivity
     }
 
     @Override
+    protected void onVaultLocked() {
+        if (web != null && ready) web.evaluateJavascript(UiMessage.Receiver.PHOTOS.lock(), null);
+    }
+
+    @Override
     protected void onPause() {
         resumed = false;
         if (secureInitialized()) {

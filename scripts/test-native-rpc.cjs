@@ -99,6 +99,18 @@ function fixture(timeoutMs = 30000, sendOverride, timeOrigin) {
     newPage.rpc.receive({request: newPage.sent[0].request, value: 'new'});
     assert.deepEqual(await Promise.all([oldRequest, newRequest]), ['old','new']);
 
+    const locked = fixture();
+    const reads = [locked.rpc.call('list'), locked.rpc.call('delete', {id:'x'})];
+    locked.rpc.cancel('locked');
+    const outcomes = await Promise.allSettled(reads);
+    assert(outcomes.every(x => x.status === 'rejected' && x.reason.name === 'AbortError'));
+    assert.equal(locked.timers.size,0);
+    assert(!locked.rpc.receive({request:locked.sent[0].request,value:'private'}));
+    const fresh = locked.rpc.call('list');
+    assert.equal(locked.sent.length,3,'no automatic replay');
+    assert(locked.rpc.receive({request:locked.sent[2].request,value:'fresh'}));
+    assert.equal(await fresh,'fresh');
+
     const unavailable = fixture(30000, null);
     await assert.rejects(unavailable.rpc.call('create'), /host unavailable/);
     assert.equal(unavailable.timers.size, 0);
