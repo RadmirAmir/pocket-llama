@@ -459,6 +459,7 @@
     if (foot.textContent !== info) foot.textContent = info;
     $('ragBadge').disabled = busy;
     $('ragBadge').hidden = !$('ragEnabled').checked;
+    $('contexts').hidden = !pending.length && !webConnected && !$('ragEnabled').checked;
     if (controlState === busy) return;
     controlState = busy;
     document.querySelectorAll('.source-open,.citation').forEach((button) => (button.disabled = busy));
@@ -615,7 +616,6 @@
     $('ragBuild').disabled = busy || working || !ready;
     $('ragClear').disabled = busy || working || !Number(ragState.passages);
     $('ragCancel').hidden = !working;
-    $('ragBadge').hidden = !$('ragEnabled').checked;
     var status =
       ragState.detail || (ready ? _t('Модель готова к поиску') : _t('Модель поиска ещё не загружена'));
     if (ragState.total)
@@ -1058,6 +1058,19 @@
       }, 1500);
     } else bridge('settings');
   };
+  // When Android shrinks the viewport for the keyboard, keep the same controls
+  // (and values) accessible through Tools without pushing Send off the screen.
+  const compact = matchMedia('(max-height: 560px)');
+  const options = document.querySelector('.options');
+  function placeOptions() {
+    const panel = $('toolsPanel');
+    if (panel.open || compact.matches === panel.contains(options)) return;
+    if (compact.matches) document.querySelector('.tools-heading').after(options);
+    else document.querySelector('.composer').appendChild(options);
+  }
+  placeOptions();
+  compact.addEventListener('change', placeOptions);
+  $('toolsPanel').addEventListener('close', placeOptions);
   $('thinking').onchange = persist;
   $('maxTokens').onchange = persist;
   document.addEventListener('visibilitychange', function () {

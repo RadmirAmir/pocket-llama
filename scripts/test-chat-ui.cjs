@@ -98,7 +98,17 @@ const assert = require('node:assert/strict');
     })
   );
   await page.locator('#input').fill('Сделай резюме.');
+  const verifySendIcon = async (busy) => {
+    const [arrow, stop] = await page
+      .locator('#send svg')
+      .evaluate((svg) =>
+        ['path', 'rect'].map((tag) => getComputedStyle(svg.querySelector(tag)).display !== 'none')
+      );
+    assert.deepEqual([arrow, stop], [!busy, busy]);
+  };
+  await verifySendIcon(false);
   await page.locator('#send').click();
+  await verifySendIcon(true);
   let sent = await page.evaluate(() => window.calls[0]);
   assert.equal(sent.body.messages.length, 2);
   assert(sent.body.messages[1].content.includes('Основное решение: согласовано.'));
@@ -221,6 +231,7 @@ const assert = require('node:assert/strict');
   await page.waitForFunction(() =>
     document.querySelector('#messages').textContent.includes('тестовый пиксель')
   );
+  await verifySendIcon(false);
   let history = JSON.parse(await page.evaluate(() => window.saved));
   assert.equal(history.messages.length, 4);
   assert.equal(history.messages[3].content, 'На изображении тестовый пиксель.');
