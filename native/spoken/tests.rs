@@ -345,6 +345,9 @@ fn digit_sequences_need_an_explicit_cue() {
             ("PIN: 4217.", "PIN: four two one seven."),
             ("Code 5824", "Code five eight two four"),
             ("Code 4448", "Code four four four eight"),
+            ("Code 0000", "Code zero zero, zero zero"),
+            ("Code 46666", "Code four, sixty-six, sixty-six"),
+            ("Code 711118", "Code seven one, eleven, one eight"),
             ("The code is 7012.", "The code is seven zero one two."),
             (
                 "Your code is 42-17-03.",
@@ -370,7 +373,12 @@ fn digit_sequences_need_an_explicit_cue() {
             ),
             (
                 "Код 7111188",
-                "Код семь, один один, один один, восемь восемь",
+                "Код семь, одиннадцать, одиннадцать, восемьдесят восемь",
+            ),
+            ("ПИН 0000", "ПИН ноль ноль, ноль ноль"),
+            (
+                "Код 777777",
+                "Код семьдесят семь, семьдесят семь, семьдесят семь",
             ),
             (
                 "Код для входа 12333",

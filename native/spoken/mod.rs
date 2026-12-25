@@ -177,12 +177,46 @@ fn labeled_digits(value: &str, left: &str, right: &str, english: bool) -> Option
     {
         return None;
     }
-    let speak = |s: &str| {
+    let digits = |s: &str| {
         if english {
             pokka_core::normalizer::en_digits_to_words(s)
         } else {
             code_digits(s)
         }
+    };
+    // A long run of identical syllables can lose a digit in synthesis.
+    // In this case use pairs, counting from the right, and read repeated
+    // nonzero pairs as numbers. Keep both zeros in "00".
+    let speak = |s: &str| {
+        if !s
+            .as_bytes()
+            .windows(4)
+            .any(|w| w.iter().all(|d| *d == w[0]))
+        {
+            return digits(s);
+        }
+        let mut groups = Vec::with_capacity(s.len().div_ceil(2));
+        let mut end = s.len();
+        while end > 0 {
+            let start = end.saturating_sub(2);
+            let pair = &s[start..end]; // validated ASCII digits
+            let bytes = pair.as_bytes();
+            groups.push(
+                if bytes.len() == 2 && bytes[0] == bytes[1] && bytes[0] != b'0' {
+                    let n = 11 * u64::from(bytes[0] - b'0');
+                    if english {
+                        pokka_core::normalizer::en_int_to_words(n.into(), "minus")
+                    } else {
+                        say(n, Gender::M, Case::Plain)
+                    }
+                } else {
+                    digits(pair)
+                },
+            );
+            end = start;
+        }
+        groups.reverse();
+        groups.join(", ")
     };
     Some(parts.map(speak).collect::<Vec<_>>().join(", "))
 }
