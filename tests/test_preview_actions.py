@@ -1,0 +1,56 @@
+"""Window dump variations and ownership checks for the disposable emulator."""
+import importlib.util
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+script = Path(__file__).resolve().parents[1] / 'scripts/test-preview-pin.py'
+spec = importlib.util.spec_from_file_location('pin_probe', script)
+probe = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(probe)
+
+
+class PreviewActions(unittest.TestCase):
+    def test_input_visibility(self):
+        for display, method, expected in (
+            ("type=ime frame=[1,2] visible=false", "mInputShown=true", False),
+            ("type=navigationBars visible=true\ntype=ime frame=[] visible=false", "", False),
+            ("mType=ime mFrame=[] mVisible=true", "", True),
+            ("mType=imeSomething visible=true", "", None),
+            ("", "mInputShown=false", False),
+            ("", "mInputShown=true", True),
+        ):
+            self.assertIs(probe.keyboard_visible(display, method), expected)
+
+    def test_single_app_back(self):
+        for shown in (True, False):
+            key_events = []
+
+            def shell(*args):
+                if args[0] == 'input':
+                    key_events.append(args[-1])
+                    return ''
+                if args == ('dumpsys', 'window'):
+                    return 'mCurrentFocus=' + probe.PACKAGE + '/dev.pocketllama.ChatActivity'
+                if args == ('dumpsys', 'window', 'displays'):
+                    return 'type=ime visible=' + str(shown and not key_events).lower()
+                self.fail(args)
+
+            with patch.object(probe, 'shell', shell), patch.object(probe, 'await_activity') as visit, \
+                    patch('time.sleep'):
+                probe.chat_back()
+                self.assertEqual(key_events, ['KEYCODE_BACK'] * (1 + int(shown)))
+                visit.assert_called_once_with('VoiceActivity')
+
+    def test_crash_identity(self):
+        match, app = probe.is_preview_crash, probe.PACKAGE
+        self.assertTrue(match('Process: ' + app + ':speech, PID: 17', '', '23'))
+        self.assertTrue(match('>>> ' + app + ' <<<', '', '23'))
+        self.assertTrue(match('AndroidRuntime( 23): FATAL EXCEPTION', '', '23'))
+        self.assertTrue(match('', 'am_crash: [0,22,' + app + ':video,1]', '23'))
+        self.assertFalse(match('Process: ' + app + 'other, PID: 22', '', '23'))
+        self.assertFalse(match('AndroidRuntime( 27): FATAL EXCEPTION', '', '23'))
+
+
+if __name__ == '__main__':
+    unittest.main()

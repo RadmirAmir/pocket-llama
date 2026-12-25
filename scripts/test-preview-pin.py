@@ -304,6 +304,52 @@ def notes():
     print('PASS installed WebView note typing, Home, resume, Back, saved preview and reopen',flush=True)
 
 
+def keyboard_visible(display, input_method):
+    # Match the IME source itself, never a navigation bar or gesture inset.
+    visibility = []
+    for line in display.splitlines():
+        if re.search(r'\b(?:mType|type)=ime\b', line):
+            visible = re.search(r'\b(?:mVisible|visible)=(true|false)\b', line)
+            if visible:
+                visibility.append(visible[1] == 'true')
+    if visibility:
+        return any(visibility)
+    state = re.search(r'\bmInputShown=(true|false)\b', input_method)
+    return state[1] == 'true' if state else None
+
+
+def chat_back():
+    # A toolbar navigation and WebView attachment can precede system window
+    # focus. Never send a second app Back after an unexplained failed attempt.
+    stable = 0
+    hid_keyboard = False
+    for _ in range(20):
+        window = shell('dumpsys', 'window')
+        focus = any('mCurrentFocus=' in line and PACKAGE + '/' in line and 'ChatActivity' in line
+                    for line in window.splitlines())
+        if not focus:
+            stable = 0
+            time.sleep(.25)
+            continue
+        visible = keyboard_visible(shell('dumpsys', 'window', 'displays'), '')
+        if visible is None:
+            visible = keyboard_visible('', shell('dumpsys', 'input_method'))
+        if visible:
+            if not hid_keyboard:
+                shell('input', 'keyevent', 'KEYCODE_BACK')
+                hid_keyboard = True
+            stable = 0
+        else:
+            stable += 1
+            if stable >= 2:
+                print('Chat system Back, keyboard visible', visible, 'initial IME dismissed', hid_keyboard, flush=True)
+                shell('input', 'keyevent', 'KEYCODE_BACK')
+                await_activity('VoiceActivity')
+                return
+        time.sleep(.25)
+    raise AssertionError('Chat did not take focus with a closed keyboard')
+
+
 def chat():
     open_chat = matches('navChat', 'Chat', 'Чат')
     editable = lambda n: (n.get('class', '').endswith('EditText') and
@@ -324,8 +370,7 @@ def chat():
     tap(find('chat tab after Back', open_chat))
     await_activity('ChatActivity')
     find('saved chat draft', draft)
-    shell('input', 'keyevent', 'KEYCODE_BACK')
-    await_activity('VoiceActivity')
+    chat_back()
     print('PASS installed chat, encrypted draft, Home, toolbar and system Back', flush=True)
 
 

@@ -30,7 +30,9 @@ jobs:
       - name: Verify old and new encrypted files in both directions
         run: python3 scripts/test-media-compat.py build/compatibility-baseline
       - name: Verify dependency fetch, retry and integrity guards
-        run: python3 tests/test_pinned_download.py
+        run: |
+          python3 tests/test_pinned_download.py
+          python3 tests/test_preview_actions.py
       - name: Prepare host test dependency
         run: python3 scripts/prepare-test-deps.py
       - name: Verify the portable ARM CPU dispatcher
