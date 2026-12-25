@@ -33,6 +33,7 @@ public final class OcrEngine implements AutoCloseable {
     private OrtSession.RunOptions options;
     private OrtSession detector;
     private final Recognizer cyrillic, standard;
+    private final boolean english;
 
     // Each recognizer has its own stride-to-step mapping and device calibration.
     private static final class Recognizer {
@@ -58,10 +59,19 @@ public final class OcrEngine implements AutoCloseable {
         this(models, OcrBatchPolicy.Mode.AUTO);
     }
 
+    public OcrEngine(File models, boolean english) {
+        this(models, OcrBatchPolicy.Mode.AUTO, english);
+    }
+
     OcrEngine(File models, OcrBatchPolicy.Mode mode) {
+        this(models, mode, false);
+    }
+
+    private OcrEngine(File models, OcrBatchPolicy.Mode mode, boolean english) {
         this.models = models;
+        this.english = english;
         cyrillic = new Recognizer("rec.onnx", true, mode);
-        standard = new Recognizer("standard.onnx", false, mode);
+        standard = new Recognizer(english ? "english.onnx" : "standard.onnx", false, mode);
     }
 
     public void cancel() {
@@ -255,13 +265,16 @@ public final class OcrEngine implements AutoCloseable {
         if (alphabet == null)
             alphabet =
                     Files.readAllLines(
-                            new File(models, "characters.txt").toPath(), StandardCharsets.UTF_8);
-        // Start each page with the general model. Check after the first
+                            new File(models, english ? "english-characters.txt" : "characters.txt")
+                                    .toPath(),
+                            StandardCharsets.UTF_8);
+        // The English reader owns a distinct alphabet and never switches.
+        // In bilingual mode, check the script after the first
         // region and one further group of four if necessary. Fixed cuts
         // keep decisions independent of the device's batch calibration.
         // Sparse pages never need a second model. Each box is read once.
         Recognizer reader = standard;
-        int nextDecision = boxes.size() >= 6 ? 1 : boxes.size();
+        int nextDecision = !english && boxes.size() >= 6 ? 1 : boxes.size();
         for (int first = 0; first < boxes.size(); ) {
             check();
             if (first == nextDecision) {
@@ -303,7 +316,9 @@ public final class OcrEngine implements AutoCloseable {
         // Release every loaded graph even if closing another one throws.
         OrtSession detection = detector, first = standard.session, second = cyrillic.session;
         detector = standard.session = cyrillic.session = null;
-        try (detection; first; second) {
+        try (detection;
+                first;
+                second) {
             synchronized (termination) {
                 OrtSession.RunOptions pending = options;
                 options = null;

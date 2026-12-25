@@ -63,9 +63,18 @@ public final class PageOcrProbe {
     }
 
     public static void main(String[] args) throws Exception {
-        try (OcrEngine engine = new OcrEngine(new File(args[0]))) {
-            page(engine, new File(args[1]), true);
-            for (int i = 1; i < args.length; i++) page(engine, new File(args[i]), false);
+        boolean english = args[0].equals("--english");
+        int start = english ? 1 : 0;
+        File models = new File(args[start]);
+        // Older reference checkouts have only the single-argument constructor.
+        try (OcrEngine engine =
+                english
+                        ? OcrEngine.class
+                                .getConstructor(File.class, boolean.class)
+                                .newInstance(models, true)
+                        : new OcrEngine(models)) {
+            page(engine, new File(args[start + 1]), true);
+            for (int i = start + 1; i < args.length; i++) page(engine, new File(args[i]), false);
         }
     }
 }

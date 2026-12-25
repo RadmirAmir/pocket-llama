@@ -17,6 +17,13 @@ import javax.crypto.SecretKey;
  * cloud index.
  */
 public final class PhotoStore {
+    static final String BILINGUAL = "paddle";
+    static final String ENGLISH = "paddle-en";
+
+    static boolean isPaddle(String engine) {
+        return BILINGUAL.equals(engine) || ENGLISH.equals(engine);
+    }
+
     private final Context context;
     private final File root;
     private final SecretKey key;
@@ -490,6 +497,19 @@ public final class PhotoStore {
             List<OcrEngine.Line> lines,
             boolean replace)
             throws Exception {
+        progress(id, state, detail, progress, lines, replace, BILINGUAL);
+    }
+
+    public void progress(
+            String id,
+            String state,
+            String detail,
+            double progress,
+            List<OcrEngine.Line> lines,
+            boolean replace,
+            String engine)
+            throws Exception {
+        if (!isPaddle(engine)) throw new IOException("Неизвестный движок");
         change(
                 id,
                 j -> {
@@ -512,7 +532,7 @@ public final class PhotoStore {
                         j.put("text", text.toString())
                                 .put("lines", array)
                                 .put("edited", false)
-                                .put("engine", "paddle");
+                                .put("engine", engine);
                     }
                 });
         if (!state.equals("processing")) releaseJob(id);

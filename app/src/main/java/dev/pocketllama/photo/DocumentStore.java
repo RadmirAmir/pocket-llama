@@ -26,11 +26,11 @@ public final class DocumentStore {
     }
 
     public DocumentStore(Context c) throws Exception {
-        this(c, "paddle");
+        this(c, PhotoStore.BILINGUAL);
     }
 
     public DocumentStore(Context c, String engine) throws Exception {
-        if (!engine.equals("surya") && !engine.equals("paddle"))
+        if (!"surya".equals(engine) && !PhotoStore.isPaddle(engine))
             throw new IOException("Неизвестный движок");
         defaultEngine = engine;
         context = c.getApplicationContext();
@@ -320,7 +320,7 @@ public final class DocumentStore {
     }
 
     public void engine(String id, String engine) throws Exception {
-        if (!engine.equals("surya") && !engine.equals("paddle"))
+        if (!"surya".equals(engine) && !PhotoStore.isPaddle(engine))
             throw new IOException("Неизвестный движок");
         change(
                 id,

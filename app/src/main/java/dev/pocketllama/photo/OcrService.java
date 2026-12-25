@@ -153,7 +153,7 @@ public final class OcrService extends Service {
 
     private void processDocument(JSONObject document) throws Exception {
         boolean details = "details".equals(document.optString("task"));
-        String chosen = details ? "surya" : document.optString("engine", "paddle");
+        String chosen = details ? "surya" : document.optString("engine", PhotoStore.BILINGUAL);
         if ("surya".equals(chosen)) {
             File model = prepareSurya();
             check();
@@ -172,15 +172,17 @@ public final class OcrService extends Service {
                 surya = null;
             }
         } else {
-            File models = OcrAssets.prepare(this, this::check);
+            if (!PhotoStore.isPaddle(chosen)) throw new IOException("Неизвестный движок");
+            boolean english = PhotoStore.ENGLISH.equals(chosen);
+            File models = OcrAssets.prepare(this, english, this::check);
             check();
-            try (OcrEngine paddle = new OcrEngine(models)) {
+            try (OcrEngine paddle = new OcrEngine(models, english)) {
                 engine = paddle;
                 processPages(
                         document,
                         chosen,
                         false,
-                        (page, index, total) -> paddlePage(paddle, page, index, total));
+                        (page, index, total) -> paddlePage(paddle, chosen, page, index, total));
             } finally {
                 engine = null;
             }
@@ -222,7 +224,7 @@ public final class OcrService extends Service {
             if (page == null) throw new IOException("Фото не найдено");
             if (!details
                     && "done".equals(page.optString("state"))
-                    && chosen.equals(page.optString("engine", "paddle"))) {
+                    && chosen.equals(page.optString("engine", PhotoStore.BILINGUAL))) {
                 finished++;
                 continue;
             }
@@ -302,7 +304,7 @@ public final class OcrService extends Service {
         };
     }
 
-    private void paddlePage(OcrEngine paddle, JSONObject page, int index, int total)
+    private void paddlePage(OcrEngine paddle, String chosen, JSONObject page, int index, int total)
             throws Exception {
         Bitmap bitmap = ScanImages.render(store.image(pageId, false), page, 4096);
         OcrRaster raster;
@@ -330,7 +332,8 @@ public final class OcrService extends Service {
                                             + " / "
                                             + count;
                             double progress = count == 0 ? 0 : (double) done / count;
-                            store.progress(pageId, "processing", message, progress, partial, true);
+                            store.progress(
+                                    pageId, "processing", message, progress, partial, true, chosen);
                             status(message, (index + progress) / total);
                         });
         check();
@@ -340,7 +343,8 @@ public final class OcrService extends Service {
                 "Текст распознан. Сверьте важные цифры со снимком.",
                 1,
                 lines,
-                true);
+                true,
+                chosen);
     }
 
     private void status(String message, double fraction) throws Exception {

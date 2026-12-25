@@ -280,6 +280,17 @@ public final class MobileInferenceTests {
                 }
             }
         }
+        try (OcrEngine english = new OcrEngine(dir, true)) {
+            StringBuilder text = new StringBuilder();
+            for (OcrEngine.Line line : english.recognize(image, (n, count, partial) -> {}))
+                text.append(line.text).append(' ');
+            String normalized = text.toString().toLowerCase(Locale.ROOT);
+            check(
+                    normalized.contains("hello")
+                            && normalized.contains("project")
+                            && normalized.contains("12500"),
+                    "English reader with its own alphabet");
+        }
         System.out.println("PASS OCR shape changes, cross-thread cancellation and repeated modes");
     }
 

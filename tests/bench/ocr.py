@@ -238,9 +238,11 @@ def fixtures(out, pins, directory, held_out, camera):
 def models(args, pins, name):
     out = args.out / name
     out.mkdir(parents=True, exist_ok=True)
-    if name == "mobile":
+    if name in ("mobile", "english"):
         manifest = read(ASSETS / "ocr/manifest.json")
         for spec in manifest["files"]:
+            if spec["name"] != "det.onnx" and spec["name"].startswith("english") != (name == "english"):
+                continue
             source = verified(args.mobile / spec["name"], spec["sha256"])
             shutil.copyfile(source, out / spec["name"])
         return out
@@ -353,11 +355,12 @@ def main():
     subset.add_argument("--hard", choices=["sample", "full"], help="Metrika Labs stress pages")
     subset.add_argument("--perspective", action="store_true", help="Shaded and perspective-warped print")
     subset.add_argument("--holdout", action="store_true", help="Dense 12-line notes and two-column receipts")
-    p.add_argument("--names", nargs="+", choices=["mobile"] + pairs, default=["mobile"])
+    p.add_argument("--names", nargs="+", choices=["mobile", "english"] + pairs, default=["mobile"])
     args = p.parse_args()
-    if "mobile" in args.names and len(args.names) != 1:
+    modes = {"mobile", "english"}
+    if modes.intersection(args.names) and not modes.issuperset(args.names):
         p.error("Compare the mobile engine separately from single-recognizer pairs")
-    if args.names != ["mobile"] and args.engine.resolve() == ROOT:
+    if not modes.intersection(args.names) and args.engine.resolve() == ROOT:
         p.error("Use --engine with the single-recognizer source tree for named pairs")
     if args.trials < 1:
         p.error("positive --trials required")
@@ -389,8 +392,9 @@ def main():
     for trial in range(1, args.trials + 1):
         for name in names:
             path = models(args, pins, name)
+            mode = ["--english"] if name == "english" else []
             with (path / f"runtime-{trial}.log").open("wb") as log:
-                observed = subprocess.check_output([*command, path, *(args.out / key for key in pages)],
+                observed = subprocess.check_output([*command, *mode, path, *(args.out / key for key in pages)],
                                                    stderr=log)
             rows = [json.loads(line) for line in observed.splitlines() if line.startswith(b"{")]
             if args.receipts:

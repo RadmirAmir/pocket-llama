@@ -12,10 +12,10 @@ public final class OcrAssets {
     private OcrAssets() {}
 
     public static File prepare(Context c) throws Exception {
-        return prepare(c, () -> {});
+        return prepare(c, false, () -> {});
     }
 
-    static File prepare(Context c, BundledAssets.Check check) throws Exception {
+    static File prepare(Context c, boolean english, BundledAssets.Check check) throws Exception {
         File dir = new File(c.getNoBackupFilesDir(), "ocr-models-v1");
         BundledAssets bundle =
                 new BundledAssets(
@@ -26,7 +26,10 @@ public final class OcrAssets {
                         "Недостаточно места для OCR");
         JSONArray files = bundle.manifest().getJSONArray("files");
         for (int i = 0; i < files.length(); i++) {
-            bundle.install(files.getJSONObject(i), BundledAssets.Validation.DIGEST);
+            String name = files.getJSONObject(i).getString("name");
+            // Only the detector is shared. Skip the unused recognizer group on disk too.
+            if ("det.onnx".equals(name) || name.startsWith("english") == english)
+                bundle.install(files.getJSONObject(i), BundledAssets.Validation.DIGEST);
         }
         return dir;
     }

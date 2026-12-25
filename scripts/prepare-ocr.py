@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the detector, two bilingual recognizers and their shared CTC alphabet at build time."""
+"""Pin the detector, three recognizers and their respective CTC alphabets."""
 import json
 from pathlib import Path
 
@@ -8,7 +8,8 @@ import yaml
 from pinned_download import fetch, matches
 
 ROOT = Path(__file__).resolve().parents[1]
-GRAPHS = ('det', 'rec', 'standard')
+GRAPHS = ('det', 'rec', 'standard', 'english')
+DICTIONARIES = ['characters.txt', 'english-characters.txt']
 
 
 def alphabet(path):
@@ -28,7 +29,7 @@ def main():
         raise ValueError('Unexpected OCR lock')
     files = json.loads((assets / 'manifest.json').read_text(encoding='utf8'))['files']
     graphs = [{k: s[k] for k in ('name', 'bytes', 'sha256')} for s in items if s['name'].endswith('.onnx')]
-    if files[:-1] != graphs or files[-1]['name'] != 'characters.txt':
+    if files[:-2] != graphs or [item['name'] for item in files[-2:]] != DICTIONARIES:
         raise ValueError('OCR manifest and model lock disagree')
     for item in items:
         fetch(item['url'], assets / item['name'], item['sha256'], item['bytes'])
@@ -39,12 +40,13 @@ def main():
     if (decoder['name'], decoder['thresh'], decoder['box_thresh'], decoder['unclip_ratio']) != (
             'DBPostProcess', .2, .4, 1.4):
         raise ValueError('Check DB thresholds in OcrComponents and OcrGeometry')
-    dictionary = assets / 'characters.txt'
-    if not dictionary.exists() or dictionary.read_bytes() != data:
-        dictionary.write_bytes(data)
-    if not matches(dictionary, files[-1]['sha256'], files[-1]['bytes']):
-        raise ValueError('OCR dictionary and manifest disagree')
-    print('Verified OCR detector, two bilingual models and shared alphabet')
+    for item, content in zip(files[-2:], (data, alphabet(assets / 'english.yml'))):
+        dictionary = assets / item['name']
+        if not dictionary.exists() or dictionary.read_bytes() != content:
+            dictionary.write_bytes(content)
+        if not matches(dictionary, item['sha256'], item['bytes']):
+            raise ValueError('OCR dictionary and manifest disagree')
+    print('Verified OCR detector, three recognizers and two alphabets')
 
 
 if __name__ == '__main__':

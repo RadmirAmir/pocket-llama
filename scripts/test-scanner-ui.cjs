@@ -608,6 +608,28 @@ fs.mkdirSync(out, { recursive: true });
     'no empty workbook in the text-only scanner'
   );
   await page.locator('#cancelExport').click();
+  await page.locator('#engine').selectOption('paddle-en');
+  await page.waitForFunction(
+    () =>
+      qa.doc.engine === 'paddle-en' && document.querySelector('#modelNote').textContent.includes('Cyrillic')
+  );
+  check(
+    (await page.locator('#engine option:checked').innerText()) === 'English only',
+    'English mode is labelled'
+  );
+  check(
+    (await page.locator('#recognize').textContent()) === 'Recognize document',
+    'English model stays bundled'
+  );
+  await page.evaluate(() => window.PhotoEvents({ type: 'resume', data: {} }));
+  await page.waitForFunction(() => document.querySelector('#engine').value === 'paddle-en');
+  check(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    'English document mode fits'
+  );
+  await page.locator('#engine').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(out, 'english-only.png') });
+  await checkAccessibility(page, 'English receipt mode');
   const licenses = await page.evaluate(() => qa.calls.filter((c) => c.action === 'suryaTerms').length);
   await page.locator('#recognize').click();
   await page.locator('#cancel').waitFor();

@@ -1659,5 +1659,8 @@
   "Неверная реплика в расшифровке": "Invalid transcript entry",
   "Расшифровка изменилась": "Transcript has changed",
   "Выбрать ключевые реплики": "Select key excerpts",
-  "Выберите главное из расшифровки. Каждая ссылка откроет нужный момент видео.": "Find highlights in the transcript. Each link takes you to that moment in the video."
+  "Выберите главное из расшифровки. Каждая ссылка откроет нужный момент видео.": "Find highlights in the transcript. Each link takes you to that moment in the video.",
+  "Русский и английский": "Russian and English",
+  "Только английский": "English only",
+  "PaddleOCR для чеков и документов на английском. Если есть кириллица, выберите «Русский и английский».": "PaddleOCR for English receipts and documents. For Cyrillic, choose “Russian and English”."
 }

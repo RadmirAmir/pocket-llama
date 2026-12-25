@@ -170,13 +170,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-PaddleOCR PP-OCRv6 tiny detector and Cyrillic PP-OCRv5 mobile recognizer.
+PaddleOCR PP-OCRv6 tiny detector and Cyrillic and English PP-OCRv5 mobile recognizers.
 PaddlePaddle Authors, Apache-2.0. See PaddleOCR.txt.
 PP-OCRv6 Small Cyrillic recognizer, Copyright 2026 Metrika Labs.
 Based on PP-OCRv6 by PaddlePaddle. Cyrillic text recognition training by
 Metrika Labs. Contributors include vladlinv. See Metrika-Labs-OCR.txt for
 the original NOTICE and Apache-2.0 license. Unmodified ONNX exports and
 YAML configurations are pinned in ocr-models.lock.json. The application
-derives one shared character list from the recognition configurations.
+derives character lists from the recognition configurations. The English
+reader uses its own list. The two Cyrillic readers share their list.
 
 Video import in 0.6.0: see VideoRuntime.txt, CPython-LICENSE.txt, QuickJS-LICENSE.txt, yt-dlp-LICENSE.txt, yt-dlp-ejs-LICENSE.txt and OpenSSL-LICENSE.txt. Pinned source artifact URLs and digests: video-runtime.lock.json.

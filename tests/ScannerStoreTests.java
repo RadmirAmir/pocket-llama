@@ -56,10 +56,22 @@ public final class ScannerStoreTests {
                 p1 = photos.create(image, new byte[] {1}, 1000, 1400),
                 p2 = photos.create(image, new byte[] {2}, 1000, 1400),
                 p3 = photos.create(image, new byte[] {3}, 1000, 1400);
-        ok(docs.get(id).getString("engine").equals("paddle"),"first scan uses the offline engine");
-        docs.engine(id,"surya");
-        ok(new DocumentStore(c).get(id).getString("engine").equals("surya"),"stored layout choice survives reopening");
-        docs.engine(id,"paddle");
+        ok(docs.get(id).getString("engine").equals("paddle"), "first scan uses the offline engine");
+        docs.engine(id, "surya");
+        ok(
+                new DocumentStore(c).get(id).getString("engine").equals("surya"),
+                "stored layout choice survives reopening");
+        docs.engine(id, "paddle-en");
+        ok(
+                new DocumentStore(c).get(id).getString("engine").equals("paddle-en"),
+                "English preference survives reopening");
+        try {
+            docs.engine(id, "paddle-unknown");
+            throw new AssertionError("invalid OCR variant");
+        } catch (IOException expected) {
+            checks++;
+        }
+        docs.engine(id, "paddle");
         docs.add(id, p1);
         docs.add(id, p2);
         docs.add(id, p3);
@@ -191,7 +203,10 @@ public final class ScannerStoreTests {
         ok(
                 photos.get(p2).getBoolean("edited"),
                 "Paddle provisional result never blanks previous edits");
-        photos.progress(p2, "done", "", 1, Collections.emptyList(), true);
+        photos.progress(p2, "done", "", 1, Collections.emptyList(), true, "paddle-en");
+        ok(
+                new PhotoStore(c).get(p2).getString("engine").equals("paddle-en"),
+                "resume matches the English graph only");
         ok(
                 !photos.get(p2).has("replacePending") && !photos.get(p2).getBoolean("edited"),
                 "finished pass replaces prior result");
