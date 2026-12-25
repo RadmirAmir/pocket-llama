@@ -1704,12 +1704,7 @@
         settings.refresh(true);
         break;
       case 'importProgress':
-        var status = $('runtimeStatus');
-        if (status)
-          status.textContent =
-            _t('Добавляем модель · ') +
-            settings.bytes(d.done) +
-            (d.total > 0 ? _t(' из ') + settings.bytes(d.total) : '');
+        settings.updateImport(d);
         break;
     }
   };

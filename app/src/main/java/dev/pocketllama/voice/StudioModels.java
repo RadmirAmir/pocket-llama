@@ -13,7 +13,6 @@ import org.json.*;
 
 import java.io.*;
 import java.util.*;
-import java.util.function.BooleanSupplier;
 
 /** Handles model configuration on Studio's serial I/O executor. */
 final class StudioModels {
@@ -21,13 +20,11 @@ final class StudioModels {
     private final VoiceStore store;
     private final ConfigStore config;
     private final CatalogRepository catalog;
-    private final BooleanSupplier importing;
 
-    StudioModels(Context context, VoiceStore store, ConfigStore config, BooleanSupplier importing) {
+    StudioModels(Context context, VoiceStore store, ConfigStore config) {
         this.context = context.getApplicationContext();
         this.store = store;
         this.config = config;
-        this.importing = importing;
         catalog = new CatalogRepository(this.context);
     }
 
@@ -36,12 +33,14 @@ final class StudioModels {
                 || store.anyBusy()
                 || PhotoStore.busy(context)
                 || VoiceState.busy
-                || importing.getAsBoolean())
+                || ModelImporter.current() != null)
             throw new IOException(I18n.t("Сначала остановите модель и завершите текущую задачу"));
     }
 
     JSONObject handle(String action, JSONObject a) throws Exception {
         switch (action) {
+            case "cancelModelImport":
+                return object("cancelled", ModelImporter.cancel(a.getString("id")));
             case "config":
                 return settings();
             case "catalogue":
@@ -175,7 +174,14 @@ final class StudioModels {
         return catalog.load().find(id).source;
     }
 
+    static JSONObject importStatus(ModelImporter.Progress p) {
+        return p == null
+                ? new JSONObject()
+                : object("id", p.id, "done", p.done, "total", p.total, "stopping", p.stopping);
+    }
+
     private JSONObject settings() throws Exception {
+        ModelImporter.Progress transfer = ModelImporter.current();
         ServerConfig c = config.load();
         JSONObject values = new JSONObject();
         values.put("modelName", c.modelName);
@@ -222,7 +228,9 @@ final class StudioModels {
                 "totalBytes",
                 memory.totalBytes,
                 "importing",
-                importing.getAsBoolean(),
+                transfer != null,
+                "importProgress",
+                importStatus(transfer),
                 "appearance",
                 UiHost.appearance(context),
                 "pinTimeoutSeconds",

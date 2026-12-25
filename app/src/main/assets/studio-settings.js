@@ -24,9 +24,58 @@
       saveAdvanced = null;
     function bytes(n) {
       return n >= 1073741824
-        ? (n / 1073741824).toFixed(1).replace('.', ',') + _t(' ГБ')
+        ? (n / 1073741824).toFixed(1).replace('.', window.PocketI18n.language() === 'ru' ? ',' : '.') +
+            _t(' ГБ')
         : Math.round(n / 1048576) + _t(' МБ');
     }
+    let transfer = null;
+    const cancelImport = $('cancelModelImport');
+    function updateImport(p) {
+      if (!transfer || p.id !== transfer.id || p.done < transfer.done) return;
+      const stopping = p.stopping || transfer.stopping;
+      transfer = { ...p, stopping };
+      const title = stopping
+        ? _t('Отменяем импорт…')
+        : p.total > 0 && p.done === p.total
+          ? _t('Проверяем файл')
+          : _t('Импорт GGUF');
+      if ($('importTitle').textContent !== title) $('importTitle').textContent = title;
+      cancelImport.disabled = !!stopping;
+      $('importBytes').textContent = bytes(p.done) + (p.total > 0 ? _t(' из ') + bytes(p.total) : '');
+      const meter = $('importMeter');
+      if (p.total > 0) {
+        meter.max = p.total;
+        meter.value = p.done;
+      } else meter.removeAttribute('value');
+    }
+    function importSnapshot(p) {
+      const panel = $('modelImport');
+      if (!p || !p.id) {
+        transfer = null;
+        panel.hidden = true;
+        return;
+      }
+      const fresh = !transfer || p.id !== transfer.id;
+      if (fresh) transfer = p;
+      panel.hidden = false;
+      updateImport(p);
+      if (fresh) panel.scrollIntoView({ block: 'nearest' });
+    }
+    cancelImport.onclick = async function () {
+      if (!transfer) return;
+      const { id } = transfer;
+      updateImport({ ...transfer, stopping: true });
+      try {
+        await call('cancelModelImport', { id });
+      } catch (e) {
+        if (transfer && transfer.id === id) {
+          transfer.stopping = false;
+          updateImport(transfer);
+          fail(e);
+        }
+      }
+      loadSettings(false);
+    };
     function modelLabel(name) {
       return name.replace(/-[0-9a-f]{8}\.gguf$/i, '').replace(/\.gguf$/i, '');
     }
@@ -54,12 +103,13 @@
           renderSettings(data);
         } else {
           const status = $('runtimeStatus');
-          if (status && data.config.modelName) {
+          if (status && !data.importing && data.config.modelName) {
             status.textContent = window.PocketI18n.status(data.status);
             status.classList.toggle('ready', data.ready);
           }
           if (data.catalogue) renderCatalogue(data.catalogue, data);
         }
+        importSnapshot(data.importing && data.importProgress);
         return !!(
           data.active ||
           data.importing ||
@@ -992,7 +1042,7 @@
       });
       $('sheetContent').append(skip);
     }
-    return { refresh: loadSettings, suspend: refresh.suspend, leave, dirty: () => configDirty, bytes };
+    return { refresh: loadSettings, suspend: refresh.suspend, leave, dirty: () => configDirty, updateImport };
   }
   window.PocketSettings = Object.freeze({ create });
 })();

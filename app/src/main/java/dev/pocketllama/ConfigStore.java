@@ -69,6 +69,26 @@ public final class ConfigStore {
                 .apply();
     }
 
+    // Merge just the selection and its diagnostic fingerprint into the latest
+    // encrypted settings revision. Other options may change during a long copy.
+    void selectImported(File file, String digest) {
+        String name = file.getName();
+        if (digest == null) {
+            if (!projectorsDir().equals(file.getParentFile())) throw new IllegalArgumentException();
+            prefs.edit().putString("projector", name).apply();
+            return;
+        }
+        if (!modelsDir().equals(file.getParentFile()) || !digest.matches("[a-f0-9]{64}"))
+            throw new IllegalArgumentException();
+        prefs.edit()
+                .putString("model", name)
+                .putString("projector", "")
+                .putString(
+                        "modelHash:" + name,
+                        file.length() + ":" + file.lastModified() + ":" + digest)
+                .apply();
+    }
+
     public File modelsDir() {
         File dir = new File(context.getFilesDir(), "models");
         if (!dir.isDirectory() && !dir.mkdirs())

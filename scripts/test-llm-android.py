@@ -25,7 +25,8 @@ def sources(tmp):
         'package dev.pocketllama; final class LlmFixture { static final String SHA256 = "'
         + MODEL['sha256'] + '"; }', encoding='utf-8')
     return [
-        fixture, ROOT / 'tests/AndroidLlmActivity.java', ROOT / 'tests/MeetingScenario.java', ROOT / 'tests/BilingualChatIntegration.java',
+        fixture, SRC / 'ModelImporter.java', ROOT / 'tests/AndroidModelProvider.java',
+        ROOT / 'tests/AndroidLlmActivity.java', ROOT / 'tests/MeetingScenario.java', ROOT / 'tests/BilingualChatIntegration.java',
         *sorted((SRC / 'core').glob('*.java')),
         *(SRC / (name + '.java') for name in (
             'I18n', 'LlamaServer', 'ServerMonitor', 'MemorySnapshot', 'RuntimeState', 'ChatApi',
@@ -45,6 +46,8 @@ def build(tmp):
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <application android:extractNativeLibs="true" android:debuggable="true"
         android:allowBackup="false" android:networkSecurityConfig="@xml/network_security_config">
+        <provider android:name="dev.pocketllama.AndroidModelProvider"
+            android:authorities="{PACKAGE}.files" android:exported="false" />
         <activity android:name="{ACTIVITY}" android:exported="true"/>
     </application>
     </manifest>''', encoding='utf-8')
@@ -70,9 +73,9 @@ def build(tmp):
 def provision(package):
     if package != PACKAGE or not matches(WEIGHTS, MODEL['sha256'], MODEL['bytes']):
         raise ValueError('Expected the verified fixture and a disposable package')
-    run('adb', 'shell', 'run-as', PACKAGE, 'mkdir', '-p', 'files/models')
+    run('adb', 'shell', 'run-as', PACKAGE, 'mkdir', '-p', 'files')
     with WEIGHTS.open('rb') as gguf:
-        run('adb', 'shell', '-T', 'run-as', PACKAGE, 'dd', 'of=files/models/fixture.gguf', 'bs=65536', stdin=gguf)
+        run('adb', 'shell', '-T', 'run-as', PACKAGE, 'dd', 'of=files/fixture.gguf', 'bs=65536', stdin=gguf)
 
 
 if __name__ == '__main__':

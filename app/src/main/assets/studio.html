@@ -55,6 +55,12 @@
 </section>
 <section id="settingsScreen" class="screen" hidden aria-label="Настройки">
  <header class="settings-heading"><div class="eyebrow">Всё на вашем телефоне</div><h1>Настройки<span class="accent-dot">.</span></h1><p>Ваш ритм. Ваши возможности.</p></header>
+ <section id="modelImport" class="model-import" aria-labelledby="importTitle" hidden>
+  <h3 id="importTitle" aria-live="polite">Импорт GGUF</h3>
+  <progress id="importMeter" aria-labelledby="importTitle" aria-describedby="importBytes"></progress>
+  <p id="importBytes" class="model-caption"></p>
+  <button type="button" id="cancelModelImport" class="secondary full">Отменить импорт</button>
+ </section>
  <main id="settingsContent" class="settings-content"><div class="loading-line">Загружаем настройки…</div></main>
 </section>
 <div id="recordDock" class="record-dock"><button id="newRecording" class="record-button"><span class="record-symbol"></span><span>Новая запись</span><span data-icon="plus"></span></button></div>

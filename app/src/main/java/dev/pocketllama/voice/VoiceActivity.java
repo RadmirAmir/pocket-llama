@@ -41,7 +41,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private VoiceProfiles voices;
     private VoiceEnrollment enrollment;
     private String microphoneRequest = "";
-    private volatile boolean destroyed, ready, resumed, importing;
+    private volatile boolean destroyed, ready, resumed;
     private volatile String selection = "";
     private String exportId = "", exportFormat = "md", permissionRequest = "";
     private VoiceQueries queries;
@@ -95,8 +95,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             ModelImporter.cleanInterruptedImports(getApplicationContext());
             store = new VoiceStore(this);
             queries = new VoiceQueries(store, LocalSummary.version(true));
-            models = new StudioModels(this, store, config, () -> importing);
-            jobs = new StudioJobs(this, store, config, () -> importing);
+            models = new StudioModels(this, store, config);
+            jobs = new StudioJobs(this, store, config, () -> ModelImporter.current() != null);
             store.recover(this, SummaryService.speechAlive(this));
             dev.pocketllama.photo.LegacyScannerCache.clean(getFilesDir());
         } catch (Exception e) {
@@ -353,7 +353,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                                     "busy",
                                     PhotoStore.busy(this) || store.anyBusy(),
                                     "importing",
-                                    importing);
+                                    ModelImporter.current() != null);
                     if (a.optBoolean("library"))
                         result.put(
                                 "library",
@@ -393,7 +393,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 return object("ok", true);
             case "delete":
                 {
-                    if (importing) throw new IOException(I18n.t("Дождитесь завершения импорта"));
+                    if (ModelImporter.current() != null)
+                        throw new IOException(I18n.t("Дождитесь завершения импорта"));
                     store.delete(this, id);
                     main.post(
                             () -> {
@@ -987,8 +988,14 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                                 GateSession.requireOpen(epoch);
                                 models.requireIdleModels();
                                 if (destroyed) return;
-                                importing = true;
-                                files.execute(() -> importModel(uri, request == 13));
+                                ModelImporter job = ModelImporter.begin();
+                                try {
+                                    files.execute(() -> importModel(job, uri, request == 13));
+                                } catch (RejectedExecutionException closed) {
+                                    job.close();
+                                    throw closed;
+                                }
+                                emit("configChanged", new JSONObject());
                             } catch (Exception e) {
                                 error(e);
                             }
@@ -1012,22 +1019,13 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         }
     }
 
-    private void importModel(Uri uri, boolean projector) {
-        try {
-            File file =
-                    ModelImporter.copy(
-                            getApplicationContext(),
-                            uri,
-                            (done, total) ->
-                                    emit("importProgress", object("done", done, "total", total)),
-                            projector);
-            ServerConfig c = config.load();
-            if (projector) c.projectorName = file.getName();
-            else {
-                c.modelName = file.getName();
-                c.projectorName = "";
-            }
-            config.save(c);
+    private void importModel(ModelImporter job, Uri uri, boolean projector) {
+        try (job) {
+            job.copyAndSelect(
+                    getApplicationContext(),
+                    uri,
+                    projector,
+                    p -> emit("importProgress", StudioModels.importStatus(p)));
             emit(
                     "toast",
                     object(
@@ -1035,10 +1033,11 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                             projector
                                     ? I18n.t("Модуль изображений добавлен")
                                     : I18n.t("Модель добавлена")));
+        } catch (InterruptedIOException stopped) {
+            emit("toast", object("message", I18n.t("Импорт отменён")));
         } catch (Exception e) {
             error(e);
         } finally {
-            importing = false;
             emit("configChanged", new JSONObject());
         }
     }

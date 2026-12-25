@@ -6,12 +6,10 @@ import android.os.SystemClock;
 import android.security.NetworkSecurityPolicy;
 import android.util.Log;
 
-import dev.pocketllama.core.ModelFingerprint;
 import dev.pocketllama.core.ServerConfig;
 import dev.pocketllama.security.VaultMigration;
 import dev.pocketllama.voice.ModelLease;
 
-import java.io.File;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.util.concurrent.ExecutorService;
@@ -57,8 +55,8 @@ public final class AndroidLlmActivity extends Activity {
         Log.i(TAG, "PASS Android cleartext policy restricted to the IPv4 loopback worker");
         VaultMigration.run(this, step -> {});
         ConfigStore store = new ConfigStore(this);
+        AndroidModelProvider.verify(this, store, TAG);
         ServerConfig config = store.load();
-        config.modelName = "fixture.gguf";
         config.contextPerSlot = 2048;
         config.systemReserveMiB = 768;
         config.threads = 2;
@@ -66,9 +64,6 @@ public final class AndroidLlmActivity extends Activity {
         try (ServerSocket selected = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             config.port = selected.getLocalPort();
         }
-        File model = new File(store.modelsDir(), config.modelName);
-        if (!ModelFingerprint.sha256(model, () -> false).equals(LlmFixture.SHA256))
-            throw new AssertionError("bad fixture");
         store.save(config);
         Log.i(TAG, "PASS model transfer and encrypted configuration");
         LlamaServer server =
