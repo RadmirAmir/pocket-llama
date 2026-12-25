@@ -3,6 +3,9 @@ package dev.pocketllama.voice;
 import android.content.Context;
 import android.database.Cursor;
 
+import dev.pocketllama.I18n;
+import dev.pocketllama.security.Vault;
+
 import org.json.*;
 
 import java.io.*;
@@ -25,14 +28,12 @@ public final class VoiceExport {
                 String heading = "[" + VoiceStore.time(c.getLong(1)) + "] " + name + "\n";
                 if ((long) result.length() + heading.length() + text.length() + 2 > 200000)
                     throw new IOException(
-                            dev.pocketllama.I18n.t(
-                                    "Расшифровка слишком большая для буфера. Сохраните её в файл"));
+                            I18n.t("Расшифровка слишком большая для буфера. Сохраните её в файл"));
                 if (result.length() > 0) result.append("\n\n");
                 result.append(heading).append(text);
             }
         }
-        if (result.length() == 0)
-            throw new IOException(dev.pocketllama.I18n.t("В расшифровке пока нет текста"));
+        if (result.length() == 0) throw new IOException(I18n.t("В расшифровке пока нет текста"));
         return result.toString();
     }
 
@@ -41,32 +42,35 @@ public final class VoiceExport {
             throws Exception {
         if (format.equals("wav")) {
             try (PcmFile audio =
-                    new PcmFile(
-                            VoiceStore.audio(context, id),
-                            false,
-                            dev.pocketllama.security.Vault.key(context))) {
+                    new PcmFile(VoiceStore.audio(context, id), false, Vault.key(context))) {
                 output.write(audio.wavHeader());
                 byte[] bytes = new byte[65536];
-                long position = 0;
-                int n;
-                while ((n = audio.readBytes(position, bytes, 0, bytes.length)) > 0) {
-                    output.write(bytes, 0, n);
-                    position += n;
+                try {
+                    long position = 0;
+                    int n;
+                    while ((n = audio.readBytes(position, bytes, 0, bytes.length)) > 0) {
+                        output.write(bytes, 0, n);
+                        position += n;
+                    }
+                } finally {
+                    java.util.Arrays.fill(bytes, (byte) 0);
                 }
-                java.util.Arrays.fill(bytes, (byte) 0);
             }
             return;
         }
-        JSONObject meeting = store.get(id);
+        JSONObject meeting = store.exportMetadata(id, format);
         Writer w = new BufferedWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8));
         if (format.equals("md")) {
             w.write("# " + meeting.getString("title") + "\n\n");
-            if (!meeting.optString("video_url").isEmpty())
-                w.write(
-                        "Источник: "
-                                + meeting.optString("video_url")
-                                + "\n\nКонспект составлен по аудиодорожке.\n\n");
-            w.write(meeting.optString("summary") + "\n\n## Расшифровка\n\n");
+            if (!meeting.optString("video_url").isEmpty()) {
+                w.write(I18n.t("Источник: "));
+                w.write(meeting.optString("video_url"));
+                w.write("\n\n");
+                w.write(I18n.t("Конспект составлен по аудиодорожке."));
+                w.write("\n\n");
+            }
+            w.write(meeting.optString("summary"));
+            w.write("\n\n## " + I18n.t("Расшифровка") + "\n\n");
         }
         if (format.equals("json")) {
             JSONObject meta =

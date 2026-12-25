@@ -87,6 +87,11 @@ public final class VaultProbeActivity extends Activity {
             I18n.setLanguage("en");
         }
         check(I18n.t("Готово").equals("Done"), "English label");
+        check(
+                I18n.t("Источник: ").equals("Source: ")
+                        && I18n.t("Конспект составлен по аудиодорожке.").contains("audio track")
+                        && I18n.t("Расшифровка").equals("Transcript"),
+                "localized Markdown headings");
         check(I18n.status("Готово · 3").equals("Done · 3"), "translated status");
         check(I18n.status("CPU · 4").equals("CPU · 4"), "Latin text unchanged");
         check(

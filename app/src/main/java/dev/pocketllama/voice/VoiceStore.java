@@ -288,22 +288,35 @@ public final class VoiceStore extends SQLiteOpenHelper {
     }
 
     JSONObject recognitionJob(String id) throws JSONException {
-        try (Cursor c =
-                getReadableDatabase()
-                        .rawQuery(
-                                "SELECT"
-                                    + " source_uri,video_url,asr_engine,diarize,expected,diarization_engine,vad_done,speakers_done,asr_done,auto_summary"
-                                    + " FROM meetings WHERE id=?",
-                                new String[] {id})) {
-            if (!c.moveToFirst()) throw new IllegalArgumentException("Запись не найдена");
-            return row(c);
-        }
+        return meeting(
+                id,
+                "SELECT source_uri,video_url,asr_engine,diarize,expected,diarization_engine,"
+                        + "vad_done,speakers_done,asr_done,auto_summary FROM meetings WHERE id=?");
+    }
+
+    public JSONObject videoJob(String id) throws JSONException {
+        return meeting(id, "SELECT video_url,video_stage,video_duration FROM meetings WHERE id=?");
+    }
+
+    /** SRT needs the existence check, but never a potentially large summary or source URI. */
+    JSONObject exportMetadata(String id, String format) throws JSONException {
+        if ("srt".equals(format)) return meeting(id, "SELECT id FROM meetings WHERE id=?");
+        if ("md".equals(format))
+            return meeting(id, "SELECT title,summary,video_url FROM meetings WHERE id=?");
+        if ("json".equals(format))
+            return meeting(
+                    id,
+                    "SELECT title,created,samples,summary,video_url,video_platform FROM meetings"
+                        + " WHERE id=?");
+        throw new IllegalArgumentException("Неизвестный формат");
     }
 
     public JSONObject get(String id) throws JSONException {
-        try (Cursor c =
-                getReadableDatabase()
-                        .rawQuery("SELECT * FROM meetings WHERE id=?", new String[] {id})) {
+        return meeting(id, "SELECT * FROM meetings WHERE id=?");
+    }
+
+    private JSONObject meeting(String id, String query) throws JSONException {
+        try (Cursor c = getReadableDatabase().rawQuery(query, new String[] {id})) {
             if (!c.moveToFirst()) throw new IllegalArgumentException("Запись не найдена");
             return row(c);
         }
@@ -393,18 +406,6 @@ public final class VoiceStore extends SQLiteOpenHelper {
 
     public void rename(String id, String title) {
         update(id, titleValues(title));
-    }
-
-    public JSONObject videoJob(String id) throws JSONException {
-        try (Cursor c =
-                getReadableDatabase()
-                        .rawQuery(
-                                "SELECT video_url,video_stage,video_duration FROM meetings WHERE"
-                                        + " id=?",
-                                new String[] {id})) {
-            if (!c.moveToFirst()) throw new IllegalArgumentException("Запись не найдена");
-            return row(c);
-        }
     }
 
     public void videoMetadata(String id, String title, String platform, long durationMs) {

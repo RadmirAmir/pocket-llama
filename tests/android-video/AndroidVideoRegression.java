@@ -284,6 +284,7 @@ public final class AndroidVideoRegression {
                 check(
                         row.optString("video_url").isEmpty() && row.optInt("auto_summary") == 0,
                         "legacy row has neutral video defaults");
+                VoiceExportRegression.check(legacy, store, id);
                 try (Cursor turns = store.turns(id)) {
                     check(
                             turns.moveToFirst() && turns.getString(4).contains("Не потерять"),
@@ -339,6 +340,7 @@ public final class AndroidVideoRegression {
                                 && store.get(video).getString("title").length() == 119,
                         "narrow metadata and intact Unicode title");
                 store.videoReady(video, samples);
+                VoiceExportRegression.video(legacy, store, video, url);
                 JSONObject ready = store.get(video);
                 check(
                         !store.anyBusy()
