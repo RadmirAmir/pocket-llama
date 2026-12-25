@@ -177,7 +177,8 @@
     recording = next;
     if (id) recordId = id;
   }
-  var booted = false;
+  var booted = false,
+    reporting = false;
   function visible() {
     return booted && viewActive && !document.hidden;
   }
@@ -340,6 +341,21 @@
     if (secondary) box.append(button(secondary, 'text-button', secondaryFn));
     host.append(box);
   }
+  function reportButton(surface) {
+    const report = button(
+      _t('Сообщить о проблеме'),
+      'text-button',
+      function () {
+        if (!reporting || !visible()) return;
+        speech.stop();
+        // Only the surface name crosses the bridge. The native form starts empty.
+        call('report', { surface }).catch(fail);
+      },
+      'info'
+    );
+    report.id = surface + 'Report';
+    return report;
+  }
   function renderSummary() {
     var host = $('summaryContent'),
       m = meeting;
@@ -413,6 +429,7 @@
             'spark'
           )
         );
+      if (reporting) footer.append(reportButton('summary'));
       host.append(note, footer);
       return;
     }
@@ -1257,6 +1274,9 @@
         break;
       case 'boot':
         booted = true;
+        reporting = d.reporting === true;
+        if (reporting && !$('speechReport'))
+          document.querySelector('#speechScreen .reader-note').append(reportButton('speech'));
         if (d.knowledgeSource && d.selection)
           openMeeting(d.selection, d.sourceSummary ? null : { start: Number(d.sourceStart) || 0 });
         else if (d.screen === 'settings') navigate('settings');

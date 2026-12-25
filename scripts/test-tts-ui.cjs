@@ -52,7 +52,7 @@ const server = http.createServer((req, res) => {
       page.setDefaultTimeout(4500);
       page.on('pageerror', (e) => errors.push(e.message));
       await page.addInitScript(
-        ({ language, theme, dictionary }) => {
+        ({ language, theme, dictionary, reporting }) => {
           const common = {
             created: new Date(2026, 9, 15, 12, 40).getTime(),
             samples: 16720000,
@@ -77,18 +77,20 @@ const server = http.createServer((req, res) => {
           ];
           window.events = [];
           window.profiles = [];
+          window.reports = [];
           window.Studio = {
             appearance: () => theme,
             language: () => language,
             translations: () => dictionary,
             speechPreferences: () => JSON.stringify({ language: 'auto', voice: 'f', speed: 1 }),
             ready() {
-              window.StudioEvents({ type: 'boot', data: {} });
+              window.StudioEvents({ type: 'boot', data: { reporting } });
             },
             call(request, action, payload) {
               const args = JSON.parse(payload);
               let value = { ok: true };
               if (action === 'speech') window.events.push(args);
+              if (action === 'report') window.reports.push(args);
               if (action === 'voiceProfile') {
                 window.profiles.push(args);
                 value = { ok: true, granted: true };
@@ -107,7 +109,7 @@ const server = http.createServer((req, res) => {
             }
           };
         },
-        { language, theme, dictionary }
+        { language, theme, dictionary, reporting: width !== 360 }
       );
       const pick = (s) => page.locator(s),
         click = (s) => pick(s).click();
@@ -187,6 +189,25 @@ const server = http.createServer((req, res) => {
           ? 'The sky was clear. The city was still asleep.'
           : 'Город ещё спал. На набережной пахло свежим кофе, а над рекой медленно поднималось солнце.\n\nСегодня у нас целый день, чтобы гулять без карты.'
       );
+      async function checkReport(surface) {
+        const control = pick('#' + surface + 'Report');
+        if (width === 360) {
+          check((await control.count()) === 0, 'no report endpoint, no action');
+          return;
+        }
+        check(
+          (await control.textContent()).includes(
+            language === 'en' ? 'Report an issue' : 'Сообщить о проблеме'
+          ),
+          'localized report'
+        );
+        const count = await page.evaluate(() => window.reports.length);
+        await control.click();
+        const reports = await page.evaluate(() => window.reports);
+        assert.deepEqual(reports.at(-1), { surface });
+        check(reports.length === count + 1, 'one empty native review, no attachment or message id');
+      }
+      await checkReport('speech');
       await click('#readerSpeech [data-value="m"]');
       await click('#readerSpeech .speech-rate');
       await capture('editor');
@@ -289,11 +310,13 @@ const server = http.createServer((req, res) => {
         await page.waitForFunction(() => document.querySelector('#summaryContent').childElementCount > 0);
         if (id === 'draft') {
           check(!(await pick('#summarySpeech').isVisible()), 'no speech for an absent summary');
+          check((await pick('#summaryReport').count()) === 0, 'no report for missing summary');
           break;
         }
         const listen = '#summarySpeech .speech-toggle';
         await pick(listen).waitFor();
         await capture(id);
+        await checkReport('summary');
         await click('#summarySpeech .speech-adjust');
         await click('#summarySpeech [data-value="en"]');
         await capture(id + '-settings');

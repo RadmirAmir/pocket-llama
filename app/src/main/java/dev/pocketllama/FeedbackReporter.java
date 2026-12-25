@@ -3,60 +3,74 @@ package dev.pocketllama;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
-import android.os.Handler;
-import android.os.Looper;
+import android.os.Build;
+import android.text.InputFilter;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.*;
 
 import dev.pocketllama.security.GateSession;
-
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.concurrent.Executor;
 
-/** Reports are sent only after the user reviews an editable excerpt and presses Send. */
-final class FeedbackReporter {
+/** Only the native review dialog can submit. No background queue or automatic retry. */
+public final class FeedbackReporter {
     private final URL url;
+    private final ReportContent content;
     private final String answer;
 
-    private FeedbackReporter(URL url, String answer) {
+    private FeedbackReporter(URL url, ReportContent content, String answer) {
         this.url = url;
+        this.content = content;
         this.answer = answer;
+    }
+
+    private static URL endpoint(Context context) throws Exception {
+        try {
+            return ReportContent.endpoint(
+                    DistributionConfig.get(context).optString("reportingUrl"));
+        } catch (Exception invalid) {
+            throw new IOException(I18n.t("Адрес обратной связи требует HTTPS"));
+        }
+    }
+
+    public static boolean available(Context context) {
+        try {
+            return endpoint(context) != null;
+        } catch (Exception invalid) {
+            return false;
+        }
     }
 
     /** Runs on the history queue so the preview matches the accepted snapshot. */
     static FeedbackReporter prepare(Context context, String messageId) throws Exception {
-        String endpoint = DistributionConfig.get(context).optString("reportingUrl");
-        if (endpoint.isEmpty()) return new FeedbackReporter(null, "");
-        URL url = new URL(endpoint);
-        if (!url.getProtocol().equals("https")
-                || url.getUserInfo() != null
-                || url.getHost().isEmpty())
-            throw new IOException(I18n.t("Адрес обратной связи требует HTTPS"));
-        return new FeedbackReporter(url, excerpt(ChatStore.history(context), messageId));
+        URL url = endpoint(context);
+        if (url == null) return new FeedbackReporter(null, ReportContent.CHAT, "");
+        String text = ReportContent.excerpt(ChatStore.history(context), messageId);
+        if (text.isEmpty())
+            throw new IOException(I18n.t("Ответ не найден в сохранённой переписке"));
+        return new FeedbackReporter(url, ReportContent.CHAT, text);
     }
 
-    static String excerpt(JSONObject history, String messageId) throws Exception {
-        JSONArray messages = history.getJSONArray("messages");
-        for (int i = 0; i < messages.length(); i++) {
-            JSONObject m = messages.getJSONObject(i);
-            if (!messageId.equals(m.optString("id")) || !"assistant".equals(m.optString("role")))
-                continue;
-            String value = m.optString("content");
-            if (value.isEmpty()) break;
-            int end = Math.min(value.length(), 12000);
-            if (Character.isHighSurrogate(value.charAt(end - 1))) end--;
-            if (end > 0) return value.substring(0, end);
-        }
-        throw new IOException(I18n.t("Ответ не найден в сохранённой переписке"));
+    public static FeedbackReporter studio(Context context, String surface) throws Exception {
+        return new FeedbackReporter(endpoint(context), ReportContent.studio(surface), "");
     }
 
-    AlertDialog dialog(Activity activity, Executor io, long epoch) {
+    private static EditText field(Activity activity, int maxLines, int limit) {
+        EditText input = new EditText(activity);
+        input.setMaxLines(maxLines);
+        input.setImeOptions(input.getImeOptions() | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        input.setSaveEnabled(false);
+        input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(limit)});
+        return input;
+    }
+
+    public AlertDialog dialog(Activity activity, Executor io, long epoch) {
         GateSession.requireOpen(epoch);
         if (url == null)
             return new AlertDialog.Builder(activity)
@@ -65,46 +79,66 @@ final class FeedbackReporter {
                             I18n.t("В этой тестовой сборке отправка обращений ещё не настроена."))
                     .setPositiveButton(I18n.t("Понятно"), null)
                     .create();
+
+        boolean chat = content == ReportContent.CHAT;
         LinearLayout layout = new LinearLayout(activity);
         layout.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (20 * activity.getResources().getDisplayMetrics().density);
+        layout.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (Build.VERSION.SDK_INT >= 30)
+            layout.setImportantForContentCapture(
+                    View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        int pad = Math.round(20 * activity.getResources().getDisplayMetrics().density);
         layout.setPadding(pad, pad, pad, pad);
         TextView explanation = new TextView(activity);
         explanation.setText(
-                I18n.t(
-                        "Проверьте текст перед отправкой. Разработчику отправятся этот фрагмент"
-                            + " ответа и ваш комментарий."));
+                chat
+                        ? I18n.t(
+                                "Проверьте текст перед отправкой. Разработчику отправятся этот"
+                                    + " фрагмент ответа и ваш комментарий.")
+                        : I18n.t(
+                                "Разработчик получит раздел, категорию, версию приложения и ваш"
+                                    + " комментарий. Текст, аудио и профиль голоса не"
+                                    + " прикладываются."));
+        explanation.append("\n" + url.getHost());
         layout.addView(explanation);
-        Spinner category = new Spinner(activity);
+
+        Spinner category = new Spinner(activity, Spinner.MODE_DIALOG);
         category.setAdapter(
-                new ArrayAdapter<String>(
+                new ArrayAdapter<>(
                         activity,
                         android.R.layout.simple_spinner_dropdown_item,
                         new String[] {
-                            I18n.t("Неприемлемый ответ"),
-                            I18n.t("Опасный или вводящий в заблуждение ответ"),
+                            chat ? I18n.t("Неприемлемый ответ") : I18n.t("Неприемлемый результат"),
+                            chat
+                                    ? I18n.t("Опасный или вводящий в заблуждение ответ")
+                                    : I18n.t("Опасный или вводящий в заблуждение результат"),
                             I18n.t("Другая проблема")
                         }));
         layout.addView(category);
-        EditText excerpt = new EditText(activity);
-        excerpt.setText(answer);
-        excerpt.setMinLines(3);
-        excerpt.setMaxLines(6);
-        excerpt.setContentDescription(I18n.t("Фрагмент ответа для отправки"));
-        layout.addView(excerpt);
-        EditText comment = new EditText(activity);
+
+        EditText excerpt = chat ? field(activity, 6, ReportContent.EXCERPT_LIMIT) : null;
+        if (excerpt != null) {
+            excerpt.setText(answer);
+            excerpt.setMinLines(3);
+            excerpt.setContentDescription(I18n.t("Фрагмент ответа для отправки"));
+            layout.addView(excerpt);
+        }
+        EditText comment = field(activity, 3, ReportContent.COMMENT_LIMIT);
         comment.setHint(I18n.t("Комментарий · необязательно"));
-        comment.setMaxLines(3);
-        comment.setFilters(
-                new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(2000)});
         layout.addView(comment);
         TextView status = new TextView(activity);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         layout.addView(status);
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(layout);
         AlertDialog dialog =
                 new AlertDialog.Builder(activity)
-                        .setTitle(I18n.t("Сообщить о проблеме"))
+                        .setTitle(
+                                chat
+                                        ? I18n.t("Сообщить о проблеме")
+                                        : content == ReportContent.SPEECH
+                                                ? I18n.t("Проблема с озвучкой")
+                                                : I18n.t("Проблема с итогами"))
                         .setView(scroll)
                         .setNegativeButton(I18n.t("Отмена"), null)
                         .setPositiveButton(I18n.t("Отправить"), null)
@@ -115,9 +149,12 @@ final class FeedbackReporter {
                                 .setOnClickListener(
                                         button -> {
                                             if (!GateSession.accepts(epoch)) return;
-                                            String text = excerpt.getText().toString().trim(),
-                                                    note = comment.getText().toString().trim();
-                                            if (text.isEmpty() || text.length() > 12000) {
+                                            String text =
+                                                    excerpt == null
+                                                            ? ""
+                                                            : excerpt.getText().toString().trim();
+                                            String note = comment.getText().toString().trim();
+                                            if (chat && text.isEmpty()) {
                                                 status.setText(
                                                         I18n.t(
                                                                 "Оставьте фрагмент ответа длиной до"
@@ -125,94 +162,81 @@ final class FeedbackReporter {
                                                 return;
                                             }
                                             int selected = category.getSelectedItemPosition();
-                                            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                                                    .setEnabled(false);
+                                            button.setEnabled(false);
                                             status.setText(I18n.t("Отправляем…"));
                                             io.execute(
                                                     () -> {
-                                                        if (!GateSession.accepts(epoch)) return;
-                                                        String error = "";
-                                                        try {
-                                                            JSONObject body =
-                                                                    new JSONObject()
-                                                                            .put(
-                                                                                    "category",
-                                                                                    selected)
-                                                                            .put("answer", text)
-                                                                            .put("comment", note)
-                                                                            .put(
-                                                                                    "appVersion",
-                                                                                    DistributionConfig
-                                                                                            .version(
-                                                                                                    activity));
-                                                            byte[] data =
-                                                                    body.toString()
-                                                                            .getBytes(
-                                                                                    StandardCharsets
-                                                                                            .UTF_8);
-                                                            try {
-                                                                if (GateSession.accepts(epoch))
-                                                                    post(url, data);
-                                                            } finally {
-                                                                java.util.Arrays.fill(
-                                                                        data, (byte) 0);
-                                                            }
-                                                        } catch (Exception e) {
-                                                            error =
-                                                                    I18n.t(
-                                                                            "Не удалось отправить"
-                                                                                + " обращение."
-                                                                                + " Текст сохранён"
-                                                                                + " в этом окне;"
-                                                                                + " можно"
-                                                                                + " попробовать ещё"
-                                                                                + " раз.");
-                                                        }
-                                                        final String failure = error;
-                                                        new Handler(Looper.getMainLooper())
-                                                                .post(
-                                                                        () -> {
-                                                                            if (activity
-                                                                                            .isFinishing()
-                                                                                    || activity
-                                                                                            .isDestroyed()
-                                                                                    || !GateSession
-                                                                                            .accepts(
-                                                                                                    epoch)
-                                                                                    || !dialog
-                                                                                            .isShowing())
-                                                                                return;
-                                                                            if (failure.isEmpty()) {
-                                                                                dialog.dismiss();
-                                                                                Toast.makeText(
-                                                                                                activity,
-                                                                                                I18n
-                                                                                                        .t(
-                                                                                                                "Обращение"
-                                                                                                                    + " отправлено"),
-                                                                                                Toast
-                                                                                                        .LENGTH_LONG)
-                                                                                        .show();
-                                                                            } else {
-                                                                                status.setText(
-                                                                                        failure);
-                                                                                dialog.getButton(
-                                                                                                AlertDialog
-                                                                                                        .BUTTON_POSITIVE)
-                                                                                        .setEnabled(
-                                                                                                true);
-                                                                            }
-                                                                        });
+                                                        boolean sent =
+                                                                submit(
+                                                                        activity
+                                                                                .getApplicationContext(),
+                                                                        epoch,
+                                                                        selected,
+                                                                        text,
+                                                                        note);
+                                                        activity.runOnUiThread(
+                                                                () -> {
+                                                                    if (activity.isFinishing()
+                                                                            || activity
+                                                                                    .isDestroyed()
+                                                                            || !GateSession.accepts(
+                                                                                    epoch)
+                                                                            || !dialog.isShowing())
+                                                                        return;
+                                                                    if (sent) {
+                                                                        dialog.dismiss();
+                                                                        Toast.makeText(
+                                                                                        activity,
+                                                                                        I18n.t(
+                                                                                                "Обращение"
+                                                                                                    + " отправлено"),
+                                                                                        Toast
+                                                                                                .LENGTH_LONG)
+                                                                                .show();
+                                                                    } else {
+                                                                        status.setText(
+                                                                                I18n.t(
+                                                                                        "Не удалось"
+                                                                                            + " отправить"
+                                                                                            + " обращение."
+                                                                                            + " Текст"
+                                                                                            + " сохранён"
+                                                                                            + " в этом"
+                                                                                            + " окне."
+                                                                                            + " Можно"
+                                                                                            + " попробовать"
+                                                                                            + " ещё раз."));
+                                                                        button.setEnabled(true);
+                                                                    }
+                                                                });
                                                     });
                                         }));
         return dialog;
     }
 
+    private boolean submit(Context context, long epoch, int category, String text, String note) {
+        if (!GateSession.accepts(epoch)) return false;
+        try {
+            byte[] data = content.encode(category, text, note, DistributionConfig.version(context));
+            try {
+                if (!GateSession.accepts(epoch)) return false;
+                post(url, data);
+                return true;
+            } finally {
+                Arrays.fill(data, (byte) 0);
+            }
+        } catch (Exception failure) {
+            return false;
+        }
+    }
+
     private static void post(URL url, byte[] bytes) throws Exception {
-        if (bytes.length > 64000) throw new IOException(I18n.t("Отчёт слишком большой"));
+        if (bytes.length > ReportContent.BYTE_LIMIT)
+            throw new IOException(I18n.t("Отчёт слишком большой"));
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
         try {
             c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
             c.setConnectTimeout(15000);
             c.setReadTimeout(20000);
             c.setRequestMethod("POST");

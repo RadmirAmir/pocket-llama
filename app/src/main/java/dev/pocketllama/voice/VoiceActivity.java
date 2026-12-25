@@ -48,7 +48,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private StudioModels models;
     private StudioJobs jobs;
     private RecordingPlayer playback;
-    private boolean pendingBoot;
+    private boolean pendingBoot, reporting;
     private Exception bootFailure;
     private long audioVersion;
 
@@ -92,6 +92,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
 
     private void initializeStores() {
         try {
+            reporting = FeedbackReporter.available(getApplicationContext());
             ModelImporter.cleanInterruptedImports(getApplicationContext());
             store = new VoiceStore(this);
             queries = new VoiceQueries(store, LocalSummary.version(true));
@@ -202,6 +203,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 object(
                         "selection",
                         openId,
+                        "reporting",
+                        reporting,
                         "screen",
                         intent.getStringExtra("screen"),
                         "knowledgeSource",
@@ -461,6 +464,15 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             speech.stop();
         }
         switch (action) {
+            case "report":
+                requireVisible();
+                String surface = a.getString("surface");
+                if (!reporting || a.length() != 1) throw new IllegalArgumentException("report");
+                prepare(
+                        request,
+                        () -> FeedbackReporter.studio(getApplicationContext(), surface),
+                        form -> showSecureDialog(form.dialog(this, files, GateSession.epoch())));
+                return;
             case "voiceProfile":
                 voiceProfile(request, a);
                 return;
@@ -836,32 +848,36 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         if (!Arrays.asList("md", "srt", "json", "wav").contains(format))
             throw new IOException(I18n.t("Неизвестный формат"));
         String filename = title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(I18n.t("Экспортировать копию?"))
-                .setMessage(
-                        I18n.t(
-                                "Файл будет сохранён без шифрования Pocket в выбранную вами папку."
-                                        + " Доступ к этой копии зависит от места сохранения."))
-                .setNegativeButton(I18n.t("Отмена"), null)
-                .setPositiveButton(
-                        I18n.t("Выбрать папку"),
-                        (dialog, which) -> {
-                            if (!GateSession.isOpen()) return;
-                            exportId = id;
-                            exportFormat = format;
-                            startActivityForResult(
-                                    new Intent(Intent.ACTION_CREATE_DOCUMENT)
-                                            .addCategory(Intent.CATEGORY_OPENABLE)
-                                            .setType(
-                                                    format.equals("wav")
-                                                            ? "audio/wav"
-                                                            : format.equals("json")
-                                                                    ? "application/json"
-                                                                    : "text/plain")
-                                            .putExtra(Intent.EXTRA_TITLE, filename + "." + format),
-                                    11);
-                        })
-                .show();
+        showSecureDialog(
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle(I18n.t("Экспортировать копию?"))
+                        .setMessage(
+                                I18n.t(
+                                        "Файл будет сохранён без шифрования Pocket в выбранную вами"
+                                                + " папку. Доступ к этой копии зависит от места"
+                                                + " сохранения."))
+                        .setNegativeButton(I18n.t("Отмена"), null)
+                        .setPositiveButton(
+                                I18n.t("Выбрать папку"),
+                                (dialog, which) -> {
+                                    if (!GateSession.isOpen()) return;
+                                    exportId = id;
+                                    exportFormat = format;
+                                    startActivityForResult(
+                                            new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                                    .addCategory(Intent.CATEGORY_OPENABLE)
+                                                    .setType(
+                                                            format.equals("wav")
+                                                                    ? "audio/wav"
+                                                                    : format.equals("json")
+                                                                            ? "application/json"
+                                                                            : "text/plain")
+                                                    .putExtra(
+                                                            Intent.EXTRA_TITLE,
+                                                            filename + "." + format),
+                                            11);
+                                })
+                        .create());
     }
 
     private String readNotices() throws IOException {
@@ -896,11 +912,12 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         int pad = Math.round(20 * getResources().getDisplayMetrics().density);
         content.setPadding(pad, pad, pad, pad);
         scroll.addView(content);
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(I18n.t("Лицензии компонентов"))
-                .setView(scroll)
-                .setPositiveButton(I18n.t("Закрыть"), null)
-                .show();
+        showSecureDialog(
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle(I18n.t("Лицензии компонентов"))
+                        .setView(scroll)
+                        .setPositiveButton(I18n.t("Закрыть"), null)
+                        .create());
     }
 
     @Override

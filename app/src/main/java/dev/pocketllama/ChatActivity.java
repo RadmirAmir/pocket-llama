@@ -61,7 +61,6 @@ public final class ChatActivity extends SecureActivity {
     private WebView web;
     private FrameLayout root;
     private ConfigStore store;
-    private AlertDialog dialog;
 
     @Override
     protected void onSecureCreate(Bundle state) {
@@ -116,16 +115,6 @@ public final class ChatActivity extends SecureActivity {
                     () -> {
                         if (accepts(epoch) && !isFinishing()) task.run();
                     });
-    }
-
-    private void show(AlertDialog next) {
-        if (dialog != null) dialog.dismiss();
-        dialog = next;
-        next.setOnDismissListener(
-                d -> {
-                    if (dialog == next) dialog = null;
-                });
-        next.show();
     }
 
     public final class Bridge {
@@ -205,7 +194,11 @@ public final class ChatActivity extends SecureActivity {
                         try {
                             FeedbackReporter report =
                                     FeedbackReporter.prepare(getApplicationContext(), messageId);
-                            ui(epoch, () -> show(report.dialog(ChatActivity.this, io, epoch)));
+                            ui(
+                                    epoch,
+                                    () ->
+                                            showSecureDialog(
+                                                    report.dialog(ChatActivity.this, io, epoch)));
                         } catch (Exception e) {
                             fail(epoch, e);
                         }
@@ -233,7 +226,7 @@ public final class ChatActivity extends SecureActivity {
                     epoch,
                     () -> {
                         if (!chatBooted || working()) return;
-                        show(
+                        showSecureDialog(
                                 new AlertDialog.Builder(ChatActivity.this)
                                         .setTitle(I18n.t("Начать новый диалог?"))
                                         .setMessage(
@@ -349,7 +342,7 @@ public final class ChatActivity extends SecureActivity {
             return;
         }
         if (working()) return;
-        show(
+        showSecureDialog(
                 new AlertDialog.Builder(this)
                         .setTitle(I18n.t("Включить интернет-поиск?"))
                         .setMessage(
@@ -444,7 +437,7 @@ public final class ChatActivity extends SecureActivity {
             ui(
                     epoch,
                     () ->
-                            show(
+                            showSecureDialog(
                                     new AlertDialog.Builder(this)
                                             .setTitle(I18n.t("Удалить поисковый индекс?"))
                                             .setMessage(
@@ -468,7 +461,7 @@ public final class ChatActivity extends SecureActivity {
         text.setPadding(pad, pad, pad, pad);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(text);
-        show(
+        showSecureDialog(
                 new AlertDialog.Builder(this)
                         .setTitle(I18n.t("EmbeddingGemma · условия модели"))
                         .setView(scroll)
@@ -817,7 +810,6 @@ public final class ChatActivity extends SecureActivity {
     @Override
     protected void onVaultLocked() {
         interruptedByLock = true;
-        if (dialog != null) dialog.dismiss();
         webConsentEpoch = -1;
         stopAnswer();
         cancelIndex();
@@ -828,7 +820,6 @@ public final class ChatActivity extends SecureActivity {
     protected void onDestroy() {
         destroyed = true;
         RuntimeState.stopObserving(runtimeChange);
-        if (dialog != null) dialog.dismiss();
         webConsentEpoch = -1;
         stopAnswer();
         cancelIndex();

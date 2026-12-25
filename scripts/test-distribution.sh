@@ -9,8 +9,10 @@ javac --release 17 --add-modules jdk.httpserver -cp "$CHAT_JSON_JAR" -d "$test_d
  "$project_dir/app/src/main/java/dev/pocketllama/models/ModelCatalog.java" \
  "$project_dir/app/src/main/java/dev/pocketllama/models/VerifiedDownload.java" \
  "$project_dir/app/src/main/java/dev/pocketllama/models/BundledAssets.java" \
+ "$project_dir/app/src/main/java/dev/pocketllama/ReportContent.java" "$project_dir/tests/ReportContentTests.java" \
  "$project_dir/tests/BundledAssetsTests.java" "$project_dir/tests/ModelDistributionTests.java" "$project_dir/tests/bench/DownloadCancel.java"
 java -cp "$test_dir:$CHAT_JSON_JAR" BundledAssetsTests
+java -cp "$test_dir:$CHAT_JSON_JAR" dev.pocketllama.ReportContentTests
 java --add-modules jdk.httpserver -cp "$test_dir:$CHAT_JSON_JAR" ModelDistributionTests "$project_dir"
 
 java --add-modules jdk.httpserver -cp "$test_dir" DownloadCancel
