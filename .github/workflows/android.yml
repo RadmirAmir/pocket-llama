@@ -240,11 +240,14 @@ jobs:
               print("Lint", issue.get("severity"), issue.get("id"), where, issue.get("message", "")[:180])
           PY
       - name: Play bundle with install-time AI packs
+        id: build_play
+        if: ${{ !cancelled() && steps.assemble_preview.outcome == 'success' }}
         run: |
           python3 scripts/prepare-build-tools.py
           ./gradlew --no-daemon -Ppocket.channel=play :app:buildReleasePreBundle :app:assetPackReleasePreBundleTask :app:lintVitalRelease
           python3 scripts/build-play-bundle.py --bundletool build/tools/bundletool.jar
       - name: Verify install-time ARM64 splits for Android 10 and 16
+        if: ${{ !cancelled() && steps.build_play.outcome == 'success' }}
         run: |
           python3 scripts/test-play-delivery.py --bundletool build/tools/bundletool.jar \
             --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2" artifacts/*-play-unsigned.aab

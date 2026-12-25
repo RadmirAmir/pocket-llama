@@ -9,6 +9,11 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
 /**
  * Test-only observer in a separate UID on the disposable API 36 emulator. Do not inject touches or
  * modify any fields. The host exercises the real toolbar and system keyboard.
@@ -16,7 +21,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 public final class ChatWindowProbe extends Instrumentation {
     private static final String TARGET = "dev.pocketllama.preview.mobile17";
     private String state;
-    private boolean compact;
+    private boolean nav;
     private int count, missing;
     private boolean web, composer, editor, enabled, toolbar, input, editable, visibleInput;
     private final Rect bounds = new Rect();
@@ -24,51 +29,79 @@ public final class ChatWindowProbe extends Instrumentation {
     @Override
     public void onCreate(Bundle args) {
         super.onCreate(args);
-        state = args.getString("state", "");
-        compact = "compact".equals(args.getString("tree"));
         start();
     }
 
     @Override
     public void onStart() {
         Bundle result = new Bundle();
-        boolean ok = false;
         try {
-            if (!("new".equals(state)
-                    || "saved".equals(state)
-                    || "edited".equals(state)
-                    || "back".equals(state))) throw new IllegalArgumentException();
+            // A real accessibility client stays attached while a new WebView is created.
+            // The host drives navigation. Only this temporary observer UID owns the mailbox.
             UiAutomation ui = getUiAutomation();
-            AccessibilityServiceInfo info = ui.getServiceInfo();
-            info.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
-            if (compact) info.flags &= ~AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
-            else info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
-            ui.setServiceInfo(info);
-            long deadline = SystemClock.elapsedRealtime() + 12000;
-            // Keep one service connected as Chromium initializes its virtual tree.
-            // Request individual descendants, so an incomplete prefetch is not definitive.
-            do {
-                ui.clearCache();
-                count = 0;
-                missing = 0;
-                if (visit(ui.getRootInActiveWindow(), 0)) {
-                    result.putString("pocketBounds", bounds.toShortString());
-                    ok = true;
-                    break;
+            File folder = getContext().getFilesDir();
+            for (int serial = 0; serial <= 40; serial++) {
+                String request = await(folder, serial);
+                if ("stop".equals(request)) {
+                    finish(Activity.RESULT_OK, result);
+                    return;
                 }
-                SystemClock.sleep(200);
-            } while (SystemClock.elapsedRealtime() < deadline);
-        } catch (RuntimeException error) {
-            result.putString("probeError", error.getClass().getSimpleName());
+                if (!request.matches("(full|compact)-(nav|new|saved|edited|back)"))
+                    throw new IOException();
+                state = request.substring(request.indexOf('-') + 1);
+                String response = locate(ui, request.startsWith("compact-"));
+                File temporary = new File(folder, "temp");
+                Files.write(temporary.toPath(), response.getBytes(StandardCharsets.UTF_8));
+                if (!temporary.renameTo(new File(folder, "answer-" + serial)))
+                    throw new IOException();
+            }
+            throw new IOException();
+        } catch (Exception e) {
+            result.putString("probeError", e.getClass().getSimpleName());
+            finish(Activity.RESULT_CANCELED, result);
         }
-        result.putString(
-                "pocketTrace",
+    }
+
+    private static String await(File directory, int serial) throws IOException {
+        String prefix = "request-" + serial + "-";
+        long end = SystemClock.elapsedRealtime() + 90000;
+        while (SystemClock.elapsedRealtime() < end) {
+            String[] files = directory.list();
+            if (files == null) throw new IOException();
+            for (String name : files)
+                if (name.startsWith(prefix)) return name.substring(prefix.length());
+            SystemClock.sleep(100);
+        }
+        throw new IOException();
+    }
+
+    private String locate(UiAutomation ui, boolean compact) {
+        nav = web = composer = editor = enabled = toolbar = input = editable = visibleInput = false;
+        AccessibilityServiceInfo info = ui.getServiceInfo();
+        int initialFlags = info.flags;
+        info.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+        if (compact) info.flags &= ~AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+        else info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+        if (info.flags != initialFlags) ui.setServiceInfo(info);
+        long deadline = SystemClock.elapsedRealtime() + 12000;
+        boolean found;
+        do {
+            ui.clearCache();
+            count = missing = 0;
+            found = visit(ui.getRootInActiveWindow(), 0);
+            if (found) break;
+            SystemClock.sleep(200);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        // Never send text, resource IDs, a window dump or a PIN to the host log.
+        String trace =
                 "nodes="
                         + count
                         + " missing="
                         + missing
                         + " web="
                         + web
+                        + " nav="
+                        + nav
                         + " toolbar="
                         + toolbar
                         + " composer="
@@ -82,8 +115,8 @@ public final class ChatWindowProbe extends Instrumentation {
                         + " editable="
                         + editable
                         + " visible="
-                        + visibleInput);
-        finish(ok ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
+                        + visibleInput;
+        return trace + "\n" + (found ? bounds.toShortString() : "absent");
     }
 
     private boolean visit(AccessibilityNodeInfo node, int depth) {
@@ -104,8 +137,12 @@ public final class ChatWindowProbe extends Instrumentation {
             editable |= node.isEditable();
             visibleInput |= node.isVisibleToUser();
         }
+        boolean tab = "navChat".equalsIgnoreCase(id);
+        nav |= tab;
         if (node.isVisibleToUser()) {
-            if ("back".equals(state)) {
+            if ("nav".equals(state)) {
+                if (tab && node.isEnabled() && visible(node)) return true;
+            } else if ("back".equals(state)) {
                 if ("back".equals(id) && node.isEnabled() && visible(node)) return true;
             } else if (name.endsWith("EditText")
                     && ("input".equals(id) || id == null)

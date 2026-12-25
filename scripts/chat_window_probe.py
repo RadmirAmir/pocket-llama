@@ -1,5 +1,8 @@
 """A separate, self-instrumented Android 14+ observer for the disposable preview test."""
+from contextlib import contextmanager
 import re
+import subprocess
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -14,7 +17,7 @@ def build(tmp, tools, android):
     manifest.write_text(f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android"
         package="{PACKAGE}">
         <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="36" />
-        <application android:allowBackup="false" />
+        <application android:allowBackup="false" android:debuggable="true" />
         <instrumentation android:name="{PACKAGE}.ChatWindowProbe" android:targetPackage="{PACKAGE}" />
     </manifest>''', encoding='utf-8')
     run('javac', '--release', '11', '-encoding', 'UTF-8', '-cp', android,
@@ -40,24 +43,67 @@ def install():
         run('adb', 'install', '--no-streaming', '--no-incremental', apk)
 
 
-def locate(shell, state):
-    if state not in ('new', 'saved', 'edited', 'back'):
-        raise ValueError('Unknown chat step')
-    # A newly attached WebView can expose its parent or just the landmarks.
-    # Reconnect once only if the target control never appeared. A hidden,
-    # disabled or wrong-value editor is a hard failure. Do not replay actions.
-    for mode in ('full', 'compact'):
-        report = shell('am', 'instrument', '-w', '-r', '-e', 'tree', mode, '-e', 'state', state, COMPONENT)
-        trace = re.search(r'^INSTRUMENTATION_RESULT: pocketTrace=([a-z0-9= ]+)$', report, re.M)
-        if trace:
-            print('Chat window', state, mode, trace[1], flush=True)
-        absent = 'toolbar=false' if state == 'back' else 'editor=false enabled=false input=false'
-        if (not trace or 'probeError=' in report
-                or not re.search(r'^INSTRUMENTATION_CODE: 0$', report, re.M)
-                or 'web=true' not in trace[1] or absent not in trace[1]):
-            break
-    bounds = re.search(r'^INSTRUMENTATION_RESULT: pocketBounds=(\[-?\d+,-?\d+\]\[-?\d+,-?\d+\])$',
-                       report, re.M)
-    if not bounds or not re.search(r'^INSTRUMENTATION_CODE: -1$', report, re.M):
+class Observer:
+    """One automation connection from the first Chat tab through every reopen."""
+
+    def __init__(self, shell, process):
+        self.shell = shell
+        self.process = process
+        self.serial = 0
+
+    def signal(self, command):
+        self.shell('run-as', PACKAGE, 'mkdir', f'files/request-{self.serial}-{command}')
+        self.serial += 1
+
+    def request(self, mode, state):
+        path = f'files/answer-{self.serial}'
+        self.signal(mode + '-' + state)
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline and self.process.poll() is None:
+            try:
+                return self.shell('run-as', PACKAGE, 'cat', path)
+            except subprocess.CalledProcessError:
+                # The observer atomically publishes one answer per explicit request.
+                time.sleep(.2)
+        raise AssertionError('Observer stopped or stalled during ' + state)
+
+    def locate(self, state):
+        if state not in ('nav', 'new', 'saved', 'edited', 'back'):
+            raise ValueError('Unknown chat step')
+        for mode in ('full', 'compact'):
+            report = self.request(mode, state)
+            trace, _, bounds = report.partition('\n')
+            if not re.fullmatch(r'[a-z0-9= ]+', trace):
+                break
+            print('Chat window', state, mode, trace, flush=True)
+            if re.fullmatch(r'\[-?\d+,-?\d+\]\[-?\d+,-?\d+\]', bounds):
+                return {'bounds': bounds, 'enabled': 'true'}
+            absent = {'back': 'toolbar=false', 'nav': 'nav=false'}.get(
+                state, 'editor=false enabled=false input=false')
+            if bounds != 'absent' or 'web=true' not in trace or absent not in trace:
+                break
         raise AssertionError('Accessible chat control or exact draft unavailable at step ' + state)
-    return {'bounds': bounds[1], 'enabled': 'true'}
+
+
+@contextmanager
+def session(shell):
+    # Only the test UID is debuggable. The signed Pocket APK is unchanged.
+    install()
+    try:
+        shell('run-as', PACKAGE, 'mkdir', '-p', 'files')
+        with subprocess.Popen(['adb', 'shell', 'am', 'instrument', '-w', '-r', COMPONENT],
+                              stdout=subprocess.PIPE, text=True) as worker:
+            try:
+                observer = Observer(shell, worker)
+                yield observer
+                observer.signal('stop')
+                report, _ = worker.communicate(timeout=30)
+                if worker.returncode or not re.search(r'^INSTRUMENTATION_CODE: -1\s*$', report, re.M):
+                    raise AssertionError('Window observer did not finish cleanly')
+            finally:
+                if worker.poll() is None:
+                    worker.kill()
+    finally:
+        # install() refuses existing packages and non-emulators.
+        shell('am', 'force-stop', PACKAGE)
+        subprocess.run(['adb', 'uninstall', PACKAGE], check=True, timeout=30)

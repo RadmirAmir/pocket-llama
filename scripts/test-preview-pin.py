@@ -474,7 +474,7 @@ def chat_editor(expected=None, observer=None):
     if observer:
         step = {None: 'new', 'chat42': 'saved', 'chat42x': 'edited'}[expected]
         try:
-            return observer.locate(shell, step)
+            return observer.locate(step)
         except AssertionError:
             trace_back()
             raise
@@ -506,14 +506,17 @@ def chat_editor(expected=None, observer=None):
 
 
 def chat():
-    # One connection per control, held until its virtual descendants are ready.
-    # The minimum-API test also exercises the stock uiautomator path.
-    observer = None
     if int(shell('getprop', 'ro.build.version.sdk')) >= 34:
-        import chat_window_probe as observer
-        observer.install()
+        import chat_window_probe
+        with chat_window_probe.session(shell) as observer:
+            exercise_chat(observer)
+    else:
+        exercise_chat(None)
+
+
+def exercise_chat(observer):
     open_chat = matches('navChat', 'Chat', 'Чат')
-    tap(find('chat tab', open_chat))
+    tap(observer.locate('nav') if observer else find('chat tab', open_chat))
     await_activity('ChatActivity')
     if observer:
         await_chat_window()
@@ -527,12 +530,12 @@ def chat():
     # The keyboard may own the first Back. Use the app button first, then
     # check the system handler without a keyboard after a fresh reopen.
     if observer:
-        tap(observer.locate(shell, 'back'))
+        tap(observer.locate('back'))
     else:
         tap(find('chat back', matches('back', 'Back to recordings', 'Назад к записям')))
     await_activity('VoiceActivity')
     for iteration in range(3):
-        tap(find('chat tab after Back', open_chat))
+        tap(observer.locate('nav') if observer else find('chat tab after Back', open_chat))
         await_activity('ChatActivity')
         if observer:
             await_chat_window()
