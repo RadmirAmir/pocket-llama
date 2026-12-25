@@ -105,11 +105,11 @@ public final class ScannerCoreTests {
         JSONObject html =
                 SafeOcrHtml.parse(
                         "<h2 onclick='steal()'>Счёт № 7</h2><script>secret</script><img"
-                            + " src='https://bad/' onerror='steal()'><a"
-                            + " href='javascript:steal()'>Текст</a><table><tr><th"
-                            + " rowspan='2'>Товар</th><th colspan='2'>Цена</th></tr><tr><td>500"
-                            + " ₽</td><td>=HYPERLINK(\"https://bad\")</td></tr></table><input"
-                            + " checked><input>");
+                                + " src='https://bad/' onerror='steal()'><a"
+                                + " href='javascript:steal()'>Текст</a><table><tr><th"
+                                + " rowspan='2'>Товар</th><th colspan='2'>Цена</th></tr><tr><td>500"
+                                + " ₽</td><td>=HYPERLINK(\"https://bad\")</td></tr></table><input"
+                                + " checked><input>");
         ok(
                 !html.getString("html").contains("onclick")
                         && !html.getString("html").contains("javascript:")
@@ -160,7 +160,7 @@ public final class ScannerCoreTests {
         ok(
                 SuryaPageHtml.parse(
                                         "<div data-label='Text' data-bbox='0 0 1000"
-                                            + " 1000'>unfinished",
+                                                + " 1000'>unfinished",
                                         900,
                                         1200,
                                         false)
@@ -272,6 +272,45 @@ public final class ScannerCoreTests {
         longCell.put("col", 1);
         sheet.getJSONArray("cells")
                 .put(new JSONObject().put("row", 0).put("col", 0).put("text", "  Ё & 📄  "));
+        JSONObject merged =
+                new JSONObject()
+                        .put("row", 0)
+                        .put("col", 1)
+                        .put("rowspan", 2)
+                        .put("colspan", 2)
+                        .put("text", "merged");
+        JSONObject next = new JSONObject().put("row", 1).put("col", 0).put("colspan", 2);
+        JSONObject overlapping =
+                new JSONObject().put("cells", new JSONArray().put(next).put(merged));
+        fails(
+                () ->
+                        ScanXlsx.write(
+                                new ByteArrayOutputStream(),
+                                Collections.singletonList(overlapping)));
+        next.put("row", 0);
+        fails(
+                () ->
+                        ScanXlsx.write(
+                                new ByteArrayOutputStream(),
+                                Collections.singletonList(overlapping)));
+        next.put("row", 2);
+        ScanXlsx.write(new ByteArrayOutputStream(), Collections.singletonList(overlapping));
+        next.put("row", 1).put("col", 3);
+        ScanXlsx.write(new ByteArrayOutputStream(), Collections.singletonList(overlapping));
+        String repeated = "🎧\"<☀".repeat(6553);
+        JSONObject wide = new JSONObject().put("row", 0).put("col", 1).put("text", repeated);
+        ByteArrayOutputStream binary = new ByteArrayOutputStream();
+        ScanXlsx.write(binary, List.of(new JSONObject().put("cells", new JSONArray().put(wide))));
+        try (java.util.zip.ZipInputStream zip =
+                new java.util.zip.ZipInputStream(new ByteArrayInputStream(binary.toByteArray()))) {
+            ok(
+                    zip.getNextEntry().getName().equals("xl/worksheets/sheet1.xml"),
+                    "large cell worksheet");
+            ok(
+                    new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                            .contains(ScanXlsx.xml(repeated)),
+                    "large Unicode cell crosses output chunks intact");
+        }
         Path out = Path.of(args[0]);
         Files.createDirectories(out);
         try (OutputStream f = Files.newOutputStream(out.resolve("tables.xlsx"))) {

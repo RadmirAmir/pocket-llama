@@ -44,6 +44,7 @@ public final class ScanXlsx {
     private static final class Workbook {
         private final ZipOutputStream z;
         private int count;
+        private final char[] buffer = new char[8192];
         private final StringBuilder types =
                 new StringBuilder(
                         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types"
@@ -73,8 +74,8 @@ public final class ScanXlsx {
             if (count >= 200) throw new IOException(LIMIT);
             int number = ++count;
             z.putNextEntry(new ZipEntry("xl/worksheets/sheet" + number + ".xml"));
-            Writer writer = new BufferedWriter(new OutputStreamWriter(z, StandardCharsets.UTF_8));
-            sheet(writer, table.getJSONArray("cells"));
+            Writer writer = new OutputStreamWriter(z, StandardCharsets.UTF_8);
+            sheet(writer, table.getJSONArray("cells"), buffer);
             writer.flush();
             z.closeEntry();
             types.append("<Override PartName=\"/xl/worksheets/sheet")
@@ -117,15 +118,18 @@ public final class ScanXlsx {
         }
     }
 
-    private static void sheet(Writer out, JSONArray cells) throws Exception {
+    private static void sheet(Writer out, JSONArray cells, char[] buffer) throws Exception {
         List<JSONObject> ordered = new ArrayList<>(cells.length());
         for (int i = 0; i < cells.length(); i++) ordered.add(cells.getJSONObject(i));
         ordered.sort(
                 Comparator.comparingInt((JSONObject cell) -> cell.optInt("row"))
                         .thenComparingInt(cell -> cell.optInt("col")));
         StringBuilder merges = new StringBuilder();
-        int merged = 0, current = -1, previous = -1;
-        out.write(
+        StringBuilder data = new StringBuilder(buffer.length);
+        // Input is row-major. An exclusive row bound per column covers both kinds of span.
+        int[] freeFrom = new int[COLUMNS.length];
+        int merged = 0, current = -1;
+        data.append(
                 "<worksheet"
                     + " xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
         for (JSONObject c : ordered) {
@@ -133,42 +137,60 @@ public final class ScanXlsx {
             int rs = c.optInt("rowspan", 1), cs = c.optInt("colspan", 1);
             if (row < 0 || col < 0 || rs < 1 || cs < 1 || row > 200 - rs || col > 200 - cs)
                 throw new IOException("Слишком большая таблица");
-            if (current != row) {
-                if (current != -1) out.write("</row>");
-                out.write("<row r=\"" + (row + 1) + "\">");
-                current = row;
-                previous = -1;
+            for (int x = col; x < col + cs; x++) {
+                if (row < freeFrom[x]) throw new IOException("Пересекающиеся ячейки таблицы");
+                freeFrom[x] = row + rs;
             }
-            if (col <= previous) throw new IOException("Пересекающиеся ячейки таблицы");
-            previous = col;
+            if (current != row) {
+                if (current != -1) data.append("</row>");
+                data.append("<row r=\"").append(row + 1).append("\">");
+                current = row;
+            }
             String value = c.optString("text");
             if (value.length() > 32767)
                 throw new IOException("В ячейке больше 32767 символов. Выберите JSON");
-            String ref = COLUMNS[col] + (row + 1);
-            out.write("<c r=\"" + ref + "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">");
-            xml(out, value);
-            out.write("</t></is></c>");
+            data.append("<c r=\"")
+                    .append(COLUMNS[col])
+                    .append(row + 1)
+                    .append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">");
+            xml(data, value);
+            data.append("</t></is></c>");
+            if (data.length() >= buffer.length) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                emit(out, data, buffer);
+            }
             if (rs > 1 || cs > 1) {
                 merged++;
                 merges.append("<mergeCell ref=\"")
-                        .append(ref)
+                        .append(COLUMNS[col])
+                        .append(row + 1)
                         .append(':')
                         .append(COLUMNS[col + cs - 1])
                         .append(row + rs)
                         .append("\"/>");
             }
         }
-        if (current != -1) out.write("</row>");
-        out.write("</sheetData>");
+        if (current != -1) data.append("</row>");
+        data.append("</sheetData>");
+        emit(out, data, buffer);
         if (merged > 0) {
             out.write("<mergeCells count=\"" + merged + "\">");
-            out.write(merges.toString());
+            emit(out, merges, buffer);
             out.write("</mergeCells>");
         }
         out.write("</worksheet>");
     }
 
-    private static void xml(Writer out, String value) throws IOException {
+    private static void emit(Writer out, StringBuilder data, char[] buffer) throws IOException {
+        for (int pos = 0; pos < data.length(); pos += buffer.length) {
+            int count = Math.min(buffer.length, data.length() - pos);
+            data.getChars(pos, pos + count, buffer, 0);
+            out.write(buffer, 0, count);
+        }
+        data.setLength(0);
+    }
+
+    private static void xml(StringBuilder out, String value) {
         int start = 0;
         for (int i = 0; i < value.length(); ) {
             int c = value.codePointAt(i), end = i + Character.charCount(c);
@@ -201,21 +223,17 @@ public final class ScanXlsx {
                     }
                     escaped = "";
             }
-            out.write(value, start, i - start);
-            out.write(escaped);
+            out.append(value, start, i);
+            out.append(escaped);
             start = end;
             i = end;
         }
-        out.write(value, start, value.length() - start);
+        out.append(value, start, value.length());
     }
 
     public static String xml(String value) {
-        StringWriter out = new StringWriter();
-        try {
-            xml(out, value);
-        } catch (IOException impossible) {
-            throw new AssertionError(impossible);
-        }
+        StringBuilder out = new StringBuilder(value.length());
+        xml(out, value);
         return out.toString();
     }
 
