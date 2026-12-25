@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.0 preview 1 · Android ARM64
+
+- Install as Pocket Llama 17 in a separate vault. Keep [0.13.4](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.13.4-rc.1) and its signing path available for recovery.
+- Use GigaAM v4 for both languages. Recover quiet turns after a louder voice, handle short tails in context and preserve the 12-second checkpoint IDs.
+- Use PP-OCRv6 tiny detection and two bilingual readers. Keep long lines on the page, order tilted text, rotate new camera captures correctly and bound page and workbook allocations.
+- Speak dates, codes, prices and measurements locally. Use the reader or listen to saved recorder and video summaries with a stock voice or an encrypted personal profile.
+- Check device memory, free storage and current pressure before suggesting a model. Add a DOTPROD path alongside portable and I8MM CPU workers.
+- Reduce repeated prompt text and model calls for video takeaways. Improve cross-language retrieval, avoid rescanning inactive library rows and limit the visible transcript.
+- Protect dialogs on lock, preserve drafts through system Back, isolate interrupted downloads and bound optional network requests. Respect provider rate limits.
+- Exercise the API 29 and 36 UI, install-time Play splits, native ARM64 models, encrypted data compatibility and offline speech probes. [Review](docs/MOBILE-REVIEW-0.17.md) · [Model results](docs/MOBILE-MODELS-0.17.md) · [Release notes](docs/RELEASE-NOTES-0.17.0.md)
+
 ## 0.16.1 preview · personal voice
 
 - Create a voice from a five-second microphone sample or a 3–5 second segment of an encrypted local recording.

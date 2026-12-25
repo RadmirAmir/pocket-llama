@@ -1,68 +1,55 @@
-# Platforms, memory and models
-
-> **[Pocket Preview 0.15.0](RELEASE-NOTES-0.15.0.md)** · GigaAM v4 handles English and Russian. This isolated build adds batched OCR, ARM64 acceleration and a configurable PIN delay. The guide below describes the earlier release.
+# Devices and model choice for Pocket Llama 17
 
 [← Pocket](../README.md) · [User guide](GETTING-STARTED.md) · [Русский ↓](#русский)
 
 ## Platform support
 
-| Platform | Current release |
-| --- | --- |
-| Android 10+ / API 29+, ARM64 (`arm64-v8a`) | Public APK preview |
-| Snapdragon, MediaTek, Exynos, Tensor | Intended targets of the portable ARMv8-A CPU build; physical device validation is pending |
-| Android x86 / x86-64 / 32-bit ARM | No published app build |
-| iOS / iPadOS | No released app |
-| Windows / macOS / Linux | No released Pocket desktop app; host runtime tools are for development |
-| Google Play | AAB and build workflow prepared; not yet published in the store |
+Pocket requires **Android 10 or newer (API 29+) with a 64-bit ARM installation**. A 64-bit chip running a 32-bit OS cannot load the app. The CPU worker has a portable ARMv8-A path. Compatible chips may use FP16 with DOTPROD or FP16 with DOTPROD and I8MM. Linux must report every required CPU feature. Turn off CPU acceleration in advanced settings to use the portable path.
 
-A 64-bit chip with a 32-bit Android installation is not sufficient. No Qualcomm-only runtime or dedicated NPU is required by the public CPU build. This is a build target statement, not a promise of identical performance across chipsets.
+Snapdragon, MediaTek, Exynos and Google Tensor are targets. No dedicated NPU is required. API 29 and API 36 emulator checks and native Linux ARM64 results are documented in the [review](MOBILE-REVIEW-0.17.md). We still need physical handsets for latency, battery and heat measurements. There are no public 32-bit, x86, desktop or iOS packages.
 
-## Choose your first model
+The [0.17 preview](RELEASE-NOTES-0.17.0.md) installs alongside earlier apps, has a separate test certificate and opens a new encrypted vault. The Play bundle is a separate build profile. The app has not been published on Google Play.
 
-Practical starting points are a **6 GB phone for 0.8B**, **8 GB for 2B**, and **12 GB for 4B**. These leave more margin than matching the label on a phone's box to a binary memory threshold. The app makes its own decision using actual device memory, compatibility and current availability.
+## Choose a chat model
 
-The pinned catalog's exact configuration is:
+On an **8 GB Galaxy A**, try **2B** if the app recommends it. Drop to **0.8B** during heavy multitasking or when a smaller download matters. The 4B option is manual. Recording, notes, GigaAM, Pokka and the included scanner do not require a chat model.
 
-| Qwen 3.5 model | File size (decimal) | Required total RAM reported by Android | Estimated working budget | Default context |
-| --- | --- | --- | --- | --- |
-| 0.8B · Q5_K_M | 646,093,920 bytes / 646 MB | 4 GiB | 1,500 MiB | 2,048 tokens |
-| 2B · Q5_K_M | 1,568,476,256 bytes / 1.57 GB | 6 GiB | 2,800 MiB | 2,048 tokens |
-| 4B · Q4_K_M | 3,013,027,808 bytes / 3.01 GB | 10 GiB | 4,800 MiB | 2,048 tokens |
+| [Signed catalog](../distribution/model-catalog.json) | File size | Minimum device capacity | Working estimate | Minimum available for a suggestion¹ |
+| --- | ---: | ---: | ---: | ---: |
+| Qwen 3.5 0.8B · Q5_K_M | 646,093,920 bytes | 4 GiB | 1,500 MiB | 2,012 MiB |
+| Qwen 3.5 2B · Q5_K_M | 1,568,476,256 bytes | 6 GiB | 2,800 MiB | 3,312 MiB |
+| Qwen 3.5 4B · Q4_K_M | 3,013,027,808 bytes | 10 GiB | 4,800 MiB | Manual only |
 
-Source of truth: [model-catalog.json](../distribution/model-catalog.json). Working budgets are compatibility estimates, not measured peak RAM or performance results. The largest model is intended for a higher memory budget and is not automatically recommended as the default. The catalog also considers currently free memory. The OS and other apps share that memory; virtual RAM does not make a low-memory phone equivalent to a higher-memory one.
+¹ Context starts at 2,048 tokens. [Catalog policy](../app/src/main/java/dev/pocketllama/models/ModelCatalog.java) keeps the larger of 512 MiB and Android’s low-memory threshold free. The last column assumes 512 MiB. These estimates guide selection. Live startup and pressure checks can still decline or stop a workload.
 
-## Storage
+* For device class, Android 14+ may report an advertised capacity above kernel RAM. The catalog accepts the difference only up to the smaller of 1 GiB and one quarter of kernel RAM. Older devices and inconsistent reports use kernel RAM. Virtual RAM and swap do not qualify.
+* The kernel total must cover the working estimate. Available memory comes from a bounded MemAvailable reading or Android’s availMem. A current Android low-memory warning suppresses suggestions. On a device marked low-RAM, only the fast tier can be suggested.
+* A suggestion also requires a compatible app version and enough space for the missing bytes plus a reserve. A suggestion never starts a download. An imported GGUF has its own architecture, context cost and license.
+* Some 4 GB phones fall below the first threshold after hardware reservations. They can still use the bundled tools when the corresponding runtime checks pass. [Host measurements and limitations](MOBILE-MODELS-0.17.md).
 
-The public APK is approximately **641 MB**, including GigaAM v3 INT8, Moonshine Streaming Medium with word alignment, Silero VAD, CAM++ and PaddleOCR. Installation and local preparation need more space than the compressed download. Chat models are separate.
+## Storage and languages
 
-Plan on **6 GB free** for setup with the 0.8B or 2B model, or **8 GB** with 4B, then allow more for your recordings and scans. These are convenient planning allowances, not guaranteed upper bounds. The downloader checks for the remaining model bytes plus **256 MiB** of headroom; Android can also need room for installation and other work.
+Plan for around **6 GB free** for installation and a 0.8B or 2B model, or **8 GB** for 4B. The APK, installed native libraries, first-use preparation, model files and your own content all consume space. The catalog checks for remaining download bytes and 256 MiB of extra room. Leave space for future recordings and scans.
 
-## Languages and quality
-
-| Tool | Current scope |
-| --- | --- |
-| Interface | English / Russian, switch in Settings |
-| Speech recognition | English: bundled Moonshine Streaming Medium; Russian: bundled GigaAM v3 |
-| OCR | Russian and English, bundled PaddleOCR |
-| Chat and summaries | Depends on the chosen LLM; Russian and English are practical starting languages for the supplied catalog |
-| Speaker labels | Approximate automatic grouping; names can be edited |
-
-Public scanner features include page capture, crop/perspective correction, photo/PDF import, text recognition, editing, search and searchable PDF export. Surya layout/table recognition is excluded from the public release pending redistribution rights.
-
-No published phone benchmark matrix is available yet. Automated host, UI and packaging checks are documented in [validation notes](VALIDATION-0.9.0.md); they do not establish battery life, real-time transcription or latency on a physical device. Start small and use the default CPU profile before tuning advanced settings.
+| Feature | Included or optional | Scope |
+| --- | --- | --- |
+| Recording and transcription | GigaAM v4 INT8, Silero VAD, CAM++ | English and Russian, independent of interface language. Approximate speaker grouping. Restart explicitly to switch an older partial transcript. |
+| Read aloud | Pokka Mini Q8 and Mimi encoder | English and Russian, two stock voices per language and one optional encrypted profile. Short mixed-language phrases can need manual language selection. |
+| Page OCR | PaddleOCR and a Cyrillic recognition model | English and Russian print. Check amounts and noisy or handwritten text. |
+| Page layout and table structure | Optional Surya OCR 2, about 1.47 GB | Personal use under separate terms in the community preview. Excluded from the Play build. |
+| Chat and summaries | Download or import one GGUF | Language support, accuracy and speed depend on the model. |
+| Personal knowledge | Optional EmbeddingGemma 300M Q8_0, 328,577,056 bytes | Separate terms. Encrypted index. Embeddings alone need around 31 MB per 10,000 passages. The embedder and chat run sequentially. [Details](RAG.md). |
 
 ## Русский
 
-**Сейчас выпущен APK только для Android 10+ с 64-битной ARM-системой.** Переносимый CPU-движок рассчитан на разные семейства процессоров, включая Snapdragon, MediaTek, Exynos и Tensor. Специальный NPU не нужен. Физическая проверка конкретных телефонов ещё впереди. Для 32-битного Android, x86, iOS и настольных систем готовых приложений нет. Google Play ещё не опубликован.
+Требуется **Android 10 или новее с 64-битной ARM-системой**. На Snapdragon, MediaTek, Exynos и Tensor используется переносимый CPU-движок. На совместимых процессорах Pocket может включить ускоренные инструкции. Специальный NPU не требуется. Чтобы проверить обычный режим, отключите ускорение CPU в расширенных настройках.
 
-Для первого выбора ориентируйтесь на **6 ГБ ОЗУ → 0.8B**, **8 ГБ → 2B**, **12 ГБ → 4B**. Это рекомендации с запасом, а не результаты замеров. Каталог проверяет реальную память, которую сообщает Android: минимум **4 / 6 / 10 GiB** соответственно, плюс доступную память и совместимость. Рекламируемые гигабайты, занятая системой память и «расширение ОЗУ» могут отличаться от этих чисел. Оценка рабочего бюджета — **1 500 / 2 800 / 4 800 MiB**; это не измеренный пик потребления.
+Для **Galaxy A с 8 ГБ** начните с **Qwen 3.5 2B**, если её рекомендует приложение. На менее мощном устройстве или при нехватке свободной памяти попробуйте **0.8B**. **4B** выбирается вручную. Размеры загрузок составляют 646 МБ, 1,57 ГБ и 3,01 ГБ соответственно. Начальный контекст — 2 048 токенов.
 
-Загрузки моделей: **646 МБ / 1,57 ГБ / 3,01 ГБ**. Контекст по умолчанию — **2 048 токенов**. Для установки приложения и одной модели удобно иметь **6 ГБ свободного места** для 0.8B/2B либо **8 ГБ** для 4B, затем дополнительное место для своих файлов. APK занимает около **641 МБ**, но установленное приложение и подготовленные модели больше сжатого файла. Проверка загрузчика — остаток файла плюс **256 MiB** запаса; это не полная оценка места для Android.
+Каталог проверяет минимальную ёмкость устройства в 4, 6 или 10 ГиБ и отдельно оценивает доступную сейчас память. На Android 14 и новее он учитывает заявленную производителем ёмкость в пределах небольшой аппаратной резервации. Подкачка и «расширение ОЗУ» к доступной памяти не прибавляются. Для рекомендации 0.8B нужно минимум 2 012 МиБ свободной ОЗУ, для 2B — 3 312 МиБ. Если порог Android выше 512 МиБ, запас увеличивается. В режиме нехватки памяти рекомендация не показывается. Фактический запуск зависит от текущей нагрузки.
 
-Интерфейс переключается EN/RU в настройках. Новые расшифровки на EN используют встроенную Moonshine Streaming Medium, на RU — GigaAM v3. OCR читает русский и английский. Незавершённая расшифровка продолжает прежнюю модель; для смены языка нужно запустить её заново. Автоматического определения языка и переключения моделей внутри одной записи нет. Языки чата и конспекта зависят от LLM. Разделение голосов приблизительное. Распознавание таблиц и разметка Surya в публичную сборку не входят.
+Для установки и одной модели удобно иметь от **6 ГБ свободного места**, для 4B — от **8 ГБ**. Заложите дополнительное место под личные файлы. Модель поиска по материалам EmbeddingGemma занимает ещё около 329 МБ плюс зашифрованный индекс. Дополнительная Surya OCR 2 для разметки таблиц занимает около 1,47 ГБ и в сборку Google Play не включена.
 
-Скорость, нагрев и расход батареи зависят от телефона; сравнительных замеров на устройствах пока нет. Начните с небольшой модели и стандартных настроек CPU. [Инструкция на русском →](GETTING-STARTED-RU.md)
+Распознавание речи GigaAM v4, озвучка Pokka Mini и обычный сканер работают на русском и английском без отдельной загрузки. Для чата и составления конспектов нужна языковая модель. Прослушать уже готовый конспект можно без неё.
 
-## Personal-knowledge search
-
-EmbeddingGemma 300M Q8_0 is a separate 328,577,056-byte download, plus encrypted index storage. Vectors alone use about 31 MB per 10,000 passages; text, FTS postings and database overhead add more. The CPU embedder and chat model run sequentially. Available-memory and thermal guards can stop indexing safely. Initial indexing and model reloads take time; physical-phone performance is not yet certified. [Setup and limits →](RAG.md).
+Версия **Pocket Llama 17** устанавливается отдельно и создаёт своё зашифрованное хранилище. Сохраните приложение с прежними записями. Скорость, нагрев и расход батареи на телефонах ещё предстоит измерить. [Инструкция на русском](GETTING-STARTED-RU.md).
