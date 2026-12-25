@@ -46,6 +46,8 @@ android {
         keepDebugSymbols += "**/libllama_*.so"
         keepDebugSymbols += "**/libpocket_vulkan.so"
     }
+    // The in-app language picker must keep working when Play and the network are unavailable.
+    bundle { language { enableSplit = false } }
     if (channel == "play") {
         assetPacks += listOf(":speech_pack", ":ocr_pack")
         if (withSurya) assetPacks += listOf(":surya_pack", ":surya_vision_pack")
