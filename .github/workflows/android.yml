@@ -141,6 +141,7 @@ jobs:
       - name: Build portable ARM64 speaker diarization
         run: python3 scripts/build-diarization.py
       - name: Isolated, non-debuggable community preview
+        id: assemble_preview
         run: ./gradlew --no-daemon -Ppocket.channel=community :app:assemblePreview
       - name: Vault recovery against the compiled preview classes
         run: bash scripts/test-vault-core.sh
@@ -184,6 +185,25 @@ jobs:
           script: |
             python3 scripts/test-preview-pin.py
             python3 scripts/test-scanner-android.py --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME"
+      - name: Android Lint on all preview sources
+        id: lint_preview
+        if: ${{ !cancelled() && steps.assemble_preview.outcome == 'success' }}
+        run: ./gradlew --no-daemon -Ppocket.channel=community :app:lintPreview
+      - name: Summarize Android Lint diagnostics
+        if: ${{ !cancelled() && steps.lint_preview.outcome != 'skipped' }}
+        run: |
+          python3 - <<'PY'
+          from collections import Counter
+          from pathlib import Path
+          from xml.etree import ElementTree
+          issues = ElementTree.parse("app/build/reports/lint-results-preview.xml").findall("issue")
+          print("Lint issues by severity", dict(Counter(i.get("severity") for i in issues)))
+          print("Lint issues by check", dict(Counter(i.get("id") for i in issues)))
+          for issue in issues:
+              location = issue.find("location")
+              where = "" if location is None else Path(location.get("file", "")).name + ":" + location.get("line", "")
+              print("Lint", issue.get("severity"), issue.get("id"), where, issue.get("message", "")[:180])
+          PY
       - name: Play bundle with install-time AI packs
         run: |
           python3 scripts/prepare-build-tools.py
