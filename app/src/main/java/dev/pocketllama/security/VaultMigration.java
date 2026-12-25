@@ -113,7 +113,7 @@ public final class VaultMigration {
                     < source.length() - part.length() + 32 * 1024 * 1024L)
                 throw new IOException(
                         "Для безопасного переноса нужно свободное место размером с одну запись и"
-                            + " запас 32 МБ");
+                                + " запас 32 МБ");
             Content copied;
             try (ChunkedFile encrypted = new ChunkedFile(part, true, key)) {
                 copied = original(source, wav, encrypted);
@@ -188,7 +188,13 @@ public final class VaultMigration {
             }
             if (!target.exists()) {
                 File part = new File(Vault.root(c), "voice.db.pending");
-                if (part.exists()) delete(part);
+                // ATTACH inherits OPEN_READWRITE from the legacy connection. It
+                // cannot create a missing database. Create only the staging file,
+                // never a missing legacy source. Do not replay stale staging WAL.
+                for (String suffix : new String[] {"-wal", "-shm", "-journal", ""}) {
+                    delete(new File(part.getPath() + suffix));
+                }
+                Files.createFile(part.toPath());
                 source.execSQL("PRAGMA temp_store=MEMORY");
                 source.execSQL(
                         "ATTACH DATABASE ? AS protected KEY ?",
@@ -254,7 +260,7 @@ public final class VaultMigration {
         try (Cursor tables =
                 db.rawQuery(
                         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE"
-                            + " 'sqlite_%' ORDER BY name",
+                                + " 'sqlite_%' ORDER BY name",
                         new String[0])) {
             while (tables.moveToNext()) {
                 String name = tables.getString(0);
