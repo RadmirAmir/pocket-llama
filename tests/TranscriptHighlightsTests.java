@@ -139,6 +139,39 @@ public final class TranscriptHighlightsTests {
                 "a request has no implied owner");
         check(requests.contains("Owner: Анна · Due: в четверг"), "first-person ending in Russian");
         check(requests.contains("Owner: Николай · Due: до среды"), "named future action");
+        String[] dialogue = {
+            "Ali: We can use the hall.",
+            "Kim: Agreed.",
+            "Ali: Our monthly checklist covers parking, shipping, costumes and lights.",
+            "Kim: The visitor supplies include chairs, tickets, badges and cups.",
+            "Ali: Tickets are on the table.",
+            "Kim: We need smooth access to the venue.",
+            "Ali: The conference programme includes guests from five different countries.",
+            "Kim: I like the programme.",
+            "Ali: Thanks."
+        };
+        String exchange = select(new Input(dialogue), false, true);
+        check(
+                exchange.contains("We can use the hall. [#1]")
+                        && exchange.contains("[#3]")
+                        && exchange.split("\\n- ").length == 5
+                        && !exchange.contains("## Decisions"),
+                "add the proposal to the overview without certifying it");
+        for (String reply : Arrays.asList("Ali: Agreed.", "Kim: Yeah.", "Kim: Agreed, if free.")) {
+            dialogue[1] = reply;
+            String plain = select(new Input(dialogue), false, true);
+            check(
+                    !plain.contains("[#1]") && plain.contains("[#3]"),
+                    "same speaker, filler or conditional must not add a quote");
+        }
+        dialogue[0] = "Али: Подойдёт зал в парке.";
+        dialogue[1] = "Ким: Согласна!";
+        String ru = select(new Input(dialogue), false, false);
+        check(
+                ru.contains("Подойдёт зал в парке. [#1]") && !ru.contains("## Решения"),
+                "Russian exchange");
+        dialogue[0] = "Али: Подойдёт зал в парке?";
+        check(!select(new Input(dialogue), false, false).contains("[#1]"), "question");
         String shortVideo =
                 select(
                         new Input(

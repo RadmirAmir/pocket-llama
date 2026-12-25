@@ -41,6 +41,14 @@ public final class TranscriptHighlights {
             Pattern.compile(
                     "(?iu)^(?:спасибо за просмотр|подписывайтесь|ставьте лайк|всем привет|thanks?"
                             + " for watching|please subscribe|welcome back)\\b");
+    // Short replies may indicate a useful exchange. They cannot establish a decision.
+    private static final Pattern RESPONSE =
+            Pattern.compile(
+                    "(?iu)(?:sure|fine|exactly|agreed|great|deal|absolutely"
+                            + "|perfect|that works|definitely|i agree|sounds good|that makes sense"
+                            + "|fair enough|makes sense|точно|верно|хорошо|давай(?:те)?|принято"
+                            + "|договорились|соглас(?:ен|на|ны)|подходит|отлично|я согласен|я"
+                            + " согласна)[.!]*");
     private static final Set<String> COMMON =
             new HashSet<>(
                     Arrays.asList(
@@ -155,16 +163,39 @@ public final class TranscriptHighlights {
         }
     }
 
+    private static Matcher readTurn(SummarySource.Reader reader) throws Exception {
+        String row = reader.next();
+        if (row == null) return null;
+        Matcher turn = MeetingEvidence.turn(row);
+        if (!turn.matches()) throw new IOException("Неверная реплика в расшифровке");
+        return turn;
+    }
+
+    /** A cue in the next turn may add context to the overview. Keep every role unchanged. */
+    private static boolean acknowledged(Excerpt e, Matcher next) {
+        if (next == null
+                || e.speaker == null
+                || next.end(3) - next.start(3) > 24
+                || !RESPONSE.matcher(next.group(3)).matches()) return false;
+        String other = next.group(2);
+        return other != null
+                && !other.trim().isEmpty()
+                && !e.speaker.equalsIgnoreCase(other.trim())
+                && e.text.length() >= 16
+                && !e.text.endsWith("…")
+                && !e.text.endsWith("...")
+                && !e.text.contains("?")
+                && !FILLER.matcher(e.text).find();
+    }
+
     public static String select(SummarySource source, boolean video, boolean english, Guard guard)
             throws Exception {
         int[] frequencies = new int[SLOTS];
         int count = 0;
         guard.check();
         try (SummarySource.Reader reader = source.turns()) {
-            for (String row; (row = reader.next()) != null; ) {
+            for (Matcher turn; (turn = readTurn(reader)) != null; ) {
                 if ((count & 31) == 0) guard.check();
-                Matcher turn = MeetingEvidence.turn(row);
-                if (!turn.matches()) throw new IOException("Неверная реплика в расшифровке");
                 count++;
                 Matcher token = TOKEN.matcher(turn.group(3));
                 while (token.find()) {
@@ -177,20 +208,27 @@ public final class TranscriptHighlights {
         Pool[] timeline = new Pool[bins];
         for (int i = 0; i < bins; i++) timeline[i] = new Pool();
         EnumMap<Section, Pool> facts = new EnumMap<>(Section.class);
+        Pool exchanges = new Pool();
         int index = 0;
         try (SummarySource.Reader reader = source.turns()) {
-            for (String row; (row = reader.next()) != null; ) {
+            Matcher turn = readTurn(reader);
+            while (turn != null) {
                 if ((index & 31) == 0) guard.check();
-                Matcher turn = MeetingEvidence.turn(row);
-                if (!turn.matches() || index >= count)
-                    throw new IOException("Расшифровка изменилась");
+                if (index >= count) throw new IOException("Расшифровка изменилась");
+                Matcher next = readTurn(reader);
                 Pool topic = timeline[(int) ((long) index++ * bins / count)];
-                for (Excerpt e : new MeetingEvidence(turn, video ? 320 : 220).excerpts) {
+                List<Excerpt> parts = new MeetingEvidence(turn, video ? 320 : 220).excerpts;
+                for (Excerpt e : parts) {
                     Candidate candidate = new Candidate(e, frequencies);
                     if (!video && e.explicit) {
                         facts.computeIfAbsent(e.section, k -> new Pool()).offer(candidate);
-                    } else topic.offer(candidate);
+                    } else {
+                        topic.offer(candidate);
+                        if (!video && e == parts.get(parts.size() - 1) && acknowledged(e, next))
+                            exchanges.offer(candidate);
+                    }
                 }
+                turn = next;
             }
         }
         if (index != count) throw new IOException("Расшифровка изменилась");
@@ -204,6 +242,12 @@ public final class TranscriptHighlights {
         }
         List<Excerpt> overview = new ArrayList<>();
         for (Pool pool : timeline) take(pool, 1, covered, overview);
+        // Keep the usual timeline intact and add at most one new source from an exchange.
+        if (!exchanges.best.isEmpty()) {
+            for (Candidate seen : covered)
+                exchanges.best.removeIf(c -> c.quote.id == seen.quote.id);
+            take(exchanges, 1, covered, overview);
+        }
         if (!overview.isEmpty()) notes.put(Section.BRIEF, overview);
         for (List<Excerpt> list : notes.values()) list.sort(Comparator.comparingInt(e -> e.id));
         if (notes.isEmpty()) throw new IOException("Речь не найдена.");
