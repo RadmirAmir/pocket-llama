@@ -36,5 +36,7 @@ for page in doc:
 w=openpyxl.load_workbook(p/'tables.xlsx');s=w.active
 assert s['A1'].value=='Товар' and s['C2'].data_type=='s' and s['C2'].value.startswith('=HYPERLINK')
 assert {'A1:A2','B1:C1'}==set(map(str,s.merged_cells))
+assert len(w.worksheets)==2
+assert w.worksheets[1]['A1'].value=='  Ё & 📄  ' and w.worksheets[1]['B1'].value=='ok'
 print('PDF search/rasterization and XLSX merged cells/inline strings passed')
 PY
