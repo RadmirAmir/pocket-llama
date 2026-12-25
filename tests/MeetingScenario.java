@@ -9,7 +9,7 @@ import java.util.*;
  * here; SQLite durability is owned by VoiceStore on Android.
  */
 public final class MeetingScenario {
-    private static final class Source implements SummarySource {
+    static final class Source implements SummarySource {
         final List<String> turns = new ArrayList<>();
         final TreeMap<Integer, TreeMap<Integer, String>> saved = new TreeMap<>();
 
