@@ -676,6 +676,11 @@ textarea::placeholder {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+.knowledge-card .shared-lookup {
+  color: var(--ink);
+  border-left: 3px solid var(--accent);
+  padding-left: 12px;
+}
 .knowledge-status {
   font-size: 0.75rem;
   line-height: 1.7;

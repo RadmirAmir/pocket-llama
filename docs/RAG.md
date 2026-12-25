@@ -28,7 +28,9 @@ The index stores 768-dimensional normalized float vectors. Exact full-text searc
 
 The app uses an **in-process MCP transport** and a host-managed lookup for each connected turn. This works with small GGUF chat models without requiring reliable function calling. Retrieved evidence is attached transiently as quoted data; it is not added to every stored user message. There is no MCP network listener, external-app access, shell tool or arbitrary URL input. This version does not add a general remote MCP-client configuration screen.
 
-The model is pinned in [rag-model.lock.json](../rag-model.lock.json); its files are fetched directly from the specified Hugging Face revision. Only model bytes are requested from that service. Your query, passages and vectors stay on the phone. Model terms are separate from Pocket's Apache-2.0 code; see [Gemma notice](../notices/Gemma.txt), [terms](../notices/Gemma-terms.txt) and [prohibited-use policy](../notices/Gemma-prohibited-uses.txt).
+Pocket downloads the search model from the Hugging Face revision in [rag-model.lock.json](../rag-model.lock.json). See the [Gemma notice](../notices/Gemma.txt), [terms](../notices/Gemma-terms.txt) and [prohibited-use policy](../notices/Gemma-prohibited-uses.txt) for the model's separate license.
+
+**For local-only answers, leave Web search off.** Indexing and retrieval run on your phone. If you also enable Web search, the assistant may include details from retrieved passages, attachments or previous messages in a search query. Search providers see the query and your IP address. [How the two tools work together](AGENT.md).
 
 ## Русский
 
@@ -46,8 +48,6 @@ The model is pinned in [rag-model.lock.json](../rag-model.lock.json); its files 
 
 Первая индексация может занять время. Во время смыслового поиска модель чата выгружается и затем запускается с прежними настройками — это экономит память, но добавляет время загрузки. Держите приложение открытым; работу можно остановить и продолжить позднее. Если источники не помещаются в контекст, уменьшите длину ответа, начните новый диалог или увеличьте контекст модели. Вопрос для поиска — до 1 000 символов.
 
-MCP-инструмент встроен внутрь приложения и подключается к чату явно. Публичного сетевого MCP-сервера и доступа сторонних приложений к базе нет. В интернет уходят только запросы на скачивание модели; тексты, вопросы и векторы остаются на телефоне.
+MCP-инструмент встроен в приложение и подключается к чату явно. У него нет публичного сервера. Сторонние приложения не получают доступа к базе.
 
-When web search is also enabled, the agent may use details from local search results in outgoing Internet queries. See the [agent loop and web privacy](AGENT.md).
-
-Если включён и интернет-поиск, помощник может включить сведения из личных материалов в поисковые запросы. [Подробнее об агентном цикле](AGENT.md).
+**Для работы только на телефоне оставьте интернет-поиск выключенным.** Индексация и поиск по базе выполняются на устройстве. Если включить и интернет-поиск, помощник может добавить в запрос сведения из найденных материалов, вложений или прошлых сообщений. Поисковые сервисы видят запрос и ваш IP-адрес. [Как работают оба инструмента](AGENT.md).

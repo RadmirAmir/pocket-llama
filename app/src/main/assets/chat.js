@@ -26,6 +26,10 @@
     minute: '2-digit'
   });
   var webConnected = false;
+  const localLookup = $('ragDescription').textContent;
+  const sharedLookup = _t(
+    'Интернет-поиск включён. Помощник может отправить поисковым сервисам сведения из вашей базы. Для локальной работы выключите интернет-поиск.'
+  );
   var ragState = { modelReady: false, working: false, sources: 0, passages: 0 };
   var FENCE = String.fromCharCode(96).repeat(3);
   function node(tag, cls, text) {
@@ -457,6 +461,12 @@
     const foot = document.querySelector('.footnote'),
       info = webConnected ? _t('ЗАПРОСЫ В ИНТЕРНЕТ') : _t('ТОЛЬКО У ВАС');
     if (foot.textContent !== info) foot.textContent = info;
+    const description = $('ragDescription'),
+      scope = webConnected ? sharedLookup : localLookup;
+    if (description.textContent !== scope) {
+      description.textContent = scope;
+      description.classList.toggle('shared-lookup', webConnected);
+    }
     $('ragBadge').disabled = busy;
     $('ragBadge').hidden = !$('ragEnabled').checked;
     $('contexts').hidden = !pending.length && !webConnected && !$('ragEnabled').checked;
