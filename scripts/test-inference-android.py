@@ -153,7 +153,7 @@ def test(work):
     classes.mkdir()
     sources = [SRC / 'voice' / (n + '.java') for n in
                ['SpeechRecognizer', 'SignalFeatures', 'SpeakerClusters', 'GigaAmCtc', 'SpeechModels']]
-    sources += [SRC / 'photo' / (n + '.java') for n in ['OcrEngine', 'OcrBatchPolicy', 'OcrRaster', 'OcrGeometry']]
+    sources += [SRC / 'photo' / (n + '.java') for n in ['OcrEngine', 'OcrBatchPolicy', 'OcrRaster', 'OcrGeometry', 'OcrComponents']]
     run('javac', '--release', '11', '-cp', os.pathsep.join(map(str, [ANDROID, jar])),
         '-d', classes, *sources, ROOT / 'tests/MobileInferenceTests.java', ROOT / 'tests/VadParityTests.java')
     probe = work / 'inference.jar'
