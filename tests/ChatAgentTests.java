@@ -2,6 +2,7 @@ import com.sun.net.httpserver.HttpServer;
 
 import dev.pocketllama.ChatApi;
 import dev.pocketllama.agent.ChatAgent;
+import dev.pocketllama.agent.SearchIntent;
 
 import org.json.*;
 
@@ -51,6 +52,81 @@ public final class ChatAgentTests {
 
     static String action(String name, String query) throws Exception {
         return new JSONObject().put("action", name).put("query", query).toString();
+    }
+
+    static SearchIntent route(String... tasks) throws Exception {
+        JSONArray messages = new JSONArray();
+        for (String task : tasks)
+            messages.put(new JSONObject().put("role", "user").put("content", task));
+        return SearchIntent.from(new JSONObject().put("messages", messages));
+    }
+
+    static void checkSearchRouting() throws Exception {
+        String news = "Найди новости Нефтекамска";
+        for (String question :
+                List.of(
+                        "Найди в интернете документацию Python",
+                        "Посмотри в интернете расписание поездов",
+                        "Поищи в сети руководство по Java",
+                        "Загугли столицу Турции",
+                        "Выполни поиск в интернете про ИИ",
+                        "Web search for Python documentation",
+                        "Какая погода в Казани?",
+                        "Найди погоду в одном из них",
+                        "Прогноз погоды на завтра",
+                        "Курс доллара к рублю",
+                        "Какой курс валют?",
+                        "What is the weather in London?",
+                        "What is the current exchange rate for EUR to USD?")) {
+            SearchIntent intent = route(news, question);
+            check(intent.required && !intent.news && !intent.forbidden, "general: " + question);
+        }
+        for (String followUp :
+                List.of(
+                        "Поищи через поиск",
+                        "Посмотри в интернете",
+                        "Поищи это в сети, пожалуйста",
+                        "Поищи ещё раз",
+                        "Search the web for it",
+                        "Use web search")) {
+            SearchIntent intent = route(news, followUp);
+            check(intent.required && intent.news, "news follow-up: " + followUp);
+        }
+        for (String question :
+                List.of(
+                        "Что такое прогноз погоды?",
+                        "Объясни как работает курс доллара",
+                        "What is an exchange rate?",
+                        "Переведи прогноз погоды",
+                        "Посоветуй курс по Java"))
+            check(!route(question).required, "no forced lookup: " + question);
+
+        String notes = "Найди в моих заметках адрес";
+        for (String followUp :
+                List.of(
+                        "Поищи ещё",
+                        "Найди его",
+                        "Найди его телефон",
+                        "Поищи адрес из них",
+                        "А что там с его номером?",
+                        "Search again",
+                        "Look up their address")) {
+            SearchIntent intent = route(notes, followUp);
+            check(intent.forbidden && !intent.required, "private follow-up: " + followUp);
+        }
+        check(route(notes, "Поищи ещё", "Найди это").forbidden, "private follow-up chain");
+        check(route("Без интернета найди адрес", "Поищи ещё").forbidden, "offline follow-up");
+        check(route(notes, "Найди в интернете столицу Турции").required, "new public task");
+        for (String question :
+                List.of(
+                        "Не смотри в интернете, какая погода сегодня",
+                        "Покажи курс доллара из моих заметок без интернета",
+                        "Покажи курс доллара из моих заметок",
+                        "Не используй веб-поиск, покажи курс из текста",
+                        "Не гугли погоду",
+                        "Don't look up the weather",
+                        "Find the exchange rate in my saved notes"))
+            check(route(question).forbidden, "local task: " + question);
     }
 
     static JSONObject evidence(String text) throws Exception {
@@ -237,6 +313,7 @@ public final class ChatAgentTests {
     }
 
     public static void main(String[] args) throws Exception {
+        checkSearchRouting();
         try (Fixture f =
                 new Fixture(
                         action(ChatAgent.KNOWLEDGE, "project notes"),
@@ -580,6 +657,36 @@ public final class ChatAgentTests {
                     failed && f.calls.size() == 2 && f.requests.size() == 2,
                     "empty evidence allows one model-written refinement and no invented final"
                         + " news");
+        }
+        try (Fixture f =
+                new Fixture(action(ChatAgent.WEB, "first"), action(ChatAgent.WEB, "refined")) {
+                    @Override
+                    public JSONObject call(String tool, String query) throws Exception {
+                        JSONArray diagnostics = new JSONArray();
+                        if (query.equals("first"))
+                            diagnostics.put(
+                                    new JSONObject()
+                                            .put("engine", "wikipedia")
+                                            .put("reason", "timeout"));
+                        return new JSONObject()
+                                .put("sources", new JSONArray())
+                                .put("diagnostics", diagnostics)
+                                .put("message", query.equals("first") ? "safe reason" : "generic")
+                                .put("retryable", true);
+                    }
+                }) {
+            String failure = "";
+            try {
+                f.run(false, true);
+            } catch (java.io.IOException e) {
+                failure = e.getMessage();
+            }
+            JSONObject web = f.sourceEvent("webSources");
+            check(
+                    web.getJSONArray("queries").length() == 2
+                            && "safe reason".equals(failure)
+                            && failure.equals(web.optString("message")),
+                    "an empty retry preserves provider diagnostics in the error and source card");
         }
         try (Fixture f = new Fixture(action(ChatAgent.WEB, "one"), action(ChatAgent.WEB, "two"))) {
             JSONObject answer = f.run(false, true);

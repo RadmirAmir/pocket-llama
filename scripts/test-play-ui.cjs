@@ -42,6 +42,9 @@ async function open(browser, language, screen) {
             window.PocketEvents({ type: 'state', data: { ready: true, model: 'Local.gguf' } });
           },
           save() {},
+          openWebSource(url) {
+            window.actions.push({ url });
+          },
           setWebSearch(enabled) {
             window.consent.push(enabled);
           },
@@ -119,7 +122,7 @@ async function chat(browser, language, report) {
   const disclosure = page.locator('#webDescription');
   assert(await disclosure.isVisible());
   const providers = await disclosure.innerText();
-  for (const name of ['Wiby', 'GDELT', 'IP', 'Algolia', language === 'en' ? 'Wikipedia' : 'Википеди'])
+  for (const name of ['Exa', 'Wiby', 'GDELT', 'IP', 'Algolia', language === 'en' ? 'Wikipedia' : 'Википеди'])
     assert(providers.includes(name), 'Missing disclosure for ' + name);
   assert.doesNotMatch(providers, /Bing|Google News|Google Новост/i);
   assert.match(await page.locator('#toolsPanel').innerText(), /SearXNG/i);
@@ -151,6 +154,19 @@ async function chat(browser, language, report) {
   await page.locator('#input').fill('Web QA');
   await page.locator('#send').click();
   assert.equal(await page.evaluate(() => window.actions.at(-1).web), true);
+  const query = 'поиск & locale=en #test';
+  await page.evaluate((q) => {
+    const id = window.actions.at(-1).id;
+    window.PocketEvents({ type: 'webSources', data: { id, result: { queries: [q], sources: [] } } });
+    window.PocketEvents({ type: 'failed', data: { id, message: 'No results' } });
+  }, query);
+  const retry = page.getByRole('button', {name: /DuckDuckGo/});
+  assert(await retry.isVisible(), 'Empty search offers an explicit browser action');
+  assert(!await page.evaluate(() => window.actions.some(a => a.url)));
+  await retry.click();
+  const target = new URL(await page.evaluate(() => window.actions.at(-1).url));
+  assert.equal(target.origin, 'https://duckduckgo.com');
+  assert.deepEqual([...target.searchParams], [['q', query]]);
   await page.evaluate(() => window.PocketEvents({ type: 'lock' }));
   assert(!(await webSwitch.isChecked()), 'Lock clears search consent');
   assert(await page.locator('#webBadge').isHidden());

@@ -77,9 +77,10 @@ public final class ChatAgent {
             return original;
         }
         if (called(WEB) && !hasEvidence(WEB) && (requireWeb || !hasEvidence())) {
-            host.event("webSources", new Fit(original, observations, false).sources(WEB));
+            JSONObject online = new Fit(original, observations, false).sources(WEB);
+            host.event("webSources", online);
             answering(stop);
-            throw new IOException(webFailure());
+            throw new IOException(online.getJSONObject("result").optString("message", webFailure()));
         }
         return finish(original, context, requireWeb, stop);
     }
@@ -457,12 +458,23 @@ public final class ChatAgent {
                     queries = new JSONArray(),
                     failed = new JSONArray();
             Set<String> uniqueFailures = new HashSet<>();
+            String partialFailure = null;
+            boolean returned = false;
             for (int i = 0; i < results.length(); i++) {
                 JSONObject result = results.getJSONObject(i);
                 if (!tool.equals(result.getString("tool"))) continue;
                 queries.put(result.getString("query"));
                 JSONArray hits = result.getJSONArray("sources");
                 for (int j = 0; j < hits.length(); j++) sources.put(hits.getJSONObject(j));
+                // Keep WebSearch's localized diagnostic across an empty refinement. A hard
+                // failure has its own error, and discarded hits are a context limit.
+                if (WEB.equals(tool)) {
+                    returned |= result.optInt("returned") > 0;
+                    JSONArray diagnostics = result.optJSONArray("diagnostics");
+                    if (result.has("error")) partialFailure = null;
+                    else if (diagnostics != null && diagnostics.length() > 0 && result.has("message"))
+                        partialFailure = result.getString("message");
+                }
                 JSONArray errors = result.optJSONArray("failedEngines");
                 if (errors != null)
                     for (int j = 0; j < errors.length(); j++)
@@ -481,6 +493,7 @@ public final class ChatAgent {
                                                     ? ""
                                                     : queries.getString(queries.length() - 1))
                                     .put("failedEngines", failed)
+                                    .put("message", returned ? null : partialFailure)
                                     .put("contextLimited", limited));
         }
     }

@@ -20,6 +20,10 @@ search = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(search)
 
 
+def exa_result(text):
+    return {'jsonrpc': '2.0', 'id': 1, 'result': {'content': [{'type': 'text', 'text': text}]}}
+
+
 def digest_story(title, text, url):
     link = {'title': title, 'content_urls': {'desktop': {'page': url}}}
     return {'story': text, 'links': [link]}
@@ -101,23 +105,79 @@ class PlaySchedulerTests(unittest.TestCase):
 
         self.responses = {}
         self.calls = []
+        self.params = {}
         stack = ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(patch.object(search, '_last_gdelt', -100))
+        stack.enter_context(patch.object(search, 'EXA_INTERVAL', 0))
         stack.enter_context(patch.object(socket.socket, 'connect', side_effect=AssertionError('unexpected network')))
 
         def respond(name, params):
             self.calls.append(name)
-            payload = self.responses[name]
+            self.params[name] = params
+            payload = (self.responses.get(name, exa_result('')) if name == search.EXA else self.responses[name])
             if isinstance(payload, Exception):
                 raise payload
             args = {'content': payload} if isinstance(payload, bytes) else {'json': payload}
-            return SXNG_Response(200, request=httpx.Request('GET', params['url']), **args)
+            if name == search.EXA and isinstance(payload, bytes):
+                args['headers'] = {'content-type': 'text/event-stream'}
+            return SXNG_Response(200, request=httpx.Request(params['method'], params['url']), **args)
 
         for name, engine in self.engines.items():
             engine.suspended_status.resume()
             stack.enter_context(patch.object(engine, '_send_http_request',
                                              side_effect=lambda params, n=name: respond(n, params)))
+
+    def test_exa_general_call_sse_no_secondary_requests(self):
+        content = ('Title: <b>Python</b> docs\nURL: https://docs.python.org/3/\nPublished: N/A\n'
+                   'Author: N/A\nHighlights:\n# Py\n[Docs](https://example.org/) <em>guide</em>\n'
+                   'URL: http://127.0.0.1/ignored\n\n---\n\nTitle: Private\nURL: http://192.168.0.1/\n'
+                   '\n---\n\nTitle: Reference\nURL: https://example.org/ref\nPublished: 2026-12-23T12:00:00Z\n'
+                   'Author: Project\nText: Details')
+        payload = json.dumps(exa_result(content))
+        self.responses = {search.EXA: ('event: message\r\ndata: {"method":"progress"}\r\n\r\n'
+                                      'data: ' + payload + '\r\n\r\n').encode()}
+        result = search.search(self.app, 'Python & a=1', 'en')
+        self.assertEqual(self.calls, [search.EXA])
+        req = self.params[search.EXA]
+        self.assertEqual((req['method'], req['url'], req['allow_redirects']), ('POST', search.EXA_URL, False))
+        self.assertEqual(req['headers']['User-Agent'], search.APP_AGENT)
+        self.assertEqual(req['json']['method'], 'tools/call')
+        self.assertEqual(req['json']['params']['name'], 'web_search_exa')
+        args = req['json']['params']['arguments']
+        self.assertEqual(set(args), {'query', 'numResults', 'objective'})
+        self.assertEqual(args['query'], 'Python & a=1')
+        self.assertIn('official', args['objective'])
+        self.assertEqual(result['diagnostics'], [])
+        self.assertEqual({row['url'] for row in result['sources']},
+                         {'https://docs.python.org/3/', 'https://example.org/ref'})
+        self.assertTrue(any('Docs guide' in r['text'] for r in result['sources']))
+
+    def test_exa_news_date_order(self):
+        self.responses = {search.EXA: exa_result(
+            'Title: Archive\nURL: https://example.com/old\nPublished: N/A\nAuthor: A\nText: Archive\n---\n'
+            'Title: New\nURL: https://example.com/new\nPublished: 2026-12-25T01:02:03Z\nAuthor: A\nText: News')}
+        result = search.search(self.app, 'Нефтекамск', 'ru', 'news')
+        self.assertEqual(self.calls, [search.EXA])
+        self.assertIn('recent', self.params[search.EXA]['json']['params']['arguments']['objective'])
+        self.assertEqual(result['sources'][0]['title'], 'New')
+        self.assertEqual(result['sources'][0]['published'], '2026-12-25T01:02:03+00:00')
+
+    def test_exa_invalid_rpc_rate_limits_and_query_language(self):
+        for bad in (b'<script>alert(0)</script>', {**exa_result('PRIVATE'), 'id': 2},
+                    {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'other'}},
+                    b'X' * (search.MAX_RESPONSE + 1),
+                    {'jsonrpc': '2.0', 'id': 1, 'result': {'isError': True,
+                      'content': [{'type': 'text', 'text': 'PRIVATE: rate limit'}]}}):
+            self.engines[search.EXA].suspended_status.resume()
+            self.responses = {search.EXA: bad, 'pocket wiby': [],
+                              'wikipedia': {'query': {'search': [{'title': 'Москва', 'pageid': 1}]}}}
+            result = search.search(self.app, 'Москва', 'en')
+            self.assertEqual(len(result['sources']), 1)
+            self.assertEqual(result['sources'][0]['url'], 'https://ru.wikipedia.org/?curid=1')
+            self.assertEqual(result['failedEngines'], [search.EXA])
+            self.assertNotIn('PRIVATE', str(result))
+        self.assertEqual(result['diagnostics'][0]['reason'], 'rate_limited')
 
     def test_general_mixed_results_and_malformed_rows(self):
         self.responses = {
@@ -128,7 +188,7 @@ class PlaySchedulerTests(unittest.TestCase):
         result = search.search(self.app, 'question', 'en')
         self.assertEqual(result['failedEngines'], [])
         self.assertEqual({row['text'] for row in result['sources']}, {'Fact', 'Some text.'})
-        self.assertCountEqual(self.calls, ['pocket wiby', 'wikipedia'])
+        self.assertCountEqual(self.calls, [search.EXA, 'pocket wiby', 'wikipedia'])
 
     def test_primary_success_avoids_fallback_and_orders_dates(self):
         self.responses['pocket gdelt'] = {'articles': [
@@ -136,7 +196,7 @@ class PlaySchedulerTests(unittest.TestCase):
             {'url': 'https://example.org/b', 'title': 'Second', 'seendate': '20260102T101010Z'},
         ]}
         result = search.search(self.app, 'science', 'en', 'news')
-        self.assertEqual(self.calls, ['pocket gdelt'])
+        self.assertEqual(self.calls, [search.EXA, 'pocket gdelt'])
         self.assertEqual(result['sources'][0]['title'], 'Second')
         self.assertTrue(result['sources'][0]['headlineOnly'])
 
@@ -159,11 +219,11 @@ class PlaySchedulerTests(unittest.TestCase):
         self.assertIn({'engine': 'pocket gdelt', 'reason': 'invalid_response'}, result['diagnostics'])
 
     def test_all_failures_are_reported_without_exception_text(self):
-        self.responses = {'wikipedia': {'error': 'PRIVATE'}, 'pocket wiby': b'X' * (search.MAX_RESPONSE + 1)}
+        self.responses = {search.EXA: b'bad', 'wikipedia': {'error': 'PRIVATE'}, 'pocket wiby': b'X' * (search.MAX_RESPONSE + 1)}
         with self.assertRaises(search.SearchFailure) as failure:
             search.search(self.app, 'question', 'ru')
         self.assertEqual(failure.exception.code, 'engines_unavailable')
-        self.assertEqual([e['reason'] for e in failure.exception.diagnostics], ['invalid_response'] * 2)
+        self.assertEqual([e['reason'] for e in failure.exception.diagnostics], ['invalid_response'] * 3)
 
 
 if __name__ == '__main__':

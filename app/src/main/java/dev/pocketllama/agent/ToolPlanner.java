@@ -81,7 +81,7 @@ final class ToolPlanner {
         return "Choose the next action for the user's task. "
                 + (tools.contains(WEB)
                         ? "The app CAN search the Internet. Write the query for web_search to look"
-                              + " up public or current facts. "
+                              + " up public or current facts. Never send private details, personal data or secrets. "
                         : "")
                 + (tools.contains(KNOWLEDGE)
                         ? "Use search_personal_knowledge for saved notes, transcripts and OCR. "

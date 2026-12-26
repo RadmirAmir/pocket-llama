@@ -46,7 +46,34 @@ const path=require('node:path'),assert=require('node:assert/strict');
  assert.equal(await page.evaluate(()=>window.saved.messages.at(-1).web.sources.length),1,'Sources persist with encrypted chat history');
  await page.locator('#tools').click();await page.screenshot({path:path.resolve(__dirname,'../build/search-tools-qa.png'),fullPage:true});
  await page.setViewportSize({width:320,height:720});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Tools fit a narrow phone');
- await page.locator('#closeTools').click();await page.locator('#new').click();
+ await page.locator('#closeTools').click();
+ const detail='Интернет-поиск не получил результаты. Википедия: истекло время ожидания';
+ for(const outcome of ['mixed','empty','failed']){
+  await page.locator('#input').fill('Проверь по заметкам и в интернете');await page.locator('#send').click();
+  const current=await page.evaluate(()=>window.calls.at(-1).id);
+  await page.evaluate(({id,outcome,detail})=>{
+   const query='SearXNG release';
+   PocketEvents({type:'agentStep',data:{id,step:1,tool:'web_search',query,state:'empty',count:0}});
+   const result={query,sources:[],error:'RAW_PROVIDER_ERROR',diagnostics:[{reason:'RAW_REASON'}]};
+   if(outcome!=='empty')Object.assign(result,{message:detail,failedEngines:['wikipedia']});
+   PocketEvents({type:'webSources',data:{id,result}});
+   if(outcome==='failed')PocketEvents({type:'failed',data:{id,message:detail}});
+   else{
+    PocketEvents({type:'chunk',data:{id,content:'Ответ по заметкам.'}});
+    PocketEvents({type:'complete',data:{id,reason:'stop'}});
+   }
+  },{id:current,outcome,detail});
+  const reply=page.locator('article.assistant').last();
+  await reply.locator('.web-sources summary').click();await reply.locator('.agent-actions summary').click();
+  const displayed=await reply.textContent();
+  assert.equal(displayed.split(detail).length-1,outcome==='empty'?0:1,'Only one localized diagnostic per reply');
+  assert.equal(displayed.includes('Подходящих фрагментов не найдено.'),outcome==='empty');
+  assert(!/RAW_PROVIDER_ERROR|RAW_REASON|Часть поисковиков недоступна/.test(displayed),'Empty replies omit raw errors and repeated provider names');
+  if(outcome==='failed')assert((await reply.locator('.note.error').textContent()).includes(detail));
+  if(outcome==='mixed')assert((await reply.locator('.web-sources').innerText()).includes(detail));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Search diagnostics fit a narrow phone');
+ }
+ await page.locator('#new').click();
  assert(await page.locator('#webBadge').isHidden());assert.equal(await page.evaluate(()=>window.consent.at(-1)),false,'New chat revokes native search permission');
  await page.locator('#input').fill('Привет');await page.locator('#send').click();
  const second=await page.evaluate(()=>window.calls.at(-1));

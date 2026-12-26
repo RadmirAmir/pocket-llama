@@ -25,17 +25,115 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 MAX_QUERY = 1000
 MAX_BODY = 8192
 PRIMARY_ENGINES = ("wikipedia",)
+EXA = "pocket exa"
+EXA_URL = "https://mcp.exa.ai/mcp?tools=web_search_exa"
 APIS = {
+    EXA: ("https://mcp.exa.ai/mcp", "pexa"),
     "pocket wiby": ("https://wiby.me/json/", "pwby"),
     "pocket gdelt": ("https://api.gdeltproject.org/api/v2/doc/doc", "pgdt"),
     "pocket hn": ("https://hn.algolia.com/api/v1/search_by_date", "phna"),
     "pocket wikifeeds": ("https://en.wikipedia.org/api/rest_v1/feed/featured/", "pwik"),
 }
 _last_gdelt = -100.0
+_last_exa = -100.0
+EXA_INTERVAL = 2.5
 ENGINES = PRIMARY_ENGINES + tuple(APIS)
 ENGINE_TIMEOUT = 5.0
 MAX_RESPONSE = 1024 * 1024
 APP_AGENT = "PocketLlama/4.1.3 (+https://github.com/RadmirAmir/pocket-llama)"
+
+
+def exa_request(query, params):
+    # Only this tool on this origin. No dynamic endpoint, tool discovery, credentials
+    # or chat history. A server reply is untrusted search data, never a command.
+    news = params.get("engine_data", {}).get("mode") == "news"
+    objective = ("Find recent reporting on the requested topic, prioritizing local sources and publication dates. "
+                 "Today (UTC): " + datetime.now(timezone.utc).date().isoformat()
+                 if news else "Find relevant web pages, prioritizing primary sources, official websites and current facts.")
+    params.update(url=EXA_URL, method="POST", allow_redirects=False, json={
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "web_search_exa", "arguments": {
+            "query": query, "numResults": 6, "objective": objective}}
+    })
+    params["headers"].update({"User-Agent": APP_AGENT, "Accept": "application/json, text/event-stream",
+                              "Content-Type": "application/json", "MCP-Protocol-Version": "2025-06-18"})
+    return params
+
+
+def exa_message(response):
+    from searx.network import raise_for_httperror
+    raise_for_httperror(response)
+    if (str(response.url) != EXA_URL or response.status_code != 200
+            or not 0 < len(response.content) <= MAX_RESPONSE):
+        raise ValueError("unexpected search response")
+    mime = response.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if mime == "application/json":
+        return response.json()
+    if mime == "text/event-stream":
+        # Ignore progress notifications. Never follow server-supplied URLs or
+        # dispatch RPC requests. Only accept the response to our fixed call.
+        raw = response.content.decode("utf-8").replace("\r\n", "\n")
+        for event in raw.split("\n\n", 32)[:32]:
+            data = "\n".join(line[5:].lstrip() for line in event.split("\n") if line.startswith("data:"))
+            if not data or data == "[DONE]":
+                continue
+            obj = json.loads(data)
+            if isinstance(obj, dict) and obj.get("id") == 1:
+                return obj
+    raise ValueError("missing search response")
+
+
+def exa_response(response):
+    obj = exa_message(response)
+    if (not isinstance(obj, dict) or obj.get("jsonrpc") != "2.0" or type(obj.get("id")) is not int
+            or obj["id"] != 1 or "method" in obj or "error" in obj):
+        raise ValueError("invalid search result")
+    result = obj.get("result")
+    if not isinstance(result, dict) or not isinstance(result.get("content"), list):
+        raise ValueError("invalid result")
+    if result.get("isError"):
+        from searx.exceptions import SearxEngineTooManyRequestsException
+        if any(isinstance(r, dict) and re.search(r"rate.limit|quota|too many requests|429",
+                                                 str(r.get("text", ""))[:500], re.I)
+               for r in result["content"][:3]):
+            raise SearxEngineTooManyRequestsException(suspended_time=60)
+        raise ValueError("search unavailable")
+    rows = []
+    for item in result["content"][:8]:
+        if not isinstance(item, dict) or item.get("type") != "text" or not isinstance(item.get("text"), str):
+            continue
+        for part in item["text"].replace("\r\n", "\n").split("\n---\n", 12)[:12]:
+            # Read only the provider's header. Embedded links and markdown in
+            # page text never become independently attributed sources.
+            lines = part.strip().split("\n", 4)
+            if len(lines) < 2 or not lines[0].startswith("Title: ") or not lines[1].startswith("URL: "):
+                continue
+            title = clean_text(lines[0][7:][:1024], 240)
+            url = public_url(lines[1][5:].strip())
+            if not title or not url:
+                continue
+            stamp = ""
+            body = lines[2:]
+            if body and body[0].startswith("Published: "):
+                stamp = body.pop(0)[11:].strip()
+            if body and body[0].startswith("Author: "):
+                body.pop(0)
+            snippet = re.sub(r"^(?:Highlights|Text|Summary):\s*", "", "\n".join(body)[:4096])
+            snippet = re.sub(r"\[([^\]\n]{1,240})\]\(https?://[^\s()]{1,2048}\)", r"\1", snippet)
+            text = clean_text(re.sub(r"(?m)^#{1,6} +", "", snippet), 1200)
+            row = {"url": url, "title": title, "content": text or title,
+                   "pocket_publisher": urlsplit(url).hostname, "pocket_headline_only": not text}
+            if stamp and stamp != "N/A":
+                try:
+                    when = datetime.fromisoformat(stamp)
+                    if when.tzinfo:
+                        row["publishedDate"] = when.astimezone(timezone.utc)
+                except (ValueError, OverflowError):
+                    pass
+            rows.append(row)
+            if len(rows) >= 6:
+                return rows
+    return rows
 
 
 def news_query(query):
@@ -344,8 +442,8 @@ def initialize():
     searx.search.initialize(check_network=False, enable_metrics=False)
     from searx.search.processors import PROCESSORS
     for name in APIS:
-        PROCESSORS[name].engine.request = api_request(name)
-        PROCESSORS[name].engine.response = api_response(name)
+        PROCESSORS[name].engine.request = exa_request if name == EXA else api_request(name)
+        PROCESSORS[name].engine.response = exa_response if name == EXA else api_response(name)
     PROCESSORS["wikipedia"].engine.request = wiki_request
     PROCESSORS["wikipedia"].engine.response = wiki_response
     install_diagnostics()
@@ -367,18 +465,30 @@ def suspended_reason(error_type):
 
 
 def search(app, query, language, mode="auto"):
+    global _last_exa
     from searx.search import Search
     from searx.search.models import SearchQuery, EngineRef
     # A user cannot select engines, invoke bangs or turn a result into a fetch.
     sources, seen, failed, diagnostics, attempted = [], set(), set(), {}, []
     # Public feeds/APIs only. Search never loads a browser SERP or opens UI.
     news = mode == "news" or (mode == "auto" and news_query(query))
-    stages = (("pocket gdelt",), ("pocket hn", "pocket wikifeeds")) if news else (("pocket wiby", "wikipedia"),)
+    fallback = (("pocket gdelt",), ("pocket hn", "pocket wikifeeds")) if news else (("pocket wiby", "wikipedia"),)
+    stages = ((EXA,),) + fallback
+    if re.search(r"[а-яё]", query, re.I):
+        language = "ru"
     with app.test_request_context("/search", method="POST"):
         for engines in stages:
+            # A second model decision can arrive almost immediately. Space
+            # refinements before starting the upstream timeout, never retry a 429.
+            if EXA in engines:
+                wait = _last_exa + EXA_INTERVAL - time.monotonic()
+                if wait > 0:
+                    time.sleep(wait)
+                _last_exa = time.monotonic()
             attempted.extend(engines)
             request = SearchQuery(query, [EngineRef(name, "general") for name in engines],
                                   lang="ru-RU" if language == "ru" else "en-US",
+                                  engine_data={EXA: {"mode": "news" if news else "general"}},
                                   safesearch=0, pageno=1, timeout_limit=ENGINE_TIMEOUT + 1)
             result = Search(request).search()
             hits = result.get_ordered_results()

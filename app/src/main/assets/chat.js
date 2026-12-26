@@ -352,7 +352,8 @@
       else if (message.state === 'streaming') prose.appendChild(node('span', 'thinking-dots', '● ● ●'));
       bubble.appendChild(prose);
       if (message.role === 'assistant' && message.rag) bubble.appendChild(sourceCards(message.rag));
-      if (message.role === 'assistant' && message.web) bubble.appendChild(webSourceCards(message.web));
+      if (message.role === 'assistant' && message.web)
+        bubble.appendChild(webSourceCards(message.web, message.state === 'error' ? message.note : ''));
       if (message.files && message.files.length) {
         var files = node('div', 'message-files'),
           urls = attachmentUrls(message),
@@ -524,13 +525,14 @@
       );
     return details;
   }
-  function webSourceCards(result) {
+  function webSourceCards(result, errorNote) {
     var details = node('details', 'rag-sources web-sources'),
       sources = Array.isArray(result.sources) ? result.sources : [];
     details.appendChild(node('summary', '', _t('Интернет') + ' · ' + sources.length + _t(' источников')));
     if (playEdition && sources.length) {
       var credits = node('div', 'web-credits');
       [
+        ['Exa', 'https://exa.ai/mcp'],
         ['Wiby', 'https://wiby.me/'],
         [_t('Википедия'), 'https://www.wikipedia.org/'],
         ['CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'],
@@ -544,12 +546,23 @@
       });
       details.appendChild(credits);
       if (sources.some(function (s) { return s.published; }))
-        details.appendChild(node('small', 'knowledge-hint', _t('Дата означает обнаружение новости в GDELT или размещение ссылки в Hacker News.')));
+        details.appendChild(node('small', 'knowledge-hint', _t('Дата может означать публикацию материала, обнаружение новости в GDELT или размещение ссылки в Hacker News.')));
     }
     (result.queries || [result.query || '']).forEach(function (query) {
       details.appendChild(node('p', 'knowledge-hint', _t('Поисковый запрос: ') + query));
+      if (playEdition && typeof query === 'string' && query.trim()) {
+        var target = 'https://duckduckgo.com/?' + new URLSearchParams({ q: query });
+        if (target.length <= 2048) {
+          var search = node('button', 'source-open', _t('Искать в DuckDuckGo ↗'));
+          search.disabled = busy;
+          search.title = _t('Открыть запрос в браузере');
+          search.onclick = function () { bridge('openWebSource', target); };
+          details.appendChild(search);
+        }
+      }
     });
-    if (!sources.length)
+    if (playEdition && !sources.length && !busy) details.open = true;
+    if (!sources.length && (!result.message || result.message !== errorNote))
       details.appendChild(
         node('p', 'knowledge-hint', result.message || _t('Подходящих фрагментов не найдено.'))
       );
@@ -577,7 +590,7 @@
         );
       details.appendChild(card);
     });
-    if (result.failedEngines && result.failedEngines.length)
+    if (sources.length && result.failedEngines && result.failedEngines.length)
       details.appendChild(
         node('p', 'knowledge-hint', _t('Часть поисковиков недоступна: ') + result.failedEngines.join(', '))
       );
@@ -807,7 +820,7 @@
     }
     if (event.type === 'boot') {
       playEdition = data.isPlay === true;
-      if (playEdition) $('webDescription').textContent = _t('Обычные запросы получают Wiby и Википедия, новости — GDELT и при необходимости Hacker News через Algolia. Ленту Википедии запрашиваем по дате, без текста запроса. Они видят IP-адрес и запросы, которые могут содержать личные данные из переписки, вложений и базы знаний. До трёх вызовов инструментов на ответ.');
+      if (playEdition) $('webDescription').textContent = _t('Сайты и новости ищет Exa. При сбое или пустом ответе поиск продолжат Wiby и Википедия, для новостей — GDELT, Hacker News через Algolia и лента Википедии без текста запроса. Сервисы видят IP-адрес. Exa может обучать модели на запросах. Не используйте поиск с личными данными. До трёх вызовов инструментов на ответ.');
       loaded = true;
       busy = false;
       currentId = null;

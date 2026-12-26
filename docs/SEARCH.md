@@ -4,18 +4,54 @@ Web search is an optional chat tool. The conversation shows the tool's actions a
 
 ## Providers
 
-The embedded SearXNG scheduler requests public feeds and APIs.
+The embedded SearXNG scheduler requests public feeds and APIs. Each edition
+has its own provider list.
+
+### Google Play 4.1.3 test APK
+
+The [Play worker](../distribution/play/search/server.py) tries [Exa MCP](https://exa.ai/mcp)
+first for **both general web questions and news**. It calls only
+`web_search_exa` at `https://mcp.exa.ai/mcp?tools=web_search_exa`. A general
+query asks for relevant pages with an emphasis on primary sources and
+official sites. A news query asks for recent reporting and includes the
+current UTC date. The worker treats results as untrusted text. It does not
+execute any other MCP tool or make a separate request to a result URL.
+
+If Exa fails or returns no usable sources, the worker tries the following
+providers with the original query.
+
+- General search queries Wiby and Wikipedia in parallel.
+- News search queries GDELT first. If GDELT also fails or has no usable
+  stories, it queries Hacker News through Algolia and requests the daily
+  Wikipedia news feed in parallel. The feed request specifies only the date
+  and language. Pocket matches stories to the topic on the phone.
+
+The first stage with usable sources ends the lookup. Exa's free access has
+[network and rate limits](https://exa.ai/docs/get-started/exa-mcp). The APK
+contains no Exa API key. On IPv6 or proxied connections the fallback
+providers may handle every lookup.
+
+To search again in an external browser, check the visible query in the web
+sources list and tap the DuckDuckGo button beside it. The button is hidden
+if the encoded URL exceeds 2,048 characters. Only a tap opens
+`https://duckduckgo.com/?q=…`. [DuckDuckGo](https://duckduckgo.com/privacy)
+receives that query and your IP address. The browser may keep the URL in
+its history. SearXNG never contacts DuckDuckGo automatically.
+
+### Community edition
 
 - For news, try Google News RSS first. Add a one-week filter to undated Google queries or a one-day filter for requests about today. Preserve explicit date operators and years. If Google returns no usable evidence, Bing News RSS receives the original query with a Russian or English language header. This fallback can cover a different time period.
 - For general questions, query Bing RSS and the Wikipedia API concurrently. Keep valid results from a provider even if another fails.
 
+## Results
+
 The app identifies itself as PocketLlama. It rejects browser pages and script responses even when the provider labels them as XML. No provider page is rendered inside the app. Rate limits and provider failures can still interrupt search. The chat displays failures inline.
 
 At most six public results are returned per lookup. News is sorted by supplied
-publication time. Google News descriptions commonly repeat headlines: those
-results are marked headline-only, not presented as downloaded articles. Source
+publication time. When only a headline is available, the result is marked
+headline-only. This is common with Google News in the community edition. Source
 cards show publication dates and publisher metadata when supplied. General
-results are snippets, not full pages. Linked pages are not fetched automatically.
+results show excerpts. Pocket does not fetch linked pages automatically.
 
 ## Agent and limits
 
@@ -25,23 +61,35 @@ a 1,024-token planning input and 96-token planning output ceiling. Final evidenc
 is capped at six deduplicated passages and fitted using the actual tokenizer.
 
 The Python child and connection pools are reused within one turn, then closed
-before final model generation or embedding. General-provider network requests
-can overlap; model inference and tool calls remain sequential. Provider stages
-have a seven-second engine timeout; the loopback read is bounded to 24 seconds.
-Cancellation/consent/vault checks run throughout. Restored chat history cannot
+before final model generation or embedding. Requests within a provider stage
+can overlap. Model inference and tool calls remain sequential. Engine timeouts
+are five seconds in Play and seven in community. The loopback read is bounded
+to 24 seconds. Cancellation, consent and vault checks run throughout.
+Restored chat history cannot
 grant native web consent.
 
 ## Privacy
 
-Generated queries, up to 1,000 characters, and the public IP go to the selected
-providers. A query can contain private details selected by the model from
+The agent limits a query to 320 Unicode code points. The worker accepts up to
+1,000 characters. Providers see the public IP address and, in Play, the app
+version.
+A query can contain private details selected by the model from
 conversation, attachments or personal knowledge. Full files, embeddings and
-whole chat objects are not attached. Remote browser resources, provider cookies
-and browser local storage are not created by search.
+whole chat objects are not attached. Background search creates no browser
+cookies or local storage. Opening links in an external browser uses that
+browser's settings.
 
 Search starts off in a new conversation and requires native confirmation.
-Actions and result snippets use the existing encrypted chat history. Keep web
-off for information you do not want sent to external sites.
+While enabled, one answer can involve several searches without a separate
+prompt for each. Actions and result snippets use the existing encrypted chat
+history. Leave web search off for personal or confidential material.
+
+For each Play lookup Exa receives a single model-generated text query and
+a standard instruction for the selected mode. [Exa's terms §1.2](https://exa.ai/terms)
+allow it to use queries and results to provide and improve services. Its
+[privacy policy](https://exa.ai/privacy-policy) describes training on query
+data and asks users to keep personal information out of searches. Clearing
+local history cannot erase a provider's records.
 
 ## Runtime and verification
 
@@ -49,12 +97,14 @@ The SearXNG revision and CPython/native dependencies remain pinned in
 search-runtime.lock.json. The actual SearXNG scheduler, network stack, parsers
 and result container execute each lookup. RSS XML does not load DTDs or resolve
 entities. The authenticated loopback server rejects browser Origin, arbitrary
-parameters and oversized input. Engine caches are in memory; provider/query
-logging is disabled.
+parameters and oversized input. Engine caches are in memory. The worker
+disables logging of providers and queries.
 
-The required search bundle has three files: server.py, python.zip and
-runtime-id.txt. All distribution builders validate them. Upstream source and
-license notices remain in the Python archive and notices/SearXNG*.
+The search runtime includes `server.py`, `python.zip` and `runtime-id.txt`.
+All distribution builders validate them. Upstream source and license notices
+remain in the Python archive and notices/SearXNG*. Play also bundles an
+[exportable source archive](PLAY-SEARCH-SOURCES.md). Follow that guide to
+test the Play worker with simulated responses or fixed public queries.
 
 Deterministic tests cover real SearXNG parsing, RSS dates/headline limits, API
 fallback, private-link filtering, verified TLS and certificate rejection,

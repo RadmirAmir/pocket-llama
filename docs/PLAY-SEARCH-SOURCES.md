@@ -100,12 +100,31 @@ python3 tests/test_play_search.py "$(cat build/search-host-source.txt)"
 python3 tests/test_play_search_sources.py
 ```
 
-To run four fixed public queries against the live APIs separately, use
-`python3 scripts/test-play-search.py`. General search uses Wiby and Wikipedia.
-When GDELT returns no usable stories, the news search tries Hacker News
-and the [Wikipedia news feed](https://www.mediawiki.org/wiki/Wikifeeds).
-The feed receives a date and language only. The adapter filters the news
-locally by topic. Its coverage depends on the stories selected by editors.
+For a separate live test, run `python3 scripts/test-play-search.py`. Use
+public test queries only. Inspect the providers and returned domains for
+both general web and news searches. A successful fallback can mask an
+unavailable primary provider.
+
+For either mode, SearXNG first calls only `web_search_exa` over HTTPS at
+`https://mcp.exa.ai/mcp?tools=web_search_exa`. Each lookup sends one text
+query and a fixed search instruction, including the date for news. Exa sees
+the IP address and app version. The adapter never executes other MCP tools,
+loads browser pages or fetches result URLs separately. [Exa MCP](https://exa.ai/mcp)
+offers limited free access without a key. The adapter embeds no key.
+See [connection limits](https://exa.ai/docs/get-started/exa-mcp),
+[terms §1.2](https://exa.ai/terms) and [query privacy](https://exa.ai/privacy-policy).
+Exa may use queries and results to provide and improve its services.
+Keep personal information out of queries.
+
+Only if Exa fails or returns no usable sources does the adapter try the
+following providers with the original query.
+
+* General web search sends it to Wiby and Wikipedia in parallel.
+* News search sends it to GDELT. If that also fails or returns no usable
+  stories, the adapter queries Hacker News via Algolia and requests the
+  [Wikipedia news feed](https://www.mediawiki.org/wiki/Wikifeeds) in
+  parallel. The feed request specifies date and language only. The adapter
+  filters the selected stories by topic on the device.
 
 ## Maintaining a Play build
 

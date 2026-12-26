@@ -11,27 +11,41 @@ public final class SearchIntent {
                     "новост|\\bnews\\b|что (?:происходит|произошло)",
                     Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern SEARCH =
-            Pattern.compile(
-                    "найди|найти|поищи|погугли|проверь.{0,30}(?:интернет|сети|сайт)|через"
-                        + " поиск|\\b(?:search|browse|look up|google it)\\b",
-                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            pattern(
+                    "найди|найти|поищи|(?:по|за)гугли|(?:проверь|посмотри|глянь).{0,30}"
+                        + "(?:интернет|сети|сайт|онлайн)|(?:через|выполни|используй|запусти)"
+                        + " (?:интернет-)?поиск|\\b(?:search|browse|look up|google it)\\b");
+    // Only a topic-free instruction can reuse the previous search category.
+    private static final Pattern SEARCH_FOLLOW_UP =
+            pattern(
+                    "(?:\\b(?:а|ну|тогда|теперь|пожалуйста|поищи|найди|погугли|загугли|проверь"
+                        + "|посмотри|глянь|используй|выполни|запусти|поиск|через|в|интернете|сети"
+                        + "|онлайн|ещ[её]|раз|снова|это|про|там|его|е[её]|их|please|then|use|the"
+                        + "|web|search|browse|look|up|google|online|for|it|this|that|again)\\b"
+                        + "|[\\s,.!?…])+");
+    // A new topic can still refer to a person or item from an earlier private task.
+    private static final Pattern REFERENCE =
+            pattern(
+                    "\\b(?:его|е[её]|их|них|ним|нему|него|не[её]|из этого|оттуда|об этом"
+                        + "|по этому|из предыдущего|their|them|from (?:it|that)|in it)\\b");
     private static final Pattern CURRENT =
-            Pattern.compile(
-                    "сегодня|сейчас|последни[йехм]|актуальн|свежи[йехм]|текущ|\\b(?:latest|current|today|recent|now)\\b",
-                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            pattern(
+                    "сегодня|сейчас|последни[йехм]|актуальн|свежи[йехм]|текущ|\\bпогод[аыуе]\\b"
+                        + "|\\bкурс(?:ы|а)? (?:валют|доллар|евро|рубл|юан|фунт|usd|eur|rub|cny)"
+                        + "|\\b(?:latest|current|today|recent|now|weather|exchange rates?)\\b");
     private static final Pattern OFFLINE =
             pattern(
                     "без (?:интернета|сети|поиска|выхода в (?:сеть|интернет))|не"
-                        + " (?:ищи|гугли|выходи в (?:интернет|сеть)|пользуйся"
-                        + " (?:интернетом|поиском)|используй (?:интернет|поиск|сеть))|только"
+                        + " (?:ищи|гугли|смотри в (?:интернете|сети)|выходи в (?:интернет|сеть)"
+                        + "|пользуйся (?:интернетом|поиском)|используй (?:интернет|(?:веб-)?поиск|сеть))|только"
                         + " (?:оф+лайн|локально|на устройстве)|\\b(?:do not|don['’]t)"
-                        + " (?:search|browse|use (?:the )?(?:web|internet)|go"
+                        + " (?:search|browse|look up|google|use (?:the )?(?:web|internet)|go"
                         + " online)|\\b(?:without|no) (?:the )?(?:search|internet|web|online"
                         + " search)\\b|\\b(?:offline only|stay offline|only offline)\\b");
     private static final Pattern PERSONAL =
             pattern(
                     "(?:моих|моей|мои|моя|мою|моём|моем|моим|моими|мой|личных) (?:сохран[её]нных"
-                        + " )?(?:заметк|запис|баз|документ|расшифров|файл|чертеж|скан|конспект|аудио|диктофон|голосов)|в"
+                        + " )?(?:замет(?:к|ок)|запис|баз|документ|расшифров|файл|чертеж|скан|конспект|аудио|диктофон|голосов)|в"
                         + " (?:этом|прикрепл[её]нном|приложенном)"
                         + " (?:документе|файле|тексте|коде)|\\bmy (?:saved |personal"
                         + " )?(?:notes?|documents?|transcripts?|recordings?|scans?|files?|voice"
@@ -42,7 +56,8 @@ public final class SearchIntent {
                         + " (?:docs|documentation)");
     private static final Pattern DEFINITION =
             pattern(
-                    "^(?:что такое|как работает|объясни (?:что|как)|what is|how"
+                    "^(?:что такое|как работает|объясни (?:что|как)|what is(?! the"
+                        + " (?:current )?(?:weather|exchange rate))|how"
                         + " does|переведи|перефразируй|сочини|напиши"
                         + " (?:стих|рассказ|письмо)|translate|rewrite|write (?:a"
                         + " )?(?:poem|story|email))");
@@ -64,37 +79,35 @@ public final class SearchIntent {
 
     public static SearchIntent from(JSONObject body) throws JSONException {
         JSONArray messages = body.getJSONArray("messages");
-        String latest = "", previous = "";
+        String latest = "", topic = "";
+        boolean forbidden = false;
         for (int i = messages.length() - 1; i >= 0; i--) {
             JSONObject message = messages.getJSONObject(i);
             if (!"user".equals(message.optString("role"))) continue;
             String question = text(message).trim();
             if (question.isEmpty()) continue;
-            if (latest.isEmpty()) latest = question;
-            else {
-                previous = question;
-                break;
-            }
+            boolean first = latest.isEmpty();
+            if (first) latest = question;
+            // A bare retry must not turn a local or offline task into an external request.
+            forbidden |=
+                    OFFLINE.matcher(question).find()
+                            || PERSONAL.matcher(question).find()
+                                    && (!first || !PUBLIC.matcher(question).find());
+            boolean retry =
+                    question.length() <= 160
+                            && SEARCH.matcher(question).find()
+                            && SEARCH_FOLLOW_UP.matcher(question).matches();
+            if (topic.isEmpty() && !retry) topic = question;
+            if (!retry && !REFERENCE.matcher(question).find()) break;
         }
-        // Follow-up "use search" refers to the previous task, not the assistant's
-        // often incorrect refusal. A new, standalone task does not inherit it.
         boolean search = SEARCH.matcher(latest).find();
-        String task = latest;
-        if (search
-                && latest.length() < 100
-                && !NEWS.matcher(latest).find()
-                && !CURRENT.matcher(latest).find()) task += "\n" + previous;
-        boolean forbidden = OFFLINE.matcher(latest).find();
-        boolean definition = DEFINITION.matcher(latest).find();
-        boolean localScope = PERSONAL.matcher(task).find() && !PUBLIC.matcher(latest).find();
-        boolean news = NEWS.matcher(task).find() && !definition && !localScope;
+        boolean definition = DEFINITION.matcher(topic).find();
+        boolean news = !forbidden && !definition && NEWS.matcher(topic).find();
         boolean greeting = GREETING.matcher(latest).matches();
         return new SearchIntent(
-                !forbidden
-                        && !localScope
-                        && (search || news || CURRENT.matcher(task).find() && !definition),
+                !forbidden && (search || news || CURRENT.matcher(topic).find() && !definition),
                 news,
-                forbidden || localScope,
+                forbidden,
                 greeting);
     }
 
