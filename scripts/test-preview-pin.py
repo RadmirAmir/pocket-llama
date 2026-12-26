@@ -624,6 +624,7 @@ def replace_community(pin, previous_code):
                                        for key in ('ro.kernel.qemu', 'ro.boot.qemu')):
         raise RuntimeError('Community replacement requires the disposable emulator')
     uid, code = identity(PACKAGE)
+    print('Emulator space before package replacement:', shell('df', '-k', '/data'), flush=True)
     if code != previous_code:
         raise AssertionError('Unexpected installed community version')
     shell('am', 'force-stop', PACKAGE)

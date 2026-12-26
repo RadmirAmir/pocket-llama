@@ -761,9 +761,12 @@ jobs:
           arch: x86_64
           profile: pixel_7_pro
           ram-size: 3072M
-          disk-size: 8192M
+          # The signed-install test retains the old 2 GB base while staging
+          # its replacement. Include system images, app data and dexopt headroom.
+          disk-size: 16G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           script: |
+            adb shell df -k /data
             python3 scripts/test-preview-pin.py --${{ matrix.mode }}
             python3 scripts/device_memory.py --package dev.pocketllama.community
