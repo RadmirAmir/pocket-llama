@@ -127,6 +127,7 @@ jobs:
           node tests/bench/voice_library.cjs
           node scripts/test-tts-ui.cjs
           node scripts/test-play-ui.cjs
+          node scripts/test-model-hub.cjs
           node scripts/test-scanner-ui.cjs
           node scripts/test-translations.cjs
           node scripts/test-i18n-ui.cjs
@@ -223,6 +224,15 @@ jobs:
         run: bash ./gradlew --no-daemon --max-workers=2 -Ppocket.channel=community :app:assemblePreview
       - name: Vault recovery against the compiled preview classes
         run: bash scripts/test-vault-core.sh
+      - name: Verify the model transfer queue and checkpoint migration
+        run: |
+          service=$(find app/build/intermediates/javac -path '*/preview/*/classes/dev/pocketllama/models/ModelDownloadService.class' -print -quit)
+          test -n "$service"
+          classes="${service%/dev/pocketllama/models/ModelDownloadService.class}"
+          cp="build/test-deps/json.jar:$classes:$ANDROID_HOME/platforms/android-36/android.jar:app/libs/*"
+          mkdir -p build/model-queue-tests
+          javac --release 17 -encoding UTF-8 --add-modules jdk.httpserver -cp "$cp" -d build/model-queue-tests tests/ModelDownloadQueueTests.java
+          java --add-modules jdk.httpserver -cp "build/model-queue-tests:$cp" dev.pocketllama.models.ModelDownloadQueueTests
       - name: Check preview identity, native CPU variants and bundled models
         run: |
           apk=app/build/outputs/apk/preview/app-preview.apk

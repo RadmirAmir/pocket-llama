@@ -21,9 +21,10 @@ mode_cp="$scanner_project/build/scanner-store/classes:$scanner_build/classes:$sc
 javac --release 11 -encoding UTF-8 -cp "$mode_cp" -d "$scanner_project/build/scanner-store/classes" \
  "$scanner_project"/app/src/main/java/dev/pocketllama/core/{Digests,HttpConnections}.java \
  "$scanner_project"/app/src/main/java/dev/pocketllama/models/VerifiedDownload.java \
- "$scanner_project"/app/src/main/java/dev/pocketllama/photo/{OcrModelPack,OvisPage}.java \
- "$scanner_project"/tests/OcrModesTests.java
+ "$scanner_project"/app/src/main/java/dev/pocketllama/photo/{OcrModelPack,OcrModels,OvisPage}.java \
+ "$scanner_project"/tests/{OcrModesTests,OcrModelManagementTests}.java
 java -cp "$mode_cp" dev.pocketllama.photo.OcrModesTests
+java -cp "$mode_cp" dev.pocketllama.photo.OcrModelManagementTests
 mkdir -p "$scanner_project/build/scanner-pipeline/classes"
 javac --release 11 -encoding UTF-8 -cp "$scanner_cp:$scanner_project/app/libs/onnxruntime-android-1.32.0.jar" -d "$scanner_project/build/scanner-pipeline/classes" \
  "$scanner_project"/tests/scanner-stubs/android/{content/Context,app/ActivityManager}.java \

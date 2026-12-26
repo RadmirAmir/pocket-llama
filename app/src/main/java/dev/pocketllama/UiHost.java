@@ -25,6 +25,7 @@ public final class UiHost {
                             "refresh.js",
                             "studio-library.js",
                             "studio-settings.js",
+                            "model-hub.js",
                             "notes.html",
                             "notes.css",
                             "notes.js",

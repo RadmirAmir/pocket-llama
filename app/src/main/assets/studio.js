@@ -47,6 +47,7 @@
     pause: 'M8 5v14M16 5v14',
     rewind: 'M5 6v5h5M5 11a8 8 0 1 1 1 8',
     forward: 'M19 6v5h-5M19 11a8 8 0 1 0-1 8',
+    download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
     down: 'm6 9 6 6 6-6',
     up: 'm6 15 6-6 6 6',
     close: 'm6 6 12 12M6 18 18 6',
@@ -1498,6 +1499,7 @@
       return true;
     }
     if (screen === 'library') return false;
+    if (screen === 'settings' && settings.back()) return true;
     settings.leave(() => navigate('library'));
     return true;
   };

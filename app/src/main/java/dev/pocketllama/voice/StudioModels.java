@@ -162,8 +162,6 @@ final class StudioModels {
     String downloadId(JSONObject a) throws Exception {
         String requested = a.getString("id");
         JSONObject snapshot = catalog.snapshot();
-        if (snapshot.getJSONObject("download").optBoolean("active"))
-            throw new IOException(I18n.t("Сначала приостановите текущую загрузку"));
         boolean allowed = false;
         JSONArray models = snapshot.getJSONArray("models");
         for (int i = 0; i < models.length(); i++) {

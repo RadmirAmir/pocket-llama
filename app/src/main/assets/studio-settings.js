@@ -28,6 +28,11 @@
             _t(' ГБ')
         : Math.round(n / 1048576) + _t(' МБ');
     }
+    const hub = window.PocketModelHub.create({
+      $, el, button, icon, call, toast, fail, confirmSheet, closeSheet, bytes, t: _t,
+      reload: () => refresh.follow(150, 3200),
+      activate: saveConfig
+    });
     let transfer = null;
     const cancelImport = $('cancelModelImport');
     function updateImport(p) {
@@ -84,7 +89,7 @@
       onError: fail,
       interval: 2000,
       async read(current, force) {
-        const data = await call('config');
+        const data = await call('config', { modelHub: true });
         if (!current()) return false;
         configData = data;
         const key = JSON.stringify([
@@ -107,6 +112,7 @@
             status.textContent = window.PocketI18n.status(data.status);
             status.classList.toggle('ready', data.ready);
           }
+          hub.update(data);
           if (data.catalogue) renderCatalogue(data.catalogue, data);
         }
         importSnapshot(data.importing && data.importProgress);
@@ -114,7 +120,7 @@
           data.active ||
           data.importing ||
           data.busy ||
-          (data.catalogue && data.catalogue.download && data.catalogue.download.active)
+          hub.running(data)
         );
       }
     });
@@ -157,6 +163,8 @@
       try {
         refresh.suspend();
         var data = await call('saveConfig', payload);
+        data.ocr = configData.ocr;
+        data.embedding = configData.embedding;
         configDirty = false;
         settingsKey = '';
         configData = data;
@@ -165,7 +173,7 @@
           data.active ||
           data.busy ||
           data.importing ||
-          (data.catalogue && data.catalogue.download && data.catalogue.download.active)
+          hub.running(data)
         )
           refresh.follow(1500);
         toast(_t('Настройки сохранены'));
@@ -278,12 +286,7 @@
           _t('Выбрать модель'),
           'primary',
           function () {
-            var section = $('catalogueContent');
-            if (section) {
-              section.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              var b = section.querySelector('button');
-              if (b) b.focus({ preventScroll: true });
-            }
+            hub.open('llm');
           },
           'cpu'
         );
@@ -642,11 +645,7 @@
       );
       advanced.append(toggle, fields);
       host.append(advanced);
-      var catalogue = settingsSection(_t('Модели для вашего телефона')),
-        catalogueBody = el('div');
-      catalogueBody.id = 'catalogueContent';
-      catalogue.append(catalogueBody);
-      host.insertBefore(catalogue, modelSection.nextSibling);
+      hub.mount(host, data);
       catalogueKey = '';
       if (data.catalogue) renderCatalogue(data.catalogue, data);
       var footer = el('footer', 'settings-footer');
@@ -679,7 +678,8 @@
     function renderCatalogue(data, settings) {
       var host = $('catalogueContent');
       if (!host) return;
-      var job = data.download || {},
+      var jobs = hub.jobs(data),
+        active = jobs.filter(j => j.active),
         locked = settings.active || settings.busy || settings.importing;
       var key = JSON.stringify([
         (data.models || []).map(function (m) {
@@ -699,9 +699,7 @@
             m.partial > 0
           ];
         }),
-        job.active,
-        job.id,
-        job.state,
+        jobs.map(j => [j.id, j.active, j.state]),
         locked,
         data.refreshAvailable
       ]);
@@ -713,7 +711,7 @@
             'p',
             'settings-description',
             _t(
-              'Выберите одну модель. Она будет создавать конспекты и отвечать в чате на телефоне. Скорость зависит от устройства.'
+              'Меньше параметров — быстрее ответы. Две модели скачиваются одновременно, остальные ждут в очереди. Для чата и конспектов выберите одну.'
             )
           )
         );
@@ -721,6 +719,9 @@
         progress.id = 'catalogueProgress';
         progress.setAttribute('role', 'status');
         host.append(progress);
+        if (active.length > 1) host.append(button(_t('Приостановить всё'), 'secondary full', () => {
+          call('pauseModelDownload', { id: '' }).then(() => refresh.follow(100, 3000)).catch(fail);
+        }, 'pause'));
         (data.models || [])
           .slice()
           .sort(function (a, b) {
@@ -743,6 +744,13 @@
                       ? _t('Больше ресурсов')
                       : _t('Баланс');
             copy.append(el('span', 'catalogue-badge', badge + ' · ' + m.license));
+            const precision = (m.id || '').match(/(?:^|-)q[0-9](?:_[a-z0-9]+)*/i);
+            let origin = '';
+            try {
+              const url = new URL(m.source);
+              origin = url.hostname === 'huggingface.co' ? 'Hugging Face · ' + url.pathname.split('/')[1] : url.hostname;
+            } catch (_) {}
+            copy.append(el('div', 'models-origin', [precision ? precision[0].replace('-', '').toUpperCase() : '', origin].filter(Boolean).join(' · ')));
             top.append(copy);
             card.dataset.modelId = m.id;
             var sizes = el('dl', 'model-sizes');
@@ -759,13 +767,13 @@
             if (!m.hasSpace && !m.installed)
               card.append(el('p', 'catalogue-warning', _t('Недостаточно места для загрузки')));
             var actions = el('div', 'model-actions'),
-              current = job.active && job.id === m.id;
+              current = active.some(job => job.id === m.id);
             if (current) {
               var pause = button(
                 _t('Приостановить'),
                 'secondary',
                 function () {
-                  call('pauseModelDownload')
+                  call('pauseModelDownload', { id: m.id })
                     .then(function () {
                       refresh.follow(100, 3000);
                       toast(_t('Приостанавливаем. Загруженное сохранится.'));
@@ -802,7 +810,7 @@
                   confirmSheet(
                     m.partial > 0 ? _t('Продолжить загрузку?') : _t('Загрузить ') + m.title + '?',
                     (m.partial > 0 ? _t('Уже сохранено ') + bytes(m.partial) + '. ' : '') +
-                      _t('Размер модели — ') +
+                      (origin ? origin + '. ' : '') + _t('Размер модели — ') +
                       bytes(m.bytes) +
                       _t(
                         '. Нужен интернет; для большого файла удобнее Wi-Fi. После загрузки чат и конспекты работают без сети.'
@@ -824,7 +832,7 @@
                 },
                 'download'
               );
-              download.disabled = !!job.active || !m.compatible || !m.hasSpace;
+              download.disabled = !m.compatible || !m.hasSpace;
               actions.append(download);
             }
             actions.append(
@@ -871,20 +879,24 @@
       }
       var p = $('catalogueProgress');
       if (p) {
-        p.hidden = !job.active && job.state !== 'error' && job.state !== 'paused';
+        const visible = jobs.filter(j => j.active || j.state === 'error' || j.state === 'paused');
+        p.hidden = !visible.length;
         p.textContent = '';
-        if (!p.hidden) {
-          p.append(el('strong', '', window.PocketI18n.status(job.stage) || _t('Можно продолжить загрузку')));
-          if (job.total) p.append(el('p', '', bytes(job.done || 0) + ' / ' + bytes(job.total)));
-          if (job.error) p.append(el('p', 'catalogue-warning', job.error));
-          if (job.active) {
-            var track = el('div', 'job-track'),
-              fill = el('div');
-            fill.style.width =
-              Math.max(1, Math.min(100, ((job.done || 0) / Math.max(1, job.total || 0)) * 100)) + '%';
+        for (const job of visible) {
+          const m = (data.models || []).find(m => m.id === job.id);
+          const row = el('div', 'models-transfer');
+          const label = job.state === 'queued' ? _t('В очереди') :
+            window.PocketI18n.status(job.stage || '') || _t('Можно продолжить загрузку');
+          row.append(el('strong', '', (m ? m.title + ' · ' : '') + label));
+          if (job.total) row.append(el('p', '', bytes(job.done || 0) + ' / ' + bytes(job.total)));
+          if (job.error) row.append(el('p', 'catalogue-warning', window.PocketI18n.status(job.error)));
+          if (job.active && job.state !== 'queued') {
+            const track = el('div', 'job-track'), fill = el('div');
+            fill.style.width = Math.max(1, Math.min(100, ((job.done || 0) / Math.max(1, job.total || 0)) * 100)) + '%';
             track.append(fill);
-            p.append(track);
+            row.append(track);
           }
+          p.append(row);
         }
       }
     }
@@ -894,8 +906,7 @@
       box.append(
         actionRow(_t('Каталог моделей'), _t('Подбор под ваш телефон'), 'cpu', function () {
           closeSheet();
-          var c = $('catalogueContent');
-          if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          hub.open('llm');
         })
       );
       configData.models.forEach(function (m) {
@@ -1063,7 +1074,7 @@
       });
       $('sheetContent').append(skip);
     }
-    return { refresh: loadSettings, suspend: refresh.suspend, leave, dirty: () => configDirty, updateImport };
+    return { back: hub.back, refresh: loadSettings, suspend: refresh.suspend, leave, dirty: () => configDirty, updateImport };
   }
   window.PocketSettings = Object.freeze({ create });
 })();

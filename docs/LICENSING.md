@@ -2,7 +2,7 @@
 
 Pocket code uses [Apache-2.0](../LICENSE) except where a component specifies different terms, including the AGPL search adapter. Preserve the applicable notices for each distribution. Each model has its own terms.
 
-For **Google Play 4.1.2 (49)**, use the [Play review and release checks](PLAY-MODEL-LICENSES.md), [Play notice list](../notices/play-inventory.json), [signed model catalog](../distribution/play/model-catalog/catalog.signed.json) and [streaming manifest](../distribution/play/streaming.json). This profile excludes FASTDIAR, LFM3, Surya and QuickJS. It includes [authorized link import](PLAY-VIDEO.md), [filtered CPython](PLAY-PYTHON.md) and the SearXNG worker. Settings offers license texts and an offline [ZIP of search source](PLAY-SEARCH-SOURCES.md). The table below also covers other editions and historical packages.
+For **Google Play 4.1.3 (50)**, use the [Play review and release checks](PLAY-MODEL-LICENSES.md), [Play notice list](../notices/play-inventory.json), [signed model catalog](../distribution/play/model-catalog/catalog.signed.json) and [streaming manifest](../distribution/play/streaming.json). This profile excludes FASTDIAR, LFM3, Surya and QuickJS. It includes [authorized link import](PLAY-VIDEO.md), [filtered CPython](PLAY-PYTHON.md) and the SearXNG worker. Settings offers license texts and an offline [ZIP of search source](PLAY-SEARCH-SOURCES.md). The table below also covers other editions and historical packages.
 
 | Component | Declared license / treatment |
 | --- | --- |

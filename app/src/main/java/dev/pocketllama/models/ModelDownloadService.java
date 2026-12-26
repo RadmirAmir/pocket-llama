@@ -15,34 +15,89 @@ import org.json.*;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicReference;
 
-/** User-initiated model transfer. A worker owns all file, network and wake-lock operations. */
+/** One foreground service, two independent transfers and a FIFO of user requests. */
 public final class ModelDownloadService extends Service {
     public static final String START = "model.download", PAUSE = "model.pause";
     private static final int NOTICE = 480;
     private static final long LIMIT = TimeUnit.HOURS.toMillis(2);
-    private static final AtomicReference<Job> active = new AtomicReference<>();
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private static final int PARALLEL = 2;
+
+    // Keep ownership through service recreation until the old readers really close their files.
+    // The control thread alone admits requests, dispatches workers and writes the journal.
+    private static final ExecutorService control = pool(1), workers = pool(PARALLEL);
+    private static final Transfers transfers = new Transfers();
+    private static ModelDownloadService owner;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private Job job;
+    private volatile boolean closed;
+    private boolean foreground;
+    private int lastStart;
+    private long nextSave;
 
-    private static final class Status {
-        final String state, stage, error;
-        final long done, total;
+    private static ExecutorService pool(int count) {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                count, count, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
 
-        Status(String state, String stage, String error, long done, long total) {
-            this.state = state;
-            this.stage = stage;
-            this.error = error;
-            this.done = done;
-            this.total = total;
+    static final class Job {
+        final String id;
+        final ModelCatalog.Entry entry;
+        final File part;
+        final VerifiedDownload transfer = new VerifiedDownload();
+        volatile boolean paused;
+        String state = "queued", stage = "В очереди", error = "";
+        long done, total, deadline;
+
+        Job(String id, ModelCatalog.Entry entry, File part) {
+            this.id = id;
+            this.entry = entry;
+            this.part = part;
+            if (entry != null) {
+                total = entry.bytes;
+                done = offset();
+            }
         }
 
-        JSONObject json(String id) throws JSONException {
+        long offset() {
+            long length = part == null ? 0 : part.length();
+            return length <= total ? length : 0;
+        }
+
+        boolean active() {
+            return state.equals("queued") || state.equals("downloading") || state.equals("verifying");
+        }
+
+        void check() throws Exception {
+            if (paused) throw new InterruptedException();
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                paused = true;
+                throw new InterruptedException();
+            }
+        }
+
+        void stopped(Exception failure) {
+            done = offset();
+            if (paused || failure instanceof InterruptedException) {
+                state = "paused";
+                stage = "Можно продолжить загрузку";
+                error = "";
+            } else {
+                state = "error";
+                stage = "Загрузка остановлена";
+                error = failure.getMessage();
+                // Provider failures may contain signed redirect URLs.
+                if (error == null || error.contains("://") || error.length() > 512)
+                    error = "Проверьте сеть и повторите загрузку";
+            }
+        }
+
+        JSONObject json() throws JSONException {
             return new JSONObject()
-                    .put("active", true)
+                    .put("active", active())
                     .put("id", id)
                     .put("state", state)
                     .put("stage", stage)
@@ -52,228 +107,347 @@ public final class ModelDownloadService extends Service {
         }
     }
 
-    private static final class Job {
-        final String id;
-        final VerifiedDownload transfer = new VerifiedDownload();
-        final long deadline = SystemClock.elapsedRealtime() + LIMIT;
-        volatile Status status = new Status("downloading", "Подготавливаем загрузку", "", 0, 0);
-        volatile boolean paused;
-        long nextSave;
+    /** No Android callbacks or network I/O under this lock. Settings reads a coherent copy. */
+    static final class Transfers {
+        private final LinkedHashMap<String, Job> jobs = new LinkedHashMap<>();
+        private File journal;
 
-        Job(String id) {
-            this.id = id;
+        synchronized void load(File file) {
+            if (journal != null) return;
+            journal = file;
+            if (!file.isFile()) return;
+            boolean legacy;
+            try (InputStream in = new FileInputStream(file)) {
+                JSONObject data = new JSONObject(
+                        new String(ModelCatalog.read(in, 512 * 1024), StandardCharsets.UTF_8));
+                JSONArray rows = data.optJSONArray("downloads");
+                legacy = rows == null;
+                if (legacy) rows = new JSONArray().put(data);
+                for (int i = 0; i < Math.min(rows.length(), 100); i++) {
+                    JSONObject row = rows.optJSONObject(i);
+                    if (row == null) continue;
+                    String id = row.optString("id");
+                    if (!id.matches("[a-z0-9_-]{1,64}")) continue;
+                    // Display-only history. Neither the journal nor the old job.json authorizes
+                    // a transfer. Resuming always resolves the id in the current signed catalog.
+                    Job job = new Job(id, null, null);
+                    job.total = Math.max(0, row.optLong("total"));
+                    job.done = Math.max(0, Math.min(job.total, row.optLong("done")));
+                    String state = row.optString("state");
+                    if ("done".equals(state) || "error".equals(state)) {
+                        job.state = state;
+                        job.stage = row.optString("stage");
+                        job.error = row.optString("error");
+                    } else {
+                        job.state = "paused";
+                        job.stage = "Можно продолжить загрузку";
+                    }
+                    jobs.put(id, job);
+                }
+            } catch (IOException | JSONException ignored) {
+                // A missing or damaged label cannot damage an intact .part checkpoint.
+                return;
+            }
+            if (legacy) save();
         }
 
-        void pause() {
-            paused = true;
-            transfer.cancel();
+        synchronized JSONArray rows() throws JSONException {
+            JSONArray rows = new JSONArray();
+            for (Job job : jobs.values()) rows.put(job.json());
+            return rows;
         }
 
-        void check() throws Exception {
-            if (paused) throw new InterruptedException();
-            if (SystemClock.elapsedRealtime() > deadline)
-                throw new IOException("Загрузка приостановлена по времени. Можно продолжить");
+        void save() {
+            try {
+                JSONObject state = new JSONObject().put("version", 2).put("downloads", rows());
+                CatalogRepository.write(journal, state.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (Exception ignored) {
+                // Checkpoints are independent from the progress labels.
+            }
         }
+
+        synchronized boolean active(String id) {
+            Job job = jobs.get(id);
+            return job != null && job.active();
+        }
+
+        synchronized void add(Job job, long free) {
+            if (active(job.id)) return;
+            jobs.remove(job.id);
+            if (job.entry != null) {
+                long remaining = free - VerifiedDownload.RESERVE;
+                for (Job existing : jobs.values()) {
+                    if (!existing.active()) continue;
+                    if (existing.entry.sha256.equals(job.entry.sha256)
+                            || existing.entry.filename.equals(job.entry.filename)) {
+                        job.stopped(new IOException("Сначала приостановите текущую загрузку"));
+                        break;
+                    }
+                    remaining -= existing.total - existing.offset();
+                }
+                if (job.active() && job.total - job.done > remaining)
+                    job.stopped(new IOException("Недостаточно места для модели и рабочего запаса"));
+            }
+            jobs.put(job.id, job);
+            if (jobs.size() > 100) {
+                for (Iterator<Job> it = jobs.values().iterator(); it.hasNext();) {
+                    if (!it.next().active()) {
+                        it.remove();
+                        break;
+                    }
+                }
+            }
+        }
+
+        synchronized Job claim(long now) {
+            int running = 0;
+            Job first = null;
+            for (Job job : jobs.values()) {
+                if (!job.active()) continue;
+                if (!job.state.equals("queued")) running++;
+                else if (first == null) first = job;
+            }
+            if (first == null || running >= PARALLEL) return null;
+            first.state = "downloading";
+            first.stage = "Подготавливаем загрузку";
+            first.deadline = now + LIMIT;
+            return first;
+        }
+
+        synchronized void pause(String id) {
+            for (Job job : jobs.values()) {
+                if (!job.active() || id != null && !id.isEmpty() && !job.id.equals(id)) continue;
+                job.paused = true;
+                // A running worker retains its slot and file ownership until it unwinds.
+                if (job.state.equals("queued")) job.stopped(new InterruptedException());
+                else job.transfer.cancel();
+            }
+        }
+
+        synchronized boolean progress(Job job, long done, String stage) {
+            if (job.paused || jobs.get(job.id) != job || !job.active()) return false;
+            String state = "Проверяем файл".equals(stage) ? "verifying" : "downloading";
+            boolean changed = !state.equals(job.state);
+            job.state = state;
+            job.stage = stage;
+            job.done = done;
+            return changed;
+        }
+
+        synchronized void finish(Job job, Exception failure) {
+            if (jobs.get(job.id) != job) return;
+            if (failure == null) {
+                job.state = "done";
+                job.stage = "Модель готова. Выберите её в настройках";
+                job.done = job.total;
+            } else job.stopped(failure);
+        }
+
+        synchronized Totals totals() {
+            Totals totals = new Totals();
+            for (Job job : jobs.values()) {
+                if (!job.active()) continue;
+                totals.count++;
+                totals.done += job.done;
+                totals.total += job.total;
+                if (job.state.equals("queued")) totals.waiting++;
+                else if (totals.stage == null) totals.stage = job.stage;
+            }
+            return totals;
+        }
+    }
+
+    static final class Totals {
+        int count, waiting;
+        long done, total;
+        String stage;
     }
 
     private static File stateFile(Context c) {
         return new File(c.getFilesDir(), "model-downloads/job.json");
     }
 
+    static JSONArray snapshots(Context c) throws JSONException {
+        transfers.load(stateFile(c));
+        return transfers.rows();
+    }
+
+    static JSONObject primary(JSONArray rows) throws JSONException {
+        JSONObject last = new JSONObject().put("active", false).put("state", "idle");
+        for (int i = 0; i < rows.length(); i++) {
+            last = rows.getJSONObject(i);
+            if (last.optBoolean("active")) break;
+        }
+        return last;
+    }
+
     public static JSONObject snapshot(Context c) throws Exception {
-        Job current = active.get();
-        if (current != null) return current.status.json(current.id);
-        File file = stateFile(c);
-        if (file.isFile())
-            try (InputStream in = new FileInputStream(file)) {
-                JSONObject stored =
-                        new JSONObject(
-                                new String(ModelCatalog.read(in, 16384), StandardCharsets.UTF_8));
-                stored.put("active", false);
-                String state = stored.optString("state");
-                if ("downloading".equals(state) || "verifying".equals(state))
-                    stored.put("state", "paused").put("stage", "Можно продолжить загрузку");
-                return stored;
-            } catch (IOException | JSONException ignored) {
-                // The resumable offset comes from the .part file, never from the progress label.
-            }
-        return new JSONObject().put("active", false).put("state", "idle");
+        return primary(snapshots(c));
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null || PAUSE.equals(intent.getAction())) {
-            if (job != null) job.pause();
-            else stopSelfResult(startId);
-            return START_NOT_STICKY;
+        String id = intent == null ? null : intent.getStringExtra("id");
+        boolean pause = intent == null || PAUSE.equals(intent.getAction());
+        boolean start = !pause && START.equals(intent.getAction()) && id != null
+                && id.matches("[a-z0-9_-]{1,64}") && GateSession.isOpen();
+        if (!foreground) {
+            if (!start || closed) {
+                stopSelfResult(startId);
+                return START_NOT_STICKY;
+            }
+            try {
+                getSystemService(NotificationManager.class).createNotificationChannel(
+                        new NotificationChannel("models", I18n.t("Загрузка моделей"),
+                                NotificationManager.IMPORTANCE_LOW));
+                startForeground(NOTICE, notification(new Totals()));
+                foreground = true;
+            } catch (RuntimeException denied) {
+                stopSelfResult(startId);
+                return START_NOT_STICKY;
+            }
         }
-        if (job != null) return START_NOT_STICKY;
-        String id = intent.getStringExtra("id");
-        if (!START.equals(intent.getAction()) || id == null || !GateSession.isOpen()) {
-            stopSelfResult(startId);
-            return START_NOT_STICKY;
-        }
-        Job run = new Job(id);
-        if (!active.compareAndSet(null, run)) {
-            stopSelfResult(startId);
-            return START_NOT_STICKY;
-        }
-        job = run;
-        try {
-            getSystemService(NotificationManager.class)
-                    .createNotificationChannel(
-                            new NotificationChannel(
-                                    "models",
-                                    I18n.t("Загрузка моделей"),
-                                    NotificationManager.IMPORTANCE_LOW));
-            startForeground(NOTICE, notification(run.status));
-            executor.execute(() -> download(run));
-        } catch (RuntimeException denied) {
-            active.compareAndSet(run, null);
-            job = null;
-            stopSelfResult(startId);
-        }
+        control.execute(() -> {
+            if (closed) return;
+            owner = this;
+            lastStart = startId;
+            transfers.load(stateFile(this));
+            if (pause) transfers.pause(id);
+            else if (start && !transfers.active(id)) enqueue(id);
+            update(true);
+        });
         return START_NOT_STICKY;
     }
 
-    private void download(Job run) {
-        PowerManager.WakeLock wake = null;
+    private void enqueue(String id) {
         try {
-            run.check();
             CatalogRepository repo = new CatalogRepository(this);
-            ModelCatalog.Entry entry = repo.load().find(run.id);
+            ModelCatalog.Entry entry = repo.load().find(id);
             if (entry.minAppCode > DistributionConfig.code(this))
                 throw new IOException("Обновите Pocket для этой модели");
             if (!CatalogRepository.capacity(MemorySnapshot.capture(this)).compatible(entry))
                 throw new IOException("Для этой модели недостаточно оперативной памяти");
+            if (repo.installed(entry)) return;
             File part = repo.partial(entry);
-            run.status =
-                    new Status("downloading", run.status.stage, "", part.length(), entry.bytes);
-            persist(run);
-            wake =
-                    getSystemService(PowerManager.class)
-                            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Pocket:ModelDownload");
+            transfers.add(new Job(id, entry, part), part.getParentFile().getUsableSpace());
+        } catch (Exception error) {
+            Job failed = new Job(id, null, null);
+            failed.stopped(error);
+            transfers.add(failed, 0);
+        }
+    }
+
+    private static void update(boolean transition) {
+        ModelDownloadService service = owner;
+        if (service == null || service.closed) {
+            if (transition) transfers.save();
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        Job next;
+        while ((next = transfers.claim(now)) != null) {
+            Job run = next;
+            workers.execute(() -> service.download(run));
+        }
+        if (transition || now >= service.nextSave) {
+            service.nextSave = now + 5000;
+            transfers.save();
+        }
+        Totals totals = transfers.totals();
+        int startId = service.lastStart;
+        service.main.post(() -> {
+            if (service.closed) return;
+            if (totals.count > 0) {
+                service.getSystemService(NotificationManager.class)
+                        .notify(NOTICE, service.notification(totals));
+            } else if (service.stopSelfResult(startId)) {
+                service.stopForeground(STOP_FOREGROUND_REMOVE);
+                service.foreground = false;
+            }
+        });
+    }
+
+    private void download(Job run) {
+        PowerManager.WakeLock wake = null;
+        Exception failure = null;
+        try {
+            run.check();
+            CatalogRepository repo = new CatalogRepository(this);
+            ModelCatalog.Entry entry = run.entry;
+            wake = getSystemService(PowerManager.class)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Pocket:ModelDownload");
             wake.acquire(LIMIT);
             run.transfer.transfer(
-                    entry.url,
-                    entry.bytes,
-                    entry.sha256,
-                    part,
-                    repo.target(entry),
-                    (n, t, s) -> progress(run, n, t, s),
+                    entry.url, entry.bytes, entry.sha256, run.part, repo.target(entry),
+                    (n, t, s) -> control.execute(() -> update(transfers.progress(run, n, s))),
                     run::check,
                     candidate -> {
                         if (!GgufReader.read(candidate).architecture().equals(entry.architecture))
                             throw new IOException("Неподдерживаемая архитектура модели");
                     });
             repo.markInstalled(entry);
-            run.status =
-                    new Status(
-                            "done",
-                            "Модель готова. Выберите её в настройках",
-                            "",
-                            entry.bytes,
-                            entry.bytes);
         } catch (Exception e) {
-            boolean paused = run.paused || e instanceof InterruptedException;
-            String error = e.getMessage();
-            // Provider errors may contain transient redirect URLs.
-            if (error == null || error.contains("://") || error.length() > 512)
-                error = "Проверьте сеть и повторите загрузку";
-            Status last = run.status;
-            run.status =
-                    new Status(
-                            paused ? "paused" : "error",
-                            paused ? "Можно продолжить загрузку" : "Загрузка остановлена",
-                            paused ? "" : error,
-                            last.done,
-                            last.total);
+            failure = e;
         } finally {
+            Exception result = failure;
             try {
-                persist(run);
-            } finally {
                 if (wake != null && wake.isHeld()) wake.release();
-                main.post(
-                        () -> {
-                            active.compareAndSet(run, null);
-                            if (job != run) return;
-                            job = null;
-                            stopForeground(STOP_FOREGROUND_REMOVE);
-                            stopSelf();
-                        });
+            } finally {
+                control.execute(() -> {
+                    transfers.finish(run, result);
+                    update(true);
+                });
             }
         }
     }
 
-    private void progress(Job run, long done, long total, String stage) {
-        String state = "Проверяем файл".equals(stage) ? "verifying" : "downloading";
-        boolean transition = !state.equals(run.status.state);
-        run.status = new Status(state, stage, "", done, total);
-        // Notification/UI still receive half-second updates. Avoid fsync per update.
-        if (transition || SystemClock.elapsedRealtime() >= run.nextSave) persist(run);
-        if (!run.paused)
-            getSystemService(NotificationManager.class).notify(NOTICE, notification(run.status));
-    }
-
-    private void persist(Job run) {
-        run.nextSave = SystemClock.elapsedRealtime() + 5000;
-        try {
-            CatalogRepository.write(
-                    stateFile(this),
-                    run.status.json(run.id).toString().getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) {
-            // A failed progress write must not invalidate an intact transfer.
-        }
-    }
-
-    private Notification notification(Status status) {
+    private Notification notification(Totals totals) {
         Intent open = new Intent(this, VoiceActivity.class).putExtra("screen", "settings");
-        PendingIntent content =
-                PendingIntent.getActivity(
-                        this,
-                        NOTICE,
-                        open,
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        PendingIntent pause =
-                PendingIntent.getService(
-                        this,
-                        NOTICE + 1,
-                        new Intent(this, ModelDownloadService.class).setAction(PAUSE),
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        long done = status.done, total = status.total;
+        PendingIntent content = PendingIntent.getActivity(
+                this, NOTICE, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent pause = PendingIntent.getService(
+                this, NOTICE + 1, new Intent(this, ModelDownloadService.class).setAction(PAUSE),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        long done = totals.done, total = totals.total;
+        String stage = totals.stage == null ? "Подготавливаем загрузку" : totals.stage;
         String units = I18n.language().equals("en") ? " MB" : " МБ";
+        String title = I18n.t("Загрузка моделей") + (totals.count > 1
+                ? " · " + (totals.count - totals.waiting) + " / " + totals.count : "");
         return new Notification.Builder(this, "models")
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle(I18n.t("Pocket · модель"))
-                .setContentText(
-                        I18n.status(status.stage)
-                                + (total > 0
-                                        ? " · " + done / 1048576 + " / " + total / 1048576 + units
-                                        : ""))
+                .setContentTitle(title)
+                .setContentText(I18n.status(stage) + (total > 0
+                        ? " · " + done / 1048576 + " / " + total / 1048576 + units : ""))
                 .setContentIntent(content)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setProgress(
-                        100,
-                        total > 0 ? (int) Math.min(100, done * 100 / total) : 0,
-                        total <= 0 || status.state.equals("verifying"))
-                .addAction(
-                        new Notification.Action.Builder(null, I18n.t("Приостановить"), pause)
-                                .build())
+                .setProgress(100, total > 0 ? (int) Math.min(100, done * 100 / total) : 0,
+                        total <= 0 || done == total)
+                .addAction(new Notification.Action.Builder(null, I18n.t("Приостановить всё"), pause).build())
                 .build();
+    }
+
+    private void closeTransfers() {
+        if (closed) return;
+        closed = true;
+        control.execute(() -> {
+            if (owner != this) return;
+            owner = null;
+            transfers.pause(null);
+            transfers.save();
+        });
     }
 
     @Override
     public void onDestroy() {
-        if (job != null) job.pause();
-        job = null;
-        executor.shutdown();
+        closeTransfers();
         super.onDestroy();
     }
 
     @Override
     public void onTimeout(int startId, int fgsType) {
-        if (job != null) job.pause();
+        closeTransfers();
+        stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
 

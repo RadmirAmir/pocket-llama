@@ -437,7 +437,8 @@ public final class PhotoActivity extends dev.pocketllama.security.SecureActivity
         String document = target;
         try {
             GateSession.requireOpen(epoch);
-            if (document.isEmpty()) document = docs.create();
+            if (document.isEmpty())
+                document = new DocumentStore(this, OcrModels.selected(this)).create();
             else idle(document);
             new PageImporter(
                             this,

@@ -14,6 +14,9 @@ import android.widget.FrameLayout;
 import dev.pocketllama.*;
 import dev.pocketllama.core.*;
 import dev.pocketllama.photo.PhotoStore;
+import dev.pocketllama.photo.OcrModels;
+import dev.pocketllama.rag.RagAssets;
+import dev.pocketllama.rag.RagManager;
 import dev.pocketllama.security.AudioSource;
 import dev.pocketllama.security.GateSession;
 import dev.pocketllama.security.Vault;
@@ -51,6 +54,9 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private boolean pendingBoot, reporting, isPlay = true;
     private Exception bootFailure;
     private JSONObject pendingLinkedVideo;
+    private volatile RagManager embeddingTask;
+    private volatile JSONObject embeddingProgress;
+    private final ExecutorService embeddings = Executors.newSingleThreadExecutor();
     private long audioVersion;
 
     // The recorder notifies us of transitions. Only sample the changing waveform or playback head.
@@ -432,6 +438,42 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 jobs.summarize(
                         id, a.optBoolean("restart"), a.optBoolean(SummaryService.HIGHLIGHTS));
                 break;
+            case "config":
+                JSONObject settings = models.handle(action, a);
+                if (a.optBoolean("modelHub")) {
+                    // Avoid touching OCR or embedding state on library, player and video reads.
+                    try {
+                        settings.put("ocr", OcrModels.status(this));
+                    } catch (Exception e) {
+                        settings.put("ocr", object("unavailable", true));
+                    }
+                    try {
+                        JSONObject search = RagManager.modelStatus(this);
+                        JSONObject progress = embeddingProgress;
+                        if (embeddingTask != null && progress != null)
+                            search.put("progress", progress).put("working", true);
+                        settings.put("embedding", search);
+                    } catch (Exception e) {
+                        settings.put("embedding", object("unavailable", true));
+                    }
+                }
+                return settings;
+            case "ocrInstall":
+                requireVisible();
+                if (!Boolean.TRUE.equals(a.opt("confirmed"))) throw new SecurityException();
+                OcrModels.install(this, id);
+                break;
+            case "ocrCancel":
+                OcrModels.cancel(id);
+                break;
+            case "ocrSelect":
+                requireVisible();
+                OcrModels.select(this, id);
+                break;
+            case "ocrRemove":
+                requireVisible();
+                OcrModels.remove(this, id);
+                break;
             case "videoRoute":
                 return object("download", PlayVideoPolicy.canDownload(VideoUrl.parse(a.getString("url"))));
             case "importVideo":
@@ -590,10 +632,29 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                                     a.optBoolean("projector") ? 13 : 12);
                         });
                 return;
+            case "ocrSource":
+                prepare(request, () -> OcrModels.source(id), this::openUrl);
+                return;
+            case "embeddingSource":
+                prepare(request, () -> RagManager.modelStatus(this).getString("downloadSource"), this::openUrl);
+                return;
+            case "embeddingDownload":
+            case "embeddingImport":
+                prepare(request, () -> RagAssets.terms(this),
+                        terms -> embeddingTerms(terms, "embeddingImport".equals(action)));
+                return;
+            case "embeddingRemove":
+                startEmbedding("remove", null);
+                break;
+            case "embeddingCancel":
+                RagManager task = embeddingTask;
+                if (task != null) task.cancel();
+                break;
             case "pauseModelDownload":
                 startService(
                         new Intent(this, dev.pocketllama.models.ModelDownloadService.class)
-                                .setAction(dev.pocketllama.models.ModelDownloadService.PAUSE));
+                                .setAction(dev.pocketllama.models.ModelDownloadService.PAUSE)
+                        .putExtra("id", id));
                 break;
             case "stopServer":
                 startService(
@@ -659,6 +720,66 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 return;
         }
         reply(request, object("ok", true));
+    }
+
+    private void embeddingTerms(String terms, boolean importing) {
+        long epoch = GateSession.epoch();
+        android.widget.TextView text = new android.widget.TextView(this);
+        text.setText(terms);
+        text.setTextSize(14);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        text.setPadding(pad, pad, pad, pad);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(text);
+        showSecureDialog(new android.app.AlertDialog.Builder(this)
+                .setTitle(I18n.t("EmbeddingGemma · условия модели"))
+                .setView(scroll)
+                .setNegativeButton(I18n.t("Отмена"), null)
+                .setPositiveButton(importing ? I18n.t("Принять и выбрать файл") : I18n.t("Принять и скачать"),
+                        (dialog, which) -> {
+                            if (!visible() || !GateSession.accepts(epoch)) return;
+                            try {
+                                if (importing) startActivityForResult(
+                                        new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                                .setType("*/*"), 16);
+                                else startEmbedding("download", null);
+                            } catch (Exception e) { error(e); }
+                        }).create());
+    }
+
+    private void startEmbedding(String mode, Uri uri) throws IOException {
+        if (embeddingTask != null || RagManager.busy())
+            throw new IOException(I18n.t("База знаний уже обновляется"));
+        long epoch = GateSession.epoch();
+        RagManager task = new RagManager(this,
+                () -> {
+                    if (destroyed || !GateSession.accepts(epoch)) throw new InterruptedException();
+                },
+                progress -> embeddingProgress = progress);
+        embeddingProgress = object("stage", mode, "done", 0, "total", -1);
+        embeddingTask = task;
+        emit("configChanged", new JSONObject());
+        embeddings.execute(() -> {
+            try {
+                GateSession.requireOpen(epoch);
+                if ("remove".equals(mode)) task.removeModel();
+                else {
+                    RagAssets.accept(this);
+                    if ("download".equals(mode)) task.download();
+                    else task.importModel(uri);
+                }
+                if (GateSession.accepts(epoch))
+                    emit("toast", object("message", "remove".equals(mode)
+                            ? I18n.t("Модель удалена") : I18n.t("Модель поиска готова")));
+            } catch (Exception e) {
+                if (GateSession.accepts(epoch) && !(e instanceof InterruptedException)) error(e);
+            } finally {
+                embeddingProgress = null;
+                embeddingTask = null;
+                if (GateSession.accepts(epoch)) emit("configChanged", new JSONObject());
+            }
+        });
     }
 
     private void openUrl(String url) {
@@ -1039,6 +1160,12 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         Uri uri = data.getData();
         long epoch = GateSession.epoch();
         switch (request) {
+            case 16:
+                try {
+                    if (!"content".equals(uri.getScheme())) throw new IOException(I18n.t("Не удалось открыть файл"));
+                    startEmbedding("import", uri);
+                } catch (Exception e) { error(e); }
+                break;
             case 15:
                 if (isPlay) files.execute(() -> exportSearchSources(epoch, uri));
                 break;
@@ -1291,6 +1418,9 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                     if (store != null) store.close();
                 });
         io.shutdown();
+        RagManager task = embeddingTask;
+        if (task != null) task.cancel();
+        embeddings.shutdown();
         files.shutdown();
         if (web != null) {
             web.removeJavascriptInterface("Studio");

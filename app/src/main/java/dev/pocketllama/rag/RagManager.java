@@ -2,6 +2,8 @@ package dev.pocketllama.rag;
 
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
+import android.os.CancellationSignal;
 import android.os.PowerManager;
 import android.os.SystemClock;
 
@@ -32,6 +34,8 @@ public final class RagManager {
     private final Progress progress;
     private volatile RagRuntime runtime;
     private volatile VerifiedDownload download;
+    private final CancellationSignal importCancellation = new CancellationSignal();
+    private File activeModel;
     private volatile boolean cancelled, closed;
     private ModelLease lease;
     private boolean returnChat;
@@ -111,11 +115,17 @@ public final class RagManager {
                         .put("detail", I18n.t(detail)));
     }
 
-    private RagRuntime engine() throws Exception {
+    private RagStore openIndex() throws Exception {
+        // Hold one model identity for both the vector store and the whole embedding session.
+        RagAssets assets = new RagAssets(context);
+        activeModel = assets.verified(this::check);
+        return new RagStore(context, assets.selected.version);
+    }
+
+    private RagRuntime engine(File model) throws Exception {
         check();
         if (runtime != null) return runtime;
         stage("prepare", "Подготавливаю локальный поиск…");
-        File model = new RagAssets(context).verified(this::check);
         returnChat = InferenceService.exists || RuntimeState.active;
         if (returnChat) {
             context.startService(
@@ -142,18 +152,17 @@ public final class RagManager {
     private final RagStore.Embedder embed =
             new RagStore.Embedder() {
                 public float[] document(String title, String text) throws Exception {
-                    return engine().embed(RagText.documentPrompt(title, text));
+                    return engine(activeModel).embed(RagText.documentPrompt(title, text));
                 }
 
                 public float[] query(String text) throws Exception {
-                    return engine().embed(RagText.queryPrompt(text));
+                    return engine(activeModel).embed(RagText.queryPrompt(text));
                 }
             };
 
     public JSONObject search(String query, int limit, String type) throws Exception {
         begin();
-        try (RagStore index = new RagStore(context)) {
-            new RagAssets(context).verified(this::check);
+        try (RagStore index = openIndex()) {
             RagSources reader = new RagSources(context, this::check);
             sync(index, reader);
             stage("search", "Ищу в личной базе знаний…");
@@ -174,8 +183,7 @@ public final class RagManager {
 
     public void build() throws Exception {
         begin();
-        try (RagStore index = new RagStore(context)) {
-            new RagAssets(context).verified(this::check);
+        try (RagStore index = openIndex()) {
             sync(index, new RagSources(context, this::check));
         } finally {
             finish();
@@ -212,17 +220,42 @@ public final class RagManager {
             new RagAssets(context)
                     .download(
                             download,
-                            (done, total, stage) -> {
-                                check();
-                                progress.update(
-                                        new JSONObject()
-                                                .put("working", true)
-                                                .put("stage", "download")
-                                                .put("detail", I18n.t(stage))
-                                                .put("done", done)
-                                                .put("total", total));
-                            },
+                            (done, total, detail) -> transferProgress("download", detail, done, total),
                             this::check);
+        } finally {
+            finish();
+        }
+    }
+
+    private void transferProgress(String stage, String detail, long done, long total) throws Exception {
+        check();
+        progress.update(state(stage, detail).put("done", done).put("total", total));
+    }
+
+    public void importModel(Uri uri) throws Exception {
+        begin();
+        try {
+            new RagAssets(context).importModel(
+                    uri, importCancellation,
+                    (done, total) -> transferProgress("import", "Импорт модели поиска", done, total),
+                    this::check,
+                    candidate -> engine(candidate).embed(RagText.queryPrompt("Pocket Llama")));
+        } finally {
+            finish();
+        }
+    }
+
+    public void removeModel() throws Exception {
+        begin();
+        try {
+            RagAssets assets = new RagAssets(context);
+            if (new File(Vault.root(context), "knowledge.db").isFile()) {
+                try (RagStore store = new RagStore(context)) {
+                    store.clear();
+                }
+            }
+            check();
+            assets.remove();
         } finally {
             finish();
         }
@@ -230,7 +263,7 @@ public final class RagManager {
 
     public void clear() throws Exception {
         begin();
-        try (RagStore store = new RagStore(context)) {
+        try (RagStore store = new RagStore(context, new RagAssets(context).selected.version)) {
             store.clear();
         } finally {
             finish();
@@ -239,6 +272,7 @@ public final class RagManager {
 
     public void cancel() {
         cancelled = true;
+        importCancellation.cancel();
         RagRuntime r = runtime;
         if (r != null) r.cancel();
         VerifiedDownload d = download;
@@ -297,17 +331,20 @@ public final class RagManager {
         return j;
     }
 
+    /** Settings polling only reads model metadata, never opens or scans the knowledge database. */
+    public static JSONObject modelStatus(Context context) throws Exception {
+        return new RagAssets(context).status().put("working", busy());
+    }
+
     public static JSONObject status(Context context) throws Exception {
         RagAssets assets = new RagAssets(context);
         JSONObject status =
-                new JSONObject()
+                assets.status()
                         .put("working", busy())
-                        .put("modelReady", assets.ready())
-                        .put("modelBytes", assets.model.getLong("bytes"))
                         .put("sources", 0)
                         .put("passages", 0);
-        if (new File(Vault.root(context), "knowledge.db").isFile())
-            try (RagStore store = new RagStore(context)) {
+        if (status.getBoolean("modelReady") && new File(Vault.root(context), "knowledge.db").isFile())
+            try (RagStore store = new RagStore(context, assets.selected.version)) {
                 JSONObject counts = store.status();
                 status.put("sources", counts.getInt("sources"))
                         .put("passages", counts.getInt("passages"));

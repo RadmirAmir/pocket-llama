@@ -70,7 +70,7 @@ On Windows or a host without Gradle, the SDK path can package the same release J
 python3 scripts/prepare-distribution.py --channel play --without-surya
 python3 scripts/build-play-bundle.py --sdk "$ANDROID_HOME" --bundletool build/tools/bundletool.jar --sign
 python3 scripts/test-play-delivery.py --bundletool build/tools/bundletool.jar \
-  --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2" artifacts/PocketLlama-4.1.0-play.aab
+  --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2" artifacts/PocketLlama-4.1.3-play.aab
 ```
 
 An unsigned bundle is for structural validation. Upload requires the publisher's signing setup and the remaining checks in [RELEASE.md](RELEASE.md).

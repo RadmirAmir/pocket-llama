@@ -12,7 +12,9 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 public final class CatalogRepository {
@@ -137,11 +139,25 @@ public final class CatalogRepository {
         ModelCatalog.Memory current = capacity(memory);
         Set<String> withSpace = new HashSet<>();
         long free = new StatFs(root().getPath()).getAvailableBytes();
+        JSONArray downloads = ModelDownloadService.snapshots(context);
+        Map<String, JSONObject> jobs = new HashMap<>();
+        long available = free - VerifiedDownload.RESERVE;
+        for (int i = 0; i < downloads.length(); i++) {
+            JSONObject job = downloads.getJSONObject(i);
+            jobs.put(job.getString("id"), job);
+            if (job.optBoolean("active")) available -= job.optLong("total") - job.optLong("done");
+        }
         JSONArray entries = new JSONArray();
         for (ModelCatalog.Entry e : catalog.entries) {
             boolean installed = installed(e);
-            long partial = Math.min(e.bytes, partial(e).length());
-            boolean hasSpace = installed || free >= e.bytes - partial + 256L * 1024 * 1024;
+            long partial = partial(e).length();
+            if (partial > e.bytes) partial = 0;
+            JSONObject job = jobs.get(e.id);
+            boolean active = job != null && job.optBoolean("active");
+            // A power loss can leave a checkpoint newer than its throttled progress label.
+            if (job != null && !active && !"done".equals(job.optString("state")))
+                job.put("done", partial).put("total", e.bytes);
+            boolean hasSpace = installed || active || available >= e.bytes - partial;
             if (hasSpace) withSpace.add(e.id);
             String warning =
                     e.minAppCode > code
@@ -179,7 +195,8 @@ public final class CatalogRepository {
         return new JSONObject()
                 .put("revision", catalog.revision)
                 .put("models", entries)
-                .put("download", ModelDownloadService.snapshot(context))
+                .put("downloads", downloads)
+                .put("download", ModelDownloadService.primary(downloads))
                 .put("freeBytes", free)
                 .put(
                         "refreshAvailable",

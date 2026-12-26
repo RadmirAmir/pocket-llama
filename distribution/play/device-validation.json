@@ -1,5 +1,5 @@
 {
-  "release": "4.1.2",
+  "release": "4.1.3",
   "approved": false,
   "devices": [],
   "requiredCases": [
@@ -28,7 +28,10 @@
     "search-explicit-consent-revoke-on-lock-news-links",
     "play-video-https-redirect-rights-cancel-and-resume",
     "incoming-link-locked-no-autostart-linked-local-file",
-    "agpl-export-without-internet"
+    "agpl-export-without-internet",
+    "models-settings-sources-ocr-install-switch-and-delete",
+    "embeddinggemma-gguf-import-reject-wrong-model-and-reindex",
+    "concurrent-model-downloads-pause-resume-storage-pressure"
   ],
   "note": "Physical device acceptance pending. Record the model, chipset, physical RAM, Android version, exact tested build, observed cases, limits and regressions in devices. Host and emulator results are separate."
 }

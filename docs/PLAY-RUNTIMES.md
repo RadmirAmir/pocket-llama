@@ -1,4 +1,4 @@
-# Video and web search runtimes in Pocket Llama 4.1.2 (49)
+# Video and web search runtimes in Pocket Llama 4.1.3 (50)
 
 The [Google Play profile](../distribution/play/profile.json) for `dev.pocketllama` includes a link importer and optional web search. Both run in child processes on the device. Network requests go directly to external services. Local audio import and personal knowledge search remain separate features.
 
@@ -8,6 +8,12 @@ The [Google Play profile](../distribution/play/profile.json) for `dev.pocketllam
 * Turn on web search in chat after the disclosure. While enabled, the model can issue multiple searches. There is no automatic upload of whole conversations or attachments. Queries can contain private details from messages, documents or personal knowledge. Disabling search stops the current search. The [Play worker](../distribution/play/search/server.py) uses a private, authenticated loopback connection to the Android client. Its engine cache is in memory. The chat can retain returned excerpts and links.
 * Open component licenses and export [search source](PLAY-SEARCH-SOURCES.md) from Settings without enabling search or connecting to the internet.
 
+## On-device models
+
+[Settings → Models](PLAY-MODELS-RU.md) manages chat, scanner and Personal knowledge models independently of the Python workers. Up to two chat models download at once. Scanner and embedding downloads run separately. Confirming a chat and scanner kit requests only the missing components. Personal knowledge searches a local index using EmbeddingGemma 300M. Downloading or importing that model requires accepting its specific [terms and restrictions](PLAY-MODEL-LICENSES.md#optional-downloads). None of these actions enables web search.
+
+The app treats weights and configuration files as data. It uses the bundled inference engines. Verify downloads against the signed chat catalog or the scanner and embedding file records. A user-supplied GGUF needs separate compatibility and rights checks.
+
 ## External services
 
 | Operation | Requests and redistribution checks |
@@ -15,6 +21,7 @@ The [Google Play profile](../distribution/play/profile.json) for `dev.pocketllam
 | General search | Send the generated query to [Wiby](https://wiby.me/json/) and the selected language edition of [Wikipedia](https://www.mediawiki.org/wiki/API:Search). Wiby requires a link to [wiby.me](https://wiby.me/) with results. For Wikipedia excerpts preserve the article link, credit and applicable license, normally [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Identify edited excerpts. Follow [Wikimedia terms](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use) and [API guidelines](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_API_Usage_Guidelines). |
 | News search | Send the query to the [GDELT DOC API](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/). If no usable results return, query [Hacker News through Algolia](https://hn.algolia.com/api) and fetch the Russian or English daily Wikipedia feed in parallel. Only the date and language identify the requested feed. Topic matching for that feed runs locally. Preserve article links and distinguish headline-only results. |
 | Media inspection and transfer | The chosen source, redirect targets and media delivery hosts can see the IP address and URL requested from each host, including query parameters. A source can receive multiple requests. Do not use private access links in demonstrations. |
+| Optional model downloads | Hugging Face and its delivery providers see the requested file URLs, IP address and request headers, including when a transfer resumes. Opening a source link visits an external site. A cloud file provider can also receive requests when the user imports a file through Android. See [Hugging Face privacy](https://huggingface.co/privacy). |
 
 The [Play device and network policy](https://support.google.com/googleplay/android-developer/answer/16559646?hl=en) restricts downloading executable code outside Google Play, self-updating and accessing services in violation of their terms. Its limited interpreter exception does not authorize use of a particular service. The [YouTube terms](https://www.youtube.com/t/terms) restrict downloads and automated access separately. A user's permission to transcribe a recording does not establish permission for either. See also [Google Play intellectual property rules](https://support.google.com/googleplay/android-developer/answer/9888072?hl=en). Local encryption of the downloaded audio would not resolve those rights.
 
@@ -24,7 +31,7 @@ The [Play device and network policy](https://support.google.com/googleplay/andro
 2. Verify the [Python recipe](PLAY-PYTHON.md) and [notices](../notices/Play-Python.txt). The filtered ZIP contains 108 ARM64 ELF files and the certifi 2026.7.22 root set. It drops GNU Readline, History, GDBM, their extensions, Mutagen and the QuickJS static archive. Keep the [video notice](../notices/Play-Video.txt) for the unmodified zipimport archive, including EJS and its ISC and MIT dependencies. These files remain in the ZIP even though Play executes no solver scripts.
 3. Verify [SearXNG's license](../notices/SearXNG-AGPL-3.0.txt), [search notice](../notices/Play-Search.txt) and [source lock](../distribution/play/search-sources.lock.json). Extract `assets/search/search-source.zip` from the delivered base and compare it with an offline export. Run `python scripts/play_search_sources.py --verify PATH` and follow the [rebuild instructions](PLAY-SEARCH-SOURCES.md). Preserve the unchanged [fastText model credit and CC BY-SA 3.0 terms](https://fasttext.cc/docs/en/language-identification.html). Review AGPL scope and source availability before distribution.
 4. On a clean install and upgrade, verify that no legacy worker or pending job can bypass the new permissions. Exercise refusal, cancellation, retry, local file attachment and search disabled. Inspect outbound requests with synthetic data. No runtime may install packages, fetch executable updates or load a script supplied by a site. Confirm that older recordings remain accessible.
-5. Match the on-device [Russian](../distribution/play/policy/ru.txt) and [English](../distribution/play/policy/en.txt) privacy notices to outbound traffic and the listing. The current 4.1.2 revision is local. The [existing public policy page](https://pocket-llama-privacy.sacredjewel4.chatgpt.site/privacy) still needs the revised text before distribution. See the [Play Console checklist](PLAY-CONSOLE-RU.md).
+5. Match the on-device [Russian](../distribution/play/policy/ru.txt) and [English](../distribution/play/policy/en.txt) privacy notices to outbound traffic and the listing. The current 4.1.3 revision is local. The [existing public policy page](https://pocket-llama-privacy.sacredjewel4.chatgpt.site/privacy) still needs the revised text before distribution. See the [Play Console checklist](PLAY-CONSOLE-RU.md).
 
 ## Original video inputs and other editions
 

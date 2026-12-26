@@ -1,4 +1,4 @@
-# Pocket Llama 4.1.2 · Google Play listing draft
+# Pocket Llama 4.1.3 · Google Play listing draft
 
 ## App name
 
@@ -34,9 +34,13 @@ Photograph a page or open a PDF. The built-in scanner reads English and Russian.
 
 Take notes and chat
 
-Jot down ideas, pin important notes and search their full text. For chat and detailed summaries, download a model from the catalog or import a compatible GGUF file. After setup, chat works offline. Enable Personal knowledge for answers with links to notes, transcripts and scans. This tool needs a separate search model.
+Jot down ideas, pin important notes and search their full text. Once you install a language model, chat and detailed summaries work offline. Enable Personal knowledge for answers with links to notes, transcripts and scans.
 
 For a question that needs online sources, enable web search in chat. While it’s on, the model can send search queries to external providers. They see your IP address. Queries can include details from your chat, files and personal knowledge. Turn search off for private conversations. Check the linked sources before relying on an answer.
+
+Choose your models
+
+In Settings → Models, check free space, sources and licenses. Download a chat and scanner kit or choose models individually. Up to two chat models can download at once. Others wait in a queue. You can pause and resume downloads or import your own compatible GGUF for chat. Personal knowledge uses EmbeddingGemma 300M. Separate Gemma terms apply when you download or import this model.
 
 Privacy and connectivity
 
@@ -48,15 +52,15 @@ Settings includes component licenses and a free offline ZIP export of the source
 
 You need Android 10 or later with a 64-bit ARM operating system. Speech and scanning models are included in the initial download. Allow extra space for installation, optional models and personal files.
 
-## What’s new in 4.1.2
+## What’s new in 4.1.3
 
-Search the web from chat after reviewing which services will receive your queries. Import audio from supported links with permission or attach a local file to its source. Find component licenses and export the web search source code in Settings.
+The new Models section in Settings brings together chat and scanner kits, Personal knowledge setup and imports of your own files. Two chat models can download at the same time. You can pause one download or the entire chat queue and resume each model separately.
 
 ---
 
 ## Before publication · internal checklist
 
 - The publisher is Radmir Amirov. Use [neftesputnik@gmail.com](mailto:neftesputnik@gmail.com) for support. On a test phone, verify the [privacy policy](https://pocket-llama-privacy.sacredjewel4.chatgpt.site/privacy) and test the [report receiver](https://pocket-llama-privacy.sacredjewel4.chatgpt.site/v1/flags) through the app. Enter only the policy page in the Play Console privacy policy field.
-- Match the listing and sample screenshots to installed `dev.pocketllama` 4.1.2 (49). Follow the [Play Console checklist in Russian](PLAY-CONSOLE-RU.md) and [physical phone checks](RELEASE.md#acceptance-before-production).
-- The revised 4.1.2 policy is local only. Before distribution, update the existing public page with both languages and confirm the disclosures match the installed app. Verify the report receiver. Test the payload, review procedure, retention, voice consent and generation safeguards before release.
+- Match the listing and sample screenshots to installed `dev.pocketllama` 4.1.3 (50). Follow the [Play Console checklist in Russian](PLAY-CONSOLE-RU.md) and [physical phone checks](RELEASE.md#acceptance-before-production).
+- The revised 4.1.3 policy is local only. Before distribution, update the existing public page with both languages and confirm the disclosures match the installed app. Verify the report receiver. Test the payload, review procedure, retention, voice consent and generation safeguards before release.
 - Copy only the contents of the first four sections into Play Console. [Google Play’s listing limits](https://support.google.com/googleplay/android-developer/answer/9859152?hl=en) are 30 characters for the name, 80 for the short description and 4,000 for the full description. [Release notes](https://support.google.com/googleplay/android-developer/answer/9859348?hl=en) allow 500 Unicode characters per language.

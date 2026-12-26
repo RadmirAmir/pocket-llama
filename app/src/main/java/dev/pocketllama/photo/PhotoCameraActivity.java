@@ -351,7 +351,7 @@ public final class PhotoCameraActivity extends SecureActivity implements ScanCam
         try {
             page = PhotoImages.save(this, data);
             if (crop) applyEdges(page, data);
-            DocumentStore ds = new DocumentStore(this);
+            DocumentStore ds = new DocumentStore(this, OcrModels.selected(this));
             if (documentId.isEmpty()) documentId = ds.create();
             ds.add(documentId, page);
         } catch (Exception | OutOfMemoryError | LinkageError e) {

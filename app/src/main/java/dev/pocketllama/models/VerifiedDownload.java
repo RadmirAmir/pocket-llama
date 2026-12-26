@@ -24,7 +24,7 @@ public final class VerifiedDownload {
     }
 
     private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
-    private static final long RESERVE = 256L * 1024 * 1024;
+    static final long RESERVE = 256L * 1024 * 1024;
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private volatile HttpURLConnection connection;
 
@@ -130,7 +130,7 @@ public final class VerifiedDownload {
             try (InputStream in = c.getInputStream();
                     FileOutputStream out = new FileOutputStream(part, offset > 0)) {
                 byte[] buffer = new byte[262144];
-                long done = offset, last = 0;
+                long done = offset, last = 0, nextSpaceCheck = offset;
                 try {
                     while (true) {
                         check(policy);
@@ -140,6 +140,12 @@ public final class VerifiedDownload {
                         check(policy);
                         if (n > limit - done)
                             throw new IOException("Ответ сервера больше ожидаемой модели");
+                        // Other downloads and unrelated apps can consume disk after admission.
+                        if (done >= nextSpaceCheck) {
+                            if (size - done > part.getParentFile().getUsableSpace() - RESERVE)
+                                throw new IOException("Недостаточно места для модели и рабочего запаса");
+                            nextSpaceCheck = done + 4L * 1024 * 1024;
+                        }
                         out.write(buffer, 0, n);
                         done += n;
                         long now = System.nanoTime();

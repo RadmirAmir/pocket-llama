@@ -6,8 +6,11 @@ import dev.pocketllama.models.VerifiedDownload;
 import org.json.JSONObject;
 
 import java.io.*;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 
 /** Only fixed, public model files may leave the app's offline path. No document data here. */
 final class OcrModelPack {
@@ -81,6 +84,15 @@ final class OcrModelPack {
     private final File root, receipt;
     final long total;
 
+    static String source(String engine) {
+        String revision;
+        if (PhotoStore.OPEN.equals(engine)) revision = OPEN;
+        else if (PhotoStore.OVIS.equals(engine)) revision = OVIS;
+        else throw new IllegalArgumentException("Неизвестный движок");
+        return "https://huggingface.co/"
+                + revision.substring(0, revision.length() - 1).replace("/resolve/", "/tree/");
+    }
+
     OcrModelPack(File base, String engine) {
         if (PhotoStore.OPEN.equals(engine)) files = LIGHT;
         else if (PhotoStore.OVIS.equals(engine)) files = QUALITY;
@@ -90,6 +102,57 @@ final class OcrModelPack {
         long size = 0;
         for (Pin pin : files) size += pin.size;
         total = size;
+    }
+
+    // The UI and the :ocr process must agree on ownership from verification until
+    // the last model handle closes. Closing the channel releases the OS lock.
+    Closeable acquire() throws IOException {
+        File marker = new File(root.getParentFile(), "." + root.getName() + ".lock");
+        FileChannel channel = FileChannel.open(
+                marker.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+        try {
+            if (channel.tryLock() != null) return channel;
+        } catch (OverlappingFileLockException busy) {
+            // Another download or scan in this process owns the same pack.
+        } catch (IOException | RuntimeException failure) {
+            channel.close();
+            throw failure;
+        }
+        channel.close();
+        throw new IOException("Сначала завершите загрузку модели");
+    }
+
+    long partial() {
+        long bytes = 0;
+        for (Pin pin : files) {
+            File target = new File(root, pin.path);
+            File part = new File(target.getPath() + ".part");
+            bytes += target.length() == pin.size ? pin.size : Math.min(part.length(), pin.size);
+        }
+        return bytes;
+    }
+
+    private void checkPaths() throws IOException {
+        File base = new File(root.getParentFile().getCanonicalFile(), root.getName());
+        for (Pin pin : files) {
+            File target = new File(base, pin.path);
+            if (!target.equals(target.getCanonicalFile())
+                    || Files.isSymbolicLink(target.toPath())
+                    || Files.isSymbolicLink(new File(target.getPath() + ".part").toPath()))
+                throw new IOException("Неизвестный движок");
+        }
+        if (Files.isSymbolicLink(receipt.toPath())) throw new IOException("Неизвестный движок");
+    }
+
+    // Delete only pinned files and their partial copies, never a user-supplied path.
+    void remove() throws IOException {
+        checkPaths();
+        Files.deleteIfExists(receipt.toPath());
+        for (Pin pin : files) {
+            File target = new File(root, pin.path);
+            Files.deleteIfExists(target.toPath());
+            Files.deleteIfExists(new File(target.getPath() + ".part").toPath());
+        }
     }
 
     // A small receipt allows cheap polling. Before use the worker also hashes the files.
@@ -126,6 +189,7 @@ final class OcrModelPack {
     File prepare(boolean consent, VerifiedDownload.Check check, VerifiedDownload.Progress progress)
             throws Exception {
         check.run();
+        checkPaths();
         if (!consent) {
             if (!ready()) throw new IOException("Подтвердите загрузку модели OCR");
             for (Pin pin : files) {

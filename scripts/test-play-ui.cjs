@@ -92,7 +92,7 @@ async function open(browser, language, screen) {
             value = {
               isPlay: true, config: { ...config }, models: [{ name: config.modelName, bytes: 1e9 }],
               projectors: [], backends: ['cpu'], availableBytes: 3e9, totalBytes: 8e9,
-              appearance: common.appearance(), version: '4.1.2', status: 'Модель остановлена'
+              appearance: common.appearance(), version: '4.1.3', status: 'Модель остановлена'
             };
           }
           window.StudioEvents({ type: 'reply', data: { request, value } });
@@ -266,7 +266,7 @@ async function video(browser, language, shared) {
       await studio(browser, language, report);
       await video(browser, language, false);
       await video(browser, language, true);
-      console.log('PASS: Play 4.1.2 ' + language + ' search consent, sources, video routes, settings, privacy and reports');
+      console.log('PASS: Play 4.1.3 ' + language + ' search consent, sources, video routes, settings, privacy and reports');
     }
   } finally {
     await browser.close();

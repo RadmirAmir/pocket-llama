@@ -29,8 +29,13 @@ public final class RagStore extends SQLiteOpenHelper {
     }
 
     private int synced, passages, computed;
+    private final String modelVersion;
 
     public RagStore(Context c) {
+        this(c, RagText.VERSION);
+    }
+
+    RagStore(Context c, String modelVersion) {
         super(
                 c.getApplicationContext(),
                 new File(Vault.root(c), "knowledge.db").getAbsolutePath(),
@@ -41,6 +46,7 @@ public final class RagStore extends SQLiteOpenHelper {
                 Vault.KEEP_DATABASE,
                 DatabaseSettings.HOOK,
                 true);
+        this.modelVersion = modelVersion;
         setWriteAheadLoggingEnabled(true);
     }
 
@@ -52,7 +58,7 @@ public final class RagStore extends SQLiteOpenHelper {
     @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE metadata(version TEXT NOT NULL)");
-        db.execSQL("INSERT INTO metadata VALUES(?)", new Object[] {RagText.VERSION});
+        db.execSQL("INSERT INTO metadata VALUES(?)", new Object[] {modelVersion});
         db.execSQL(
                 "CREATE TABLE sources(id TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,kind TEXT NOT"
                         + " NULL,owner TEXT NOT NULL)");
@@ -86,12 +92,19 @@ public final class RagStore extends SQLiteOpenHelper {
         throw new IllegalStateException("Unknown knowledge index version; original data preserved");
     }
 
-    private void version() {
+    private boolean matchesModel() {
         try (Cursor c =
                 getReadableDatabase().rawQuery("SELECT version FROM metadata", new String[0])) {
-            if (!c.moveToFirst() || !RagText.VERSION.equals(c.getString(0)))
+            if (!c.moveToFirst()) throw new IllegalStateException("Обновите индекс базы знаний");
+            String stored = c.getString(0);
+            if (!stored.equals(RagText.VERSION) && !stored.matches(RagText.VERSION + ":[a-f0-9]{64}"))
                 throw new IllegalStateException("Обновите индекс базы знаний");
+            return modelVersion.equals(stored);
         }
+    }
+
+    private void version() {
+        if (!matchesModel()) throw new IllegalStateException("Обновите индекс базы знаний");
     }
 
     // Index creation also covers existing v1 databases. Both foreign-key checks and cleanup
@@ -101,8 +114,10 @@ public final class RagStore extends SQLiteOpenHelper {
 
     public void sync(RagSources reader, Embedder embed, Progress progress, RagSources.Check check)
             throws Exception {
-        version();
         check.run();
+        // The receipt and the SQLCipher database can survive a crash independently.
+        // Reconcile them transactionally before reading any cached passages or queries.
+        if (!matchesModel()) clear();
         synced = passages = computed = 0;
         SQLiteDatabase db = getWritableDatabase();
         db.execSQL(INDEX_VECTORS);
@@ -163,7 +178,7 @@ public final class RagStore extends SQLiteOpenHelper {
             check.run();
             keys.add(
                     RagText.hash(
-                            RagText.VERSION
+                            modelVersion
                                     + "\n"
                                     + RagText.documentPrompt(source.title, piece.text)));
         }
@@ -239,7 +254,8 @@ public final class RagStore extends SQLiteOpenHelper {
     }
 
     public float[] query(String text, Embedder embed, RagSources.Check check) throws Exception {
-        String key = RagText.hash(RagText.VERSION + "\n" + RagText.queryPrompt(text));
+        version();
+        String key = RagText.hash(modelVersion + "\n" + RagText.queryPrompt(text));
         try (Cursor c =
                 getReadableDatabase()
                         .rawQuery("SELECT value FROM queries WHERE id=?", new String[] {key})) {
@@ -393,6 +409,7 @@ public final class RagStore extends SQLiteOpenHelper {
     }
 
     public JSONObject status() throws Exception {
+        if (!matchesModel()) return new JSONObject().put("sources", 0).put("passages", 0);
         try (Cursor c =
                 getReadableDatabase()
                         .rawQuery(
@@ -412,7 +429,7 @@ public final class RagStore extends SQLiteOpenHelper {
             db.delete("sources", null, null);
             db.delete("vectors", null, null);
             db.delete("queries", null, null);
-            db.execSQL("UPDATE metadata SET version=?", new Object[] {RagText.VERSION});
+            db.execSQL("UPDATE metadata SET version=?", new Object[] {modelVersion});
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -420,6 +437,7 @@ public final class RagStore extends SQLiteOpenHelper {
     }
 
     public boolean hasPassages() {
+        version();
         try (Cursor c =
                 getReadableDatabase().rawQuery("SELECT 1 FROM chunks LIMIT 1", new String[0])) {
             return c.moveToFirst();

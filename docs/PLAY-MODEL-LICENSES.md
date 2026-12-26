@@ -1,8 +1,8 @@
-# Google Play 4.1.2 (49) model and runtime review
+# Google Play 4.1.3 (50) model and runtime review
 
 **Scope.** This review covers the [Play profile](../distribution/play/profile.json) for `dev.pocketllama`. The proposed commercial distribution keeps the speech, narration and OCR packs below. It offers four Apache-2.0 chat models, two optional OCR packages and an optional embedding model with its own agreement. It excludes FASTDIAR, LFM3 and Surya. The [video and web search review](PLAY-RUNTIMES.md) covers the filtered CPython runtime, yt-dlp transport, SearXNG and the offline export of search source. The Play package excludes QuickJS.
 
-This is a review of the listed files and published terms. A license label does not resolve third-party rights to recordings, speakers, training material or uploaded documents. A new conversion, changed revision or additional voice needs its own check. Verify inventory and model hashes again for the signed 4.1.2 bundle. Confirm the final listing and commercial use for your territories before release.
+This is a review of the listed files and published terms. A license label does not resolve third-party rights to recordings, speakers, training material or uploaded documents. A new conversion, changed revision or additional voice needs its own check. Verify inventory and model hashes again for the signed 4.1.3 bundle. Confirm the final listing and commercial use for your territories before release.
 
 ## Models delivered by Play
 
@@ -29,6 +29,8 @@ The [Pokka preset ledger](https://github.com/bgub/pokka/blob/13eb32dabc2c258e466
 
 The [Play catalog](../distribution/play/catalog.json) and [signed payload](../distribution/play/model-catalog/catalog.signed.json) select these four chat files. Review the base model and the conversion together. GGUF describes a format. The llama.cpp license covers its implementation.
 
+In [Settings → Models](PLAY-MODELS-RU.md), **Chat & text** shows the model source and license before a user confirms a transfer. The [download service](PLAY-FGS-EN.md#data-sync--modeldownloadservice) runs up to two chat downloads at a time. Check the same size, SHA-256 and architecture after a resumed transfer as after a fresh download. **Quick setup · chat and scanner** pairs Qwen3.5 0.8B with OpenOCRv2 or Qwen3.5 4B with OvisOCR3. One confirmation requests missing components from Hugging Face. Both components retain their own credits and pinned revisions. Users select them after installation.
+
 | Model and original | Pinned distribution | Terms |
 | --- | --- | --- |
 | [Qwen3.5 0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B) | [bartowski Q5_K_M](https://huggingface.co/bartowski/Qwen_Qwen3.5-0.8B-GGUF/tree/f36b1ea49a332ede8fe5f389bbf5b3575ef71f48) | Apache-2.0 |
@@ -36,16 +38,22 @@ The [Play catalog](../distribution/play/catalog.json) and [signed payload](../di
 | [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) | [bartowski Q4_K_M](https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF/tree/4168f45a16a1290d65a4ec0fa312ae917a4c15d6) | Apache-2.0 |
 | [Gemma 4 E2B IT](https://huggingface.co/google/gemma-4-E2B-it) and [QAT parent](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-unquantized) | [Google Q4_0 text GGUF](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/tree/675cff42a74c774d6cb76f76d8eacb49b48c9b93) | Apache-2.0 |
 
-**Optional OCR.** [OcrModelPack.java](../app/src/main/java/dev/pocketllama/photo/OcrModelPack.java) pins the sources, sizes and hashes for both sets. Keep the [notices for the models, conversions and Java port](../notices/OpenOCRv2.txt).
+**Optional OCR.** **Scanner** offers the two packages below alongside the built-in PaddleOCR options. It has its own download controls and accepts only reviewed packages. [OcrModelPack.java](../app/src/main/java/dev/pocketllama/photo/OcrModelPack.java) pins the sources, sizes and hashes for both sets. Keep the [notices for the models, conversions and Java port](../notices/OpenOCRv2.txt).
 
 - [OpenOCRv2-CPU](https://huggingface.co/Yesianrohn/OpenOCRv2-CPU/tree/36b196a78beb0964a2714b638598170da871249b) uses INT8 detection and CTC recognition with preprocessing JSON and auxiliary tensors. The [base](https://huggingface.co/Yesianrohn/OpenOCRv2/tree/8737eab03a270d2707c0b8ae7ad62b21b55650c7), [intermediate ONNX export](https://huggingface.co/Yesianrohn/OpenOCRv2-TensorRT/blob/2fcc2def00e4787cc17690d87abbb198c6ebe3b0/NOTICE) and [CPU conversion](https://huggingface.co/Yesianrohn/OpenOCRv2-CPU/blob/36b196a78beb0964a2714b638598170da871249b/NOTICE) use Apache-2.0. Pocket runs the models with ONNX Runtime. The TensorRT and CUDA runtimes are outside the package.
 - [OvisOCR3](https://huggingface.co/ATH-MaaS/OvisOCR3/tree/5836ee09721235682afe7229595b688e7ba750bb) derives from Qwen3.5 0.8B. The original [document prompt](https://huggingface.co/ATH-MaaS/OvisOCR3/blob/5836ee09721235682afe7229595b688e7ba750bb/prompts/document_structured.txt), [mradermacher Q4_K_M conversion and F16 projector](https://huggingface.co/mradermacher/OvisOCR3-GGUF/tree/041e883c46e3fe2bbe0a8d7d9bdc73571f6f769a) use Apache-2.0.
 
-**Optional knowledge search.** [EmbeddingGemma 300M](https://huggingface.co/google/embeddinggemma-300m) and the [Unsloth Q8_0 conversion](https://huggingface.co/unsloth/embeddinggemma-300m-GGUF/tree/6661a6504c30d8304af13455cb4a5d4f5bc6011f) have separate [Gemma terms](https://gemma.ai/resources/terms/) and a [prohibited-use policy](https://gemma.ai/resources/prohibited-use/). The [lock](../rag-model.lock.json) holds metadata. The weights are downloaded only for the personal-knowledge feature.
+**Optional knowledge search.** [EmbeddingGemma 300M](https://huggingface.co/google/embeddinggemma-300m) and the [Unsloth Q8_0 conversion](https://huggingface.co/unsloth/embeddinggemma-300m-GGUF/tree/6661a6504c30d8304af13455cb4a5d4f5bc6011f) have separate [Gemma terms](https://gemma.ai/resources/terms/) and a [prohibited-use policy](https://gemma.ai/resources/prohibited-use/). The Apache-2.0 grant for the Gemma 4 chat file above does not extend to EmbeddingGemma. The [lock](../rag-model.lock.json) identifies the standard download. **Personal knowledge** offers this download separately from the chat and scanner kits.
 
-1. Keep the complete terms and policy available before the download. [ChatActivity](../app/src/main/java/dev/pocketllama/ChatActivity.java) shows a cancel or accept action and [RagAssets](../app/src/main/java/dev/pocketllama/rag/RagAssets.java) checks the acceptance record before transfer.
+1. Show the complete terms and policy before download or local import. Test both refusal and acceptance in [Settings](../app/src/main/java/dev/pocketllama/voice/VoiceActivity.java) and the download route in [Chat](../app/src/main/java/dev/pocketllama/ChatActivity.java). [RagAssets](../app/src/main/java/dev/pocketllama/rag/RagAssets.java) checks the acceptance record before transfer.
 2. Require eligibility under §2.1. Apply §3.2 restrictions as enforceable terms of the agreement governing model use and redistribution. Include the [agreement](../notices/Gemma-terms.txt), [policy](../notices/Gemma-prohibited-uses.txt), [conversion attribution](../notices/Gemma.txt) and [Notice.txt](../notices/Notice.txt) required by §3.1. Keep these alongside any separately distributed copy. Identify any further changes to model files.
 3. Recheck Google's terms and policy when updating the dependency. Revisit acceptance for material changes. The local receipt records assent and time. It cannot verify a user's legal capacity or authority to act for an organization.
+
+## User-supplied files
+
+**My models** imports a compatible single-file GGUF for chat and, separately, a matching image projector (`mmproj`). **My models** and **Personal knowledge** also offer a dedicated EmbeddingGemma 300M import. The [embedding profile](../app/src/main/java/dev/pocketllama/rag/RagModel.java) requires 768 dimensions, a context of 2048 and mean pooling, among other checks. Test a rejected file and a successful local inference probe before replacing the previous copy. Changing the embedding model requires rebuilding its index.
+
+The Android picker provides a copy to the app. Users must check the source, conversion and permitted uses for each file. Format checks, metadata and a successful load cannot establish provenance or grant rights. The reviews and exclusions in this document cover files supplied through Play or offered for download by Pocket. They do not certify files selected by the user.
 
 ## Exclusions and remaining evidence
 

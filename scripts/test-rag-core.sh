@@ -8,10 +8,11 @@ javac --release 11 --add-modules jdk.httpserver -encoding UTF-8 -cp "$CHAT_JSON_
  "$rag_project"/app/src/main/java/dev/pocketllama/core/*.java \
  "$rag_project/app/src/main/java/dev/pocketllama/ChatApi.java" \
  "$rag_project"/app/src/main/java/dev/pocketllama/agent/{SourceBudget,EvidencePrompt}.java \
- "$rag_project"/app/src/main/java/dev/pocketllama/rag/{RagText,RagMcp,RagPrompt,RagRanker}.java \
- "$rag_project"/tests/{RagCoreTests,RagRankingTests}.java
+ "$rag_project"/app/src/main/java/dev/pocketllama/rag/{RagText,RagMcp,RagPrompt,RagRanker,RagModel}.java \
+ "$rag_project"/tests/{RagCoreTests,RagRankingTests,RagModelTests}.java
 java --add-modules jdk.httpserver -cp "$rag_build:$CHAT_JSON_JAR" RagCoreTests
 java -cp "$rag_build:$CHAT_JSON_JAR" dev.pocketllama.rag.RagRankingTests
+java -cp "$rag_build:$CHAT_JSON_JAR" dev.pocketllama.rag.RagModelTests
 python3 "$rag_project/tests/bench/rag_cleanup.py" --chunks 0 128 --repeats 1
 python3 - "$rag_project" <<'PY'
 import json,sys

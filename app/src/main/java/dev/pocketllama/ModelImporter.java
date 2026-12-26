@@ -277,6 +277,9 @@ public final class ModelImporter implements AutoCloseable {
                         || Boolean.TRUE.equals(meta.values.get("clip.has_vision_encoder"))
                         || "projector".equals(meta.values.get("general.type"))
                         || "mmproj".equals(meta.values.get("general.type"));
+        if (!projector && (meta.architecture().equals("gemma-embedding")
+                || meta.architecture().equals("bert") || meta.architecture().equals("nomic-bert")))
+            throw new IOException(I18n.t("Это модель для поиска. Откройте раздел «Эмбеддинги»."));
         if (projector && !isProjector)
             throw new IOException(
                     "Это не mmproj. Выберите совместимый GGUF для обработки изображений.");

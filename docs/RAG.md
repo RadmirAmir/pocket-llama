@@ -14,6 +14,29 @@ Notes that contain only a title are also searchable after indexing.
 
 ## Download, indexing and memory
 
+Open the models section in **Settings** and choose the personal knowledge
+embedding model. Review the [Gemma terms](https://ai.google.dev/gemma/terms)
+and use one of these options.
+
+* **Download** installs the [pinned Unsloth conversion on Hugging Face](https://huggingface.co/unsloth/embeddinggemma-300m-GGUF/tree/6661a6504c30d8304af13455cb4a5d4f5bc6011f).
+  It can run alongside chat model downloads.
+* **Import** opens the system file picker. Choose one trusted GGUF v2/v3 file
+  you have the right to use. You can start with your own file immediately.
+  Other quantizations of EmbeddingGemma 300M work if they declare
+  `gemma-embedding`, 24 layers, 768 dimensions, mean pooling and a 2048-token
+  context. The size limit is 1.5 GiB. Allow space for a private copy and
+  256 MiB of working room. Keep Pocket open for the local compatibility test.
+  It uses a short sample prompt and may temporarily unload the chat model.
+  A failed test leaves the previous model active.
+* **Remove** deletes the app's private copy, unfinished embedding download
+  and search index. Original files, notes, recordings and scans stay in place.
+
+The app records the selected file's SHA-256 in an encrypted receipt. For a
+personal file this identifies the bytes and cannot establish their origin.
+Check the file's source and license before import. A different hash invalidates
+stored vectors and cached queries. Rebuild the index from Chat or let the
+next search rebuild it. Importing the identical model preserves its index.
+
 - **EmbeddingGemma 300M Q8_0:** a separate 328,577,056-byte download, approximately 329 MB. It is not bundled into the APK and does not replace your chat model. Downloads resume and must pass a pinned SHA-256 check.
 - **Incremental indexing:** unchanged passages reuse their vectors. Completed vector checkpoints survive interruption; a source update becomes searchable only after its passages are complete. Changed and deleted originals are reconciled before each lookup, and selected sources are checked against their current originals.
 - **On-device storage:** source copies, the full-text index, vectors and a bounded query-vector cache are inside SQLCipher. Clearing the search index keeps the original materials. Rebuild it when needed.
@@ -33,6 +56,14 @@ Pocket downloads the search model from the Hugging Face revision in [rag-model.l
 **For local-only answers, leave Web search off.** Indexing and retrieval run on your phone. If you also enable Web search, the assistant may include details from retrieved passages, attachments or previous messages in a search query. Search providers see the query and your IP address. [How the two tools work together](AGENT.md).
 
 ## Русский
+
+Откройте раздел моделей в **Настройках**, выберите модель эмбеддингов для личной базы знаний и ознакомьтесь с [условиями Gemma](https://ai.google.dev/gemma/terms).
+
+* **Скачать** — установить [зафиксированную сборку Unsloth с Hugging Face](https://huggingface.co/unsloth/embeddinggemma-300m-GGUF/tree/6661a6504c30d8304af13455cb4a5d4f5bc6011f). Загрузка может идти одновременно со скачиванием моделей чата.
+* **Импортировать** — выбрать свой файл через системное меню. Предварительно скачивать штатную модель не нужно. Подходит один файл GGUF v2/v3 до 1,5 ГиБ с EmbeddingGemma 300M. Поддерживаются разные варианты квантования с архитектурой `gemma-embedding`, 24 слоями, размерностью 768, усреднением mean и контекстом 2048 токенов. Оставьте место на копию файла и ещё 256 МиБ. Держите приложение открытым, пока оно проверяет модель на коротком тестовом тексте. Модель чата может временно выгрузиться из памяти. Если проверка завершится ошибкой, сохранится предыдущая модель поиска.
+* **Удалить** — убрать установленную копию, незавершённую загрузку эмбеддингов и поисковый индекс. Выбранный исходный файл, заметки, записи и документы сохранятся.
+
+Импортируйте модели из проверенного источника, убедившись в праве на использование. Приложение сохраняет SHA-256 файла в зашифрованном виде. Для своего файла хеш позволяет обнаружить изменения после импорта. Происхождение файла по нему установить нельзя. При смене модели индексы и кеш запросов предыдущей версии исключаются из поиска. Обновите индекс из чата или дождитесь первого поиска. Повторная установка идентичного файла сохраняет совместимый индекс.
 
 После индексации можно найти и заметки, у которых есть только заголовок.
 

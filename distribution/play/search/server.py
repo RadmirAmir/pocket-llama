@@ -35,7 +35,7 @@ _last_gdelt = -100.0
 ENGINES = PRIMARY_ENGINES + tuple(APIS)
 ENGINE_TIMEOUT = 5.0
 MAX_RESPONSE = 1024 * 1024
-APP_AGENT = "PocketLlama/4.1.2 (+https://github.com/RadmirAmir/pocket-llama)"
+APP_AGENT = "PocketLlama/4.1.3 (+https://github.com/RadmirAmir/pocket-llama)"
 
 
 def news_query(query):

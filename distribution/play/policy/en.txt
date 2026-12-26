@@ -1,5 +1,5 @@
 Pocket Llama for Android · Google Play
-Privacy policy · version 4.1.2, December 26, 2026
+Privacy policy · version 4.1.3, December 26, 2026
 
 On your device
 
@@ -31,11 +31,17 @@ Pocket stores the source link, authorization, audio and transcript on your phone
 
 Search providers and websites set their own retention periods. Deleting local data does not erase their logs. Contact the relevant provider for deletion requests.
 
-Other online features
+Downloading and importing models
 
-When you choose to download a model or visit its source, Hugging Face and its delivery network receive your network address and the requested file details under their own policies (https://huggingface.co/privacy). The optional EmbeddingGemma search model requires separate acceptance of its terms. Your content is still processed on the device.
+In Settings → Models you can download models for chat, scanning and personal knowledge search. When you download a model, resume a transfer or open a source page, Hugging Face and its delivery network receive your IP address, details of the requested page or file and technical headers. Their privacy policy is available at https://huggingface.co/privacy. Pocket does not send your conversations, documents, photos or recordings to obtain models.
 
-If you select Report a problem and confirm sending, the developer receives only the feature, category, app version and a random report number over HTTPS. Reports arrive through Sites on Cloudflare infrastructure. The service records submission time. The hosting provider processes connection metadata for delivery and security. The server processes the network address for delivery and spam prevention and excludes it from the report database. We use reports to review and improve safety filters and delete them within 30 days. Reports are private. They contain no text, audio, attachments or persistent identifiers. Reporting is optional. Cancelling before submission sends nothing.
+Up to two language models you request can download at once. Other requests in the queue start as slots open, without another confirmation. You can pause one or all language model downloads in Chat & text. Scanner and knowledge model transfers have separate controls. Pocket keeps partial files and progress information on your phone so downloads can resume.
+
+When you import a model, Pocket copies the file you select to local app storage. If you select a cloud file, your file provider may receive a network request. You must accept the model terms before downloading or importing EmbeddingGemma. Pocket stores your acceptance and its time on your phone. Removing the knowledge model also deletes the local search index. Your original documents and recordings remain available.
+
+Problem reports
+
+If you select Report an issue and confirm sending, the developer receives only the feature, category, app version and a random report number over HTTPS. Reports arrive through Sites on Cloudflare infrastructure. The service records submission time. The hosting provider processes connection metadata for delivery and security. The server processes the network address for delivery and spam prevention and excludes it from the report database. We use reports to review and improve safety filters and delete them within 30 days. Reports are private. They contain no text, audio, attachments or persistent identifiers. Reporting is optional. Cancelling before submission sends nothing.
 
 Contact
 

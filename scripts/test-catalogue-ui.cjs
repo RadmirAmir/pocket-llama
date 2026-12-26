@@ -159,6 +159,7 @@ const models = JSON.parse(
   );
   try {
     await page.goto('http://127.0.0.1:' + server.address().port + '/studio.html');
+    await page.locator('#models-llm').click();
     await page.locator('.catalogue-card').first().waitFor();
     check((await page.locator('.catalogue-card').count()) === 5, 'five catalogue models');
     check(
@@ -338,6 +339,7 @@ const models = JSON.parse(
     await page.screenshot({ path: out + '/catalogue-dark.png', fullPage: true });
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto('http://127.0.0.1:' + server.address().port + '/studio.html?en');
+    await page.locator('#models-llm').click();
     await page.locator('.catalogue-card').first().waitFor();
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '150%';

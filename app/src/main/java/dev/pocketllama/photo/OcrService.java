@@ -104,7 +104,10 @@ public final class OcrService extends Service {
                             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":ocr");
             wake.acquire(DOCUMENT_TIMEOUT + 60000);
             startService(new Intent(this, InferenceService.class).setAction(InferenceService.STOP));
-            try (ModelLease lease = ModelLease.await(getFilesDir(), this::check)) {
+            String chosen = document.optString("engine");
+            try (ModelLease lease = ModelLease.await(getFilesDir(), this::check);
+                    Closeable pack = PhotoStore.OPEN.equals(chosen) || PhotoStore.OVIS.equals(chosen)
+                            ? new OcrModelPack(getFilesDir(), chosen).acquire() : null) {
                 processDocument(document);
             }
         } catch (Throwable failure) {

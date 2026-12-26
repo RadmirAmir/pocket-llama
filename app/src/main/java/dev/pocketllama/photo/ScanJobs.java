@@ -75,6 +75,8 @@ final class ScanJobs {
         if (details) checkDetails(doc, target);
         else if (!args.optBoolean("replaceEdited")) checkEdits(pages);
         String engine = doc.optString("engine");
+        if (!details && OcrModels.installing(engine))
+            throw new IOException(I18n.t("Сначала завершите загрузку модели"));
         boolean download = !details && engine.equals(args.optString("downloadEngine"));
         if (!details
                 && !download

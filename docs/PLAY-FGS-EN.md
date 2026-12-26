@@ -1,6 +1,6 @@
 # Pocket Llama · Android foreground service declarations
 
-Release 4.1.2 (49), dev.pocketllama. Use the applicable entries in the Play Console foreground services form. Each use case requires reviewer-accessible footage of the installed app. No footage or URL is included in this document.
+Release 4.1.3 (50), dev.pocketllama. Use the applicable entries in the Play Console foreground services form. Each use case requires reviewer-accessible footage of the installed app. No footage or URL is included in this document.
 
 ## Microphone · RecorderService
 
@@ -10,9 +10,11 @@ Film the Record action, permission prompt, microphone indicator, time counter, n
 
 ## Data sync · ModelDownloadService
 
-The user selects a specific language model in Settings and starts downloading it. The transfer checks the selected model against its expected hash before it becomes available. A delayed transfer blocks the requested chat. Interrupted transfers must finish before loading the model. This task is never a scheduled synchronization.
+The user confirms a download in Settings → Models → Chat & text or confirms a chat and scanner kit. One foreground service and notification cover up to two concurrent chat model transfers. Further confirmed chat downloads wait in order. The service checks file size, SHA-256 and GGUF architecture before making a model available. Deferring or interrupting this work delays the requested chat or summary. The app never schedules unattended updates.
 
-Film the selected model, size, download confirmation, notification, progress and cancellation. Restart and show completion.
+The user can pause one chat download on its card or pause the entire chat queue from the screen or notification. After an interruption, the user resumes each model separately. The app reuses saved bytes when the server supports the requested range. Each active transfer has a two-hour limit, including verification. Time in the queue does not count. The Android dataSync timeout can stop the service earlier. Scanner and Personal knowledge downloads have separate controls and run outside this service.
+
+Film the selected files, sizes, confirmation, individual progress and shared notification. Show a third chat download waiting, pause one and show the next starting. Pause all from the notification, resume one from its card and show it becoming available after verification.
 
 ## Data sync · VideoImportService
 
