@@ -164,9 +164,19 @@ public final class ModelDistributionTests {
                 Files.readAllBytes(
                         root.resolve("app/src/main/assets/model-catalog/catalog.signed.json"));
         String publicKey =
-                Files.readString(root.resolve("app/src/main/assets/model-catalog/public-key.txt"));
+                Files.readString(root.resolve("app/src/main/assets/model-catalog/bundled-key.txt"));
         ModelCatalog catalog = ModelCatalog.verify(envelope, publicKey);
-        check(catalog.entries.size() == 3, "three pinned models");
+        check(catalog.entries.size() == 5, "five pinned models");
+        String updateKey = Files.readString(root.resolve("app/src/main/assets/model-catalog/public-key.txt"));
+        rejects(() -> ModelCatalog.verify(envelope, updateKey), "snapshot cannot authorize downloads of new catalogs");
+        ModelCatalog.Entry liquid = catalog.entries.get(3), gemma = catalog.entries.get(4);
+        check(liquid.architecture.equals("lfm3") && liquid.manualOnly
+                        && liquid.license.equals("LFM Open License v1.0"), "LFM3 requires manual selection");
+        check(gemma.architecture.equals("gemma4") && gemma.manualOnly
+                        && gemma.license.equals("Apache-2.0"), "Gemma 4 text model");
+        ModelCatalog.Memory room = new ModelCatalog.Memory(12L << 30, 0, 9L << 30, 0, false, false);
+        check(catalog.recommend(room, 46, Set.of(liquid.id, gemma.id)) == null,
+                "manual candidates do not replace recommendations");
         catalogMemory(catalog);
         JSONObject bad = new JSONObject(new String(envelope, StandardCharsets.UTF_8));
         byte[] payload = Base64.getDecoder().decode(bad.getString("payload"));
@@ -183,6 +193,10 @@ public final class ModelDistributionTests {
         String testPublic = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
         JSONObject source =
                 new JSONObject(Files.readString(root.resolve("distribution/model-catalog.json")));
+        check(source.similar(new JSONObject(new String(
+                        Base64.getDecoder().decode(new JSONObject(new String(envelope, StandardCharsets.UTF_8))
+                                .getString("payload")), StandardCharsets.UTF_8))),
+                "signed snapshot matches reviewed model list");
         JSONObject duplicate = new JSONObject(source.toString());
         duplicate.getJSONArray("models").put(duplicate.getJSONArray("models").getJSONObject(0));
         rejects(

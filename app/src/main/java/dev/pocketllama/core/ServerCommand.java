@@ -90,6 +90,7 @@ public final class ServerCommand {
                                 "off",
                                 "--log-verbosity",
                                 "3"));
+        if (c.conservePower) cmd.addAll(Arrays.asList("--poll", "0", "--poll-batch", "0"));
         if (c.backend.equals("cpu")) cmd.addAll(Arrays.asList("--device", "none"));
         else cmd.addAll(Arrays.asList("--gpu-layers", String.valueOf(c.gpuLayers)));
         if (!c.projectorName.isEmpty()) {

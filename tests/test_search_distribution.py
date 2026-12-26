@@ -71,7 +71,7 @@ class SearchDistributionTests(unittest.TestCase):
         assets = self.root / 'fixture-assets'
         weights = []
         programs = ['search/server.py', 'search/python.zip', 'video/python.zip', 'chat.html']
-        for group in ('speech', 'ocr'):
+        for group in ('speech', 'streaming', 'ocr'):
             name = group + '/manifest.json'
             programs.append(name)
             spec = json.loads((ROOT / 'app/src/main/assets' / name).read_bytes())

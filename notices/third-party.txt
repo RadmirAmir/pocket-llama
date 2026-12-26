@@ -172,6 +172,9 @@ SOFTWARE.
 
 PaddleOCR PP-OCRv6 tiny detector and Cyrillic and English PP-OCRv5 mobile recognizers.
 PaddlePaddle Authors, Apache-2.0. See PaddleOCR.txt.
+
+OpenOCRv2-CPU by Yesianrohn and OvisOCR3 by ATH-MaaS, optional downloads.
+OvisOCR3 GGUF conversion by mradermacher. Apache-2.0. See OpenOCRv2.txt.
 PP-OCRv6 Small Cyrillic recognizer, Copyright 2026 Metrika Labs.
 Based on PP-OCRv6 by PaddlePaddle. Cyrillic text recognition training by
 Metrika Labs. Contributors include vladlinv. See Metrika-Labs-OCR.txt for

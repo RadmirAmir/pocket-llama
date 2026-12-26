@@ -74,6 +74,13 @@ final class ScanJobs {
         String target = refine ? args.optString("page") : doc.optString("taskPage");
         if (details) checkDetails(doc, target);
         else if (!args.optBoolean("replaceEdited")) checkEdits(pages);
+        String engine = doc.optString("engine");
+        boolean download = !details && engine.equals(args.optString("downloadEngine"));
+        if (!details
+                && !download
+                && (PhotoStore.OPEN.equals(engine) || PhotoStore.OVIS.equals(engine))
+                && !new OcrModelPack(context.getFilesDir(), engine).ready())
+            throw new IOException(I18n.t("Подтвердите загрузку модели OCR"));
         GateSession.requireOpen(epoch);
         store.reserveJob(details ? target : pages.getString(0));
         boolean claimed = false;
@@ -86,6 +93,7 @@ final class ScanJobs {
             context.startForegroundService(
                     new Intent(context, OcrService.class)
                             .setAction(OcrService.START)
+                            .putExtra("downloadEngine", download ? engine : "")
                             .putExtra("id", id));
         } catch (Exception e) {
             try {

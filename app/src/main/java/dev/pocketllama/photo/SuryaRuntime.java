@@ -29,6 +29,7 @@ public final class SuryaRuntime implements AutoCloseable {
 
     private static final int MAX_JPEG_BYTES = 7 * 1024 * 1024;
     private final PrivateModelServer server;
+    private final boolean ovis;
     private final Check check;
     private final long loadMs;
     private JSONObject lastMetrics = new JSONObject();
@@ -36,25 +37,35 @@ public final class SuryaRuntime implements AutoCloseable {
     private volatile boolean cancelled;
 
     public SuryaRuntime(Context context, File model, Check check) throws Exception {
+        this(context, model, check, null);
+    }
+
+    /** Ovis uses the same authenticated image transport with its own projector and prompt. */
+    SuryaRuntime(Context context, File model, Check check, String ovisProjector) throws Exception {
         long started = SystemClock.elapsedRealtime();
         this.check = check;
+        ovis = ovisProjector != null;
         server =
                 new PrivateModelServer(
                         context,
-                        PrivateModelServer.Role.PAGE,
+                        ovis ? PrivateModelServer.Role.OVIS : PrivateModelServer.Role.PAGE,
                         check::run,
                         (binary, stdin, cfg, alias) -> {
                             cfg.modelName = model.getName();
-                            cfg.projectorName = "surya-2-mmproj.gguf";
+                            cfg.projectorName = ovis ? ovisProjector : "surya-2-mmproj.gguf";
                             cfg.contextPerSlot = 16384;
                             List<String> command =
                                     ServerCommand.buildVision(binary, model, stdin, cfg, alias);
                             command.addAll(
                                     Arrays.asList(
                                             "--image-min-tokens",
-                                            String.valueOf(SuryaImageSize.MIN_IMAGE_TOKENS),
+                                            String.valueOf(
+                                                    ovis ? 1024 : SuryaImageSize.MIN_IMAGE_TOKENS),
                                             "--image-max-tokens",
-                                            String.valueOf(SuryaImageSize.MAX_IMAGE_TOKENS)));
+                                            String.valueOf(
+                                                    ovis
+                                                            ? 2048
+                                                            : SuryaImageSize.MAX_IMAGE_TOKENS)));
                             return command;
                         });
         loadMs = SystemClock.elapsedRealtime() - started;
@@ -124,7 +135,8 @@ public final class SuryaRuntime implements AutoCloseable {
     private void ensureActive() throws Exception {
         check.run();
         if (cancelled || !server.isAlive())
-            throw new IOException("Surya остановлена. Готовые области сохранены");
+            throw new IOException(
+                    ovis ? "OvisOCR3 остановлена" : "Surya остановлена. Готовые области сохранены");
     }
 
     private static byte[] encode(Bitmap input, int[] size) throws IOException {
@@ -229,7 +241,10 @@ public final class SuryaRuntime implements AutoCloseable {
             ensureActive();
             if (!finish.equals("stop")) throw new Incomplete(finish);
             if (text.length() == 0)
-                throw new IOException("Surya вернула пустой ответ. Повторите область");
+                throw new IOException(
+                        ovis
+                                ? "OvisOCR3 вернула пустой ответ"
+                                : "Surya вернула пустой ответ. Повторите область");
             return text.toString();
         }
 
@@ -287,10 +302,10 @@ public final class SuryaRuntime implements AutoCloseable {
             super(
                     why.equals("repetition")
                             ? "Surya повторяет фрагмент; повтор остановлен. Можно продолжить"
-                                  + " оставшиеся области"
+                                    + " оставшиеся области"
                             : why.equals("deadline")
                                     ? "Истекло время запроса Surya. Готовые области сохранены;"
-                                          + " можно продолжить"
+                                            + " можно продолжить"
                                     : "Surya не завершила область ("
                                             + why
                                             + "). Можно продолжить распознавание");

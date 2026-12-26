@@ -19,6 +19,12 @@ import javax.crypto.SecretKey;
 public final class PhotoStore {
     static final String BILINGUAL = "paddle";
     static final String ENGLISH = "paddle-en";
+    static final String OPEN = "openocrv2";
+    static final String OVIS = "ovisocr3";
+
+    static boolean isEngine(String id) {
+        return isPaddle(id) || OPEN.equals(id) || OVIS.equals(id) || "surya".equals(id);
+    }
 
     static boolean isPaddle(String engine) {
         return BILINGUAL.equals(engine) || ENGLISH.equals(engine);
@@ -150,12 +156,25 @@ public final class PhotoStore {
     public void analysis(
             String id, String state, String detail, double progress, JSONObject analysis)
             throws Exception {
+        analysis(id, state, detail, progress, analysis, "surya");
+    }
+
+    void analysis(
+            String id,
+            String state,
+            String detail,
+            double progress,
+            JSONObject analysis,
+            String engine)
+            throws Exception {
+        if (!"surya".equals(engine) && !OVIS.equals(engine))
+            throw new IOException("Неизвестный движок");
         change(
                 id,
                 j -> {
                     j.put("state", state).put("detail", detail).put("progress", progress);
                     if (!replaceResult(j, state)) return;
-                    j.put("analysis", analysis).put("engine", "surya");
+                    j.put("analysis", analysis).put("engine", engine);
                     JSONArray blocks = analysis.optJSONArray("blocks"), lines = new JSONArray();
                     StringBuilder text = new StringBuilder();
                     if (blocks != null)
@@ -509,7 +528,7 @@ public final class PhotoStore {
             boolean replace,
             String engine)
             throws Exception {
-        if (!isPaddle(engine)) throw new IOException("Неизвестный движок");
+        if (!isPaddle(engine) && !OPEN.equals(engine)) throw new IOException("Неизвестный движок");
         change(
                 id,
                 j -> {

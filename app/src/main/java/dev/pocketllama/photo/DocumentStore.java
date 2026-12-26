@@ -30,8 +30,7 @@ public final class DocumentStore {
     }
 
     public DocumentStore(Context c, String engine) throws Exception {
-        if (!"surya".equals(engine) && !PhotoStore.isPaddle(engine))
-            throw new IOException("Неизвестный движок");
+        if (!PhotoStore.isEngine(engine)) throw new IOException("Неизвестный движок");
         defaultEngine = engine;
         context = c.getApplicationContext();
         root = new File(context.getNoBackupFilesDir(), "private-documents-v1");
@@ -320,8 +319,7 @@ public final class DocumentStore {
     }
 
     public void engine(String id, String engine) throws Exception {
-        if (!"surya".equals(engine) && !PhotoStore.isPaddle(engine))
-            throw new IOException("Неизвестный движок");
+        if (!PhotoStore.isEngine(engine)) throw new IOException("Неизвестный движок");
         change(
                 id,
                 true,

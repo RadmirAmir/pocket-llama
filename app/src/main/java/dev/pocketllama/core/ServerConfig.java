@@ -21,6 +21,16 @@ public final class ServerConfig {
     public boolean vulkanCompatibility = true;
     public boolean cpuAcceleration = true;
 
+    // Per-launch override only. A later cold start can use the configured thread count again.
+    boolean conservePower;
+
+    public void applyPowerBudget(boolean powerSaver, boolean thermalPressure, int processors) {
+        conservePower = powerSaver || thermalPressure;
+        int online = Math.max(1, processors);
+        int limit = thermalPressure ? 2 : powerSaver ? 3 : online;
+        threads = Math.min(threads, Math.min(online, limit));
+    }
+
     public void validate() {
         if (!modelName.matches("[A-Za-z0-9._-]+\\.gguf")) fail("Выберите импортированную GGUF");
         if (!projectorName.isEmpty() && !projectorName.matches("[A-Za-z0-9._-]+\\.gguf")) fail("Некорректный файл mmproj");

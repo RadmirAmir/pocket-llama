@@ -31,7 +31,7 @@ public final class OcrRaster {
         return new OcrRaster(w, h, out);
     }
 
-    private static float interpolate(int a, int b, int c, int d, double fx, double fy, int shift) {
+    static float interpolate(int a, int b, int c, int d, double fx, double fy, int shift) {
         return (float)
                 ((((a >> shift) & 255) * (1 - fx) + ((b >> shift) & 255) * fx) * (1 - fy)
                         + (((c >> shift) & 255) * (1 - fx) + ((d >> shift) & 255) * fx) * fy);

@@ -26,7 +26,7 @@ dependencyResolutionManagement {
 rootProject.name = "PocketLlama"
 include(":app")
 if (providers.gradleProperty("pocket.channel").orElse("community").get() == "play") {
-    include(":speech_pack", ":ocr_pack")
+    include(":speech_pack", ":ocr_pack", ":zonos_pack")
     if (providers.gradleProperty("pocket.withSurya").orElse("false").get().toBoolean()) {
         include(":surya_pack", ":surya_vision_pack")
     }

@@ -384,6 +384,7 @@ public final class AndroidVideoRegression {
         AndroidSettingsRegression.run(c);
         AndroidGalleryRegression.run(c);
         AndroidDiarizationRegression.run(c);
+        LiveVoiceRegression.run(c);
         AndroidNotesRegression.run(c);
         AndroidKnowledgeRegression.run(c);
         System.out.println("PASS: " + checks + " Android video and migration checks");

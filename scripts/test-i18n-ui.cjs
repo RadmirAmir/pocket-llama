@@ -132,7 +132,7 @@ async function checkLibrarySizes(page, lang) {
             ...m,
             compatible: true,
             hasSpace: true,
-            recommended: m.tier === 'balanced'
+            recommended: !m.manualOnly && m.tier === 'balanced'
           })),
           download: {
             active: true,

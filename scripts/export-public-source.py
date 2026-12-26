@@ -35,7 +35,7 @@ SOURCE_TYPES = {
     'distribution': {'.json'},
     'model-configs': {'.yml', '.yaml', '.json'},
 }
-PACKS = {'speech_pack', 'ocr_pack', 'surya_pack', 'surya_vision_pack'}
+PACKS = {'speech_pack', 'ocr_pack', 'zonos_pack', 'surya_pack', 'surya_vision_pack'}
 DIRS = set(SOURCE_TYPES) | PACKS | {'gradle'}
 SKIP = {'build', 'artifacts', 'vendor', 'node_modules', '__pycache__', 'signing'}
 PRIVATE_KEY = re.compile(rb'-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----')
@@ -61,7 +61,7 @@ def public_path(rel):
         return (asset in STATIC or asset in {'ocr/characters.txt', 'ocr/det.yml', 'ocr/rec.yml',
                                                'ocr/standard.yml', 'ocr/english.yml',
                                                'ocr/english-characters.txt', 'speech/tokens.txt'}
-                or bool(re.fullmatch(r'(?:speech|moonshine|ocr|diarization)/manifest\.json', asset)))
+                or bool(re.fullmatch(r'(?:speech|streaming|moonshine|ocr|diarization)/manifest\.json', asset)))
     return (rel.suffix in SOURCE_TYPES.get(top, set()) or
             bool(LITERAL.fullmatch(name) or SCREEN.fullmatch(name)))
 

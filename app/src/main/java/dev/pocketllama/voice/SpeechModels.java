@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
- * All ONNX sessions live in :speech, never in the recording/UI process. CPU INT8, sequential
+ * ONNX sessions live in :speech or :speechLive, outside the recording/UI process. CPU INT8, sequential
  * execution, no spinning, no persistent large allocation arena.
  */
 public final class SpeechModels {

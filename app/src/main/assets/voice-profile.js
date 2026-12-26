@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  function create({ $, el, button, call, t, time, openSheet, closeSheet, toast, preview, stop, onChange }) {
+  function create({ $, el, button, call, t, time, openSheet, closeSheet, toast, preview, stop, onChange, engine }) {
     let view = null,
       serial = 0;
     const phrase = t('Ранним утром в парке поют птицы, а над рекой медленно поднимается солнце.');
@@ -117,7 +117,7 @@
       const note = el(
         'p',
         'voice-note',
-        t('Pokka создаст профиль на телефоне. Можно послушать результат до сохранения.')
+        t('Профиль создаётся на телефоне. Можно послушать результат до сохранения.')
       );
       const label = el('label', 'voice-consent'),
         consent = el('input');
@@ -202,8 +202,8 @@
         await invoke(
           'create',
           mic
-            ? { token, consent: true }
-            : { token, consent: true, recording: v.recording.id, position: v.position }
+            ? { token, consent: true, engine: engine() }
+            : { token, consent: true, engine: engine(), recording: v.recording.id, position: v.position }
         );
       } catch (e) {
         if (view === v && v.token === token) error(e.message);
@@ -214,6 +214,7 @@
       if (!view || view.stage !== 'capture' || view.token !== d.id) return;
       const v = view;
       if (d.state === 'ready') {
+        v.needsPreview = d.needsPreview === true;
         review(false);
         return;
       }
@@ -263,6 +264,10 @@
           'check'
         );
         save.id = 'voiceSave';
+        if (v.needsPreview) {
+          v.save = save;
+          save.disabled = true;
+        }
         v.panel.append(
           save,
           button(
@@ -285,6 +290,10 @@
       const b = view.play;
       b.classList.toggle('active', running);
       const clip = b.id === 'clipPreview';
+      if (!clip && view.stage === 'review' && view.needsPreview && view.save) {
+        if (state === 'loading') view.save.disabled = true;
+        if (state === 'ended') view.save.disabled = false;
+      }
       const label = clip
         ? running
           ? t('Стоп')

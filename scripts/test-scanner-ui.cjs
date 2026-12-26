@@ -125,7 +125,12 @@ fs.mkdirSync(out, { recursive: true });
         return {
           document: doc,
           pages: pages.map((p) => ({ ...p, text: undefined, lines: undefined, analysis: undefined })),
-          model: { ready: q.modelReady, available: q.available }
+          model: {
+            ready: q.modelReady,
+            available: q.available,
+            openocrv2: { ready: !!q.lightReady, total: 38839548 },
+            ovisocr3: { ready: false, total: 734286198 }
+          }
         };
       }
       window.Photos = {
@@ -608,6 +613,47 @@ fs.mkdirSync(out, { recursive: true });
     'no empty workbook in the text-only scanner'
   );
   await page.locator('#cancelExport').click();
+  for (const [engine, size] of [
+    ['openocrv2', '39 MB'],
+    ['ovisocr3', '735 MB']
+  ]) {
+    const before = await page.evaluate(() => qa.calls.filter((c) => c.action === 'process').length);
+    await page.locator('#engine').selectOption(engine);
+    await page.waitForFunction((s) => document.querySelector('#recognize').textContent.includes(s), size);
+    check((await page.locator('#layoutTab').isVisible()) === (engine === 'ovisocr3'), 'correct layout mode');
+    await page.locator('#recognize').click();
+    check((await page.locator('#dialogTitle').textContent()).includes(size), 'model download size');
+    check(
+      (await page.locator('#dialogCopy').textContent()).includes('Hugging Face'),
+      'model download source'
+    );
+    await page.locator('#dismiss').click();
+    check(
+      before === (await page.evaluate(() => qa.calls.filter((c) => c.action === 'process').length)),
+      'cancelling setup keeps the scanner offline'
+    );
+  }
+  await page.locator('#recognize').click();
+  await page.locator('#confirm').click();
+  await page.locator('#cancel').waitFor();
+  check(
+    await page.evaluate(
+      () => qa.calls.filter((c) => c.action === 'process').at(-1).args.downloadEngine === 'ovisocr3'
+    ),
+    'download consent is specific to the chosen engine'
+  );
+  await page.evaluate(() => {
+    qa.doc.state = 'ready';
+    qa.lightReady = true;
+    window.PhotoEvents({ type: 'resume', data: {} });
+  });
+  await page.locator('#recognize').waitFor();
+  await page.locator('#engine').selectOption('openocrv2');
+  await page.waitForFunction(() => document.querySelector('#modelNote').textContent.includes('offline'));
+  check(
+    (await page.locator('#recognize').textContent()) === 'Recognize document',
+    'installed pack needs no network'
+  );
   await page.locator('#engine').selectOption('paddle-en');
   await page.waitForFunction(
     () =>

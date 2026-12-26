@@ -108,6 +108,7 @@ public final class CoreTests {
         check(parsed.number("block_count",0)==32,"Little-endian uint32");
         check(!parsed.values.containsKey("tokenizer.ggml.tokens"),"Do not retain tokenizer array");
         check(parsed.values.get("tokenizer.ggml.pre").equals("qwen2"),"Keep bounded pre-tokenizer identity for model profile");
+        check(GenerationProfile.from(new GgufMetadata(1,Map.of("general.architecture","lfm3")))==GenerationProfile.LFM3,"Recognize LFM3 by architecture");
         check(GenerationProfile.from(parsed)==GenerationProfile.STANDARD,"Qwen does not inherit MiniCPM settings");
         check(GenerationProfile.from(new GgufMetadata(1,Map.of("general.architecture","llama","tokenizer.ggml.pre","minicpm5")))==GenerationProfile.MINICPM5,"Detect MiniCPM5 through GGUF tokenizer even with renamed file");
         File fingerprintFile=new File(dir,"fingerprint.bin");java.nio.file.Files.write(fingerprintFile.toPath(),"abc".getBytes(StandardCharsets.UTF_8));
@@ -189,6 +190,19 @@ public final class CoreTests {
         check(command.get(command.indexOf("--ctx-checkpoints")+1).equals("1"),"Recurrent checkpoints are bounded");
         check(command.contains("--no-cache-idle-slots"),"No idle-slot cache with disabled RAM cache");
         check(!command.contains("--reasoning-budget")&&command.get(command.indexOf("--batch-size")+1).equals("256"),"Chat/API keeps its existing reasoning and batch configuration");
+        ServerConfig saver = new ServerConfig();
+        saver.modelName = "test.gguf";
+        saver.applyPowerBudget(true, false, 8);
+        check(saver.threads == 3, "Battery saver caps CPU threads");
+        List<String> quiet = ServerCommand.build(new File("/safe/server"), spacedModel, new File("/safe/key"), saver);
+        check(quiet.contains("--poll") && quiet.get(quiet.indexOf("--poll") + 1).equals("0")
+                && quiet.contains("--poll-batch") && quiet.get(quiet.indexOf("--poll-batch") + 1).equals("0"),
+                "Workers should sleep when saving power");
+        saver.applyPowerBudget(false, true, 8);
+        check(saver.threads == 2, "Moderate heat limits worker count");
+        saver.threads = 1;
+        saver.applyPowerBudget(true, true, 8);
+        check(saver.threads == 1 && !command.contains("--poll"), "Never raise a user limit or change normal polling");
         ServerConfig summaryConfig=new ServerConfig();summaryConfig.modelName="test.gguf";summaryConfig.backend="vulkan";summaryConfig.projectorName="vision.gguf";summaryConfig.contextPerSlot=32768;summaryConfig.slots=2;summaryConfig.threads=8;summaryConfig.lan=true;summaryConfig.stayAwake=false;
         SummaryProfile.apply(summaryConfig);summaryConfig.validate();
         check(summaryConfig.contextPerSlot==4096&&summaryConfig.slots==1&&summaryConfig.backend.equals("cpu")&&summaryConfig.projectorName.isEmpty()&&!summaryConfig.lan&&summaryConfig.stayAwake,"Summary profile is bounded, text-only and local");

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "sources": {
+    "gigaam": "https://huggingface.co/ai-babai/gigaam-v4-onnx/resolve/b383b237364db47ff2e0682cde51be5396c97b7b/rnnt-streaming-640ms/",
+    "fastdiar": "https://huggingface.co/BNarayanaReddy/duet-models/resolve/463c3ab5825e7ed1972893b3a8c1ccf89a9d7221/packages/fastdiar-medium/1.0.0/"
+  },
+  "files": [
+    {
+      "name": "v4_rnnt_640ms_stream_step.int8.onnx",
+      "source": "gigaam",
+      "bytes": 241144602,
+      "sha256": "c0eb2185b884ceaef5f0ab79d01f6032591577f1aabbf04b85e7e157436ed69c"
+    },
+    {
+      "name": "encoder.onnx",
+      "source": "fastdiar",
+      "bytes": 19634003,
+      "sha256": "838a81f6dc1f202bdf8609c2d527aa714e66e666b66f1c9e9726e6b8a1d30ce9"
+    },
+    {
+      "name": "v4_rnnt_640ms_stream_frontend.onnx",
+      "source": "gigaam",
+      "bytes": 3228803,
+      "sha256": "ace0f495c4f57cf8c09e1c961e7b811693b26066627bd7e2dddb46548fe2a570"
+    },
+    {
+      "name": "v4_rnnt_640ms_e2e_joint.onnx",
+      "source": "gigaam",
+      "bytes": 2712939,
+      "sha256": "2562c6928dddd340910e8fec75094417d7cbadea7dcea7d4df99892397a19cff"
+    },
+    {
+      "name": "v4_rnnt_640ms_e2e_decoder.onnx",
+      "source": "gigaam",
+      "bytes": 4599971,
+      "sha256": "9d670e5d65660991c9b4bc634ebbbb1833b7ae2e591bcdf02b64087742fc9012"
+    },
+    {
+      "name": "tokens.e2e.txt",
+      "source": "gigaam",
+      "bytes": 9982,
+      "sha256": "4af4f59269ff664ea6a55838b12fa0cb5e07bd5e019202b4d38b3fbc9275e923"
+    }
+  ]
+}

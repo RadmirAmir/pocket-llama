@@ -49,11 +49,15 @@ public final class VoiceEnrollment implements AutoCloseable {
     }
 
     public void start(long id, Recording recording) throws IOException {
+        start(id, recording, false);
+    }
+
+    public void start(long id, Recording recording, boolean pokka) throws IOException {
         GateSession.requireOpen();
         if (id < 1 || current != null)
             throw new IOException(I18n.t("Сначала завершите текущую задачу"));
         profiles.discard();
-        Task job = new Task(id, recording);
+        Task job = new Task(id, recording, pokka);
         current = job;
         main.postDelayed(job.timeout, 75000);
         queue.execute(job);
@@ -87,13 +91,15 @@ public final class VoiceEnrollment implements AutoCloseable {
         final long id;
         final long epoch = GateSession.epoch();
         final Recording recording;
+        final boolean pokka;
         volatile Process process;
         int rate = 16000;
         final Runnable timeout = () -> timedOut();
 
-        Task(long id, Recording recording) {
+        Task(long id, Recording recording, boolean pokka) {
             this.id = id;
             this.recording = recording;
+            this.pokka = pokka;
         }
 
         boolean cancelled() {
@@ -138,6 +144,7 @@ public final class VoiceEnrollment implements AutoCloseable {
             String error = "";
             try {
                 checkDevice();
+                boolean zonos = !pokka && ZonosAssets.recommended(context);
                 if (recording == null) {
                     for (int n = 3; n > 0; n--) {
                         notifyState("countdown", n, 0);
@@ -147,7 +154,7 @@ public final class VoiceEnrollment implements AutoCloseable {
                         }
                     }
                     check();
-                    pcm = capture();
+                    pcm = capture(zonos);
                 } else {
                     notifyState("encoding", 0, 0);
                     pcm = recording.read16k();
@@ -156,10 +163,14 @@ public final class VoiceEnrollment implements AutoCloseable {
                 if (pcm.length < rate * 6 || pcm.length > rate * 10 || pcm.length % 2 != 0)
                     throw new Problem("Нужно от трёх до пяти секунд речи");
                 notifyState("encoding", 0, 0);
-                File bundle = PokkaAssets.prepare(context, this::cancelled);
+                File bundle =
+                        zonos
+                                ? ZonosAssets.prepare(context, true, this::cancelled, null)
+                                : PokkaAssets.prepare(context, this::cancelled);
                 checkDevice();
                 process =
-                        PokkaAssets.start(context, bundle, rate == 24000 ? "encode24" : "encode16");
+                        PokkaAssets.start(
+                                context, bundle, rate == 24000 ? "encode24" : "encode16", zonos);
                 check();
                 try (OutputStream pipe = process.getOutputStream()) {
                     pipe.write(pcm);
@@ -183,6 +194,7 @@ public final class VoiceEnrollment implements AutoCloseable {
                 check();
                 result = Arrays.copyOf(output, n);
                 VoiceProfiles.verify(result);
+                if (VoiceProfiles.isZonos(result) != zonos) throw new IOException();
             } catch (InterruptedException stopped) {
                 // Stale tasks never deliver their result to the next unlocked session.
             } catch (Problem problem) {
@@ -225,10 +237,13 @@ public final class VoiceEnrollment implements AutoCloseable {
             }
         }
 
-        private byte[] capture() throws Exception {
+        private byte[] capture(boolean zonos) throws Exception {
             AudioRecord mic;
             try {
-                mic = Microphone.open(context, 24000, 16000);
+                mic =
+                        zonos
+                                ? Microphone.open(context, 16000)
+                                : Microphone.open(context, 24000, 16000);
             } catch (IOException failure) {
                 throw new Problem(failure.getMessage());
             }

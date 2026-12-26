@@ -61,6 +61,7 @@ public final class PokkaTests {
         byte[] current = saved.clone();
         current[10]++;
         store.stage(4, obsolete);
+        store.completedPreview(store.beginPreview(4));
         FutureTask<Boolean> save =
                 new FutureTask<>(
                         () -> {
@@ -118,6 +119,48 @@ public final class PokkaTests {
             }
             check(Arrays.equals(store.read(0), data));
             saveAfterCancel(dir, key, data);
+            check(!VoiceProfiles.isZonos(store.read(0)));
+            byte[] enrolled = new byte[8 + 192 * 4];
+            ByteBuffer speaker = ByteBuffer.wrap(enrolled);
+            speaker.putInt(0x5a335631).putInt(192).order(ByteOrder.LITTLE_ENDIAN).putFloat(0.25f);
+            store.stage(5, enrolled);
+            check(VoiceProfiles.isZonos(store.read(5)));
+            check(Arrays.equals(store.read(0), data)); // no overwrite on audition
+            long stale = store.beginPreview(5);
+            long retry = store.beginPreview(5);
+            store.completedPreview(stale);
+            check(store.needsPreview(5));
+            try {
+                store.accept(5);
+                throw new AssertionError("saved an unplayed candidate");
+            } catch (IOException rejected) {
+                check(Arrays.equals(store.read(0), data));
+            }
+            store.completedPreview(retry);
+            check(!store.needsPreview(5));
+            store.accept(5);
+            check(Arrays.equals(new VoiceProfiles(dir, () -> key).read(0), enrolled));
+            saveAfterCancel(dir, key, enrolled);
+            for (byte[] invalid :
+                    new byte[][] {
+                        Arrays.copyOf(enrolled, enrolled.length - 1),
+                        Arrays.copyOf(enrolled, enrolled.length + 4),
+                        ByteBuffer.wrap(enrolled.clone()).putInt(4, 191).array(),
+                        ByteBuffer.wrap(enrolled.clone())
+                                .order(ByteOrder.LITTLE_ENDIAN)
+                                .putFloat(8, Float.POSITIVE_INFINITY)
+                                .array(),
+                        ByteBuffer.wrap(enrolled.clone()).putInt(8, 0).array(),
+                        ByteBuffer.wrap(enrolled.clone()).putInt(0, 0x504b5631).array()
+                    }) {
+                try {
+                    store.stage(6, invalid);
+                    throw new AssertionError("accepted malformed voice embedding");
+                } catch (IOException expected) {
+                    count++;
+                }
+            }
+            check(Arrays.equals(store.read(0), enrolled));
             fields.putFloat(8, Float.NaN);
             try {
                 store.stage(3, data);
@@ -141,6 +184,64 @@ public final class PokkaTests {
 
     public static void main(String[] args) throws Exception {
         profile();
+        File weight = Files.createTempFile("zonos-test", ".gguf").toFile();
+        try {
+            long reserve = ZonosPolicy.DISK_RESERVE;
+            check(!ZonosPolicy.fits(reserve - 1, 0));
+            check(!ZonosPolicy.fits(reserve + 999, ZonosPolicy.additionalBytes(weight, 1000)));
+            check(ZonosPolicy.fits(reserve + 1000, ZonosPolicy.additionalBytes(weight, 1000)));
+            Files.write(weight.toPath(), new byte[1000]);
+            check(ZonosPolicy.fits(reserve, ZonosPolicy.additionalBytes(weight, 1000)));
+            check(!ZonosPolicy.fits(reserve + 1000, ZonosPolicy.additionalBytes(weight, 1001)));
+        } finally {
+            Files.delete(weight.toPath());
+        }
+        ZonosPolicy policy = new ZonosPolicy();
+        policy.arrived(4000, 4000);
+        policy.sent(10000);
+        policy.arrived(13000, 2 * ZonosPolicy.RATE);
+        check(ZonosPolicy.retryAllowed(13000));
+        policy.sent(20000);
+        policy.arrived(21500, ZonosPolicy.RATE);
+        check(!ZonosPolicy.retryAllowed(21500));
+        check(ZonosPolicy.retryAllowed(21500 + 15 * 60000));
+        check(
+                ZonosText.normalize(List.of("Встреча 26.12.2026.", "2024-02-29"), "ru", "ru")
+                        .equals(
+                                List.of(
+                                        "Встреча двадцать шестое декабря две тысячи двадцать"
+                                                + " шестого года.",
+                                        "двадцать девятое февраля две тысячи двадцать четвёртого"
+                                                + " года")));
+        check(
+                ZonosText.normalize(List.of("Meeting 12/26/2026."), "auto", "ru")
+                        .equals(List.of("Meeting December twenty six, two thousand twenty six.")));
+        check(!ZonosText.normalize(List.of("29.02.2023"), "ru", "ru").get(0).contains("февраля"));
+        check(
+                ZonosText.normalize(
+                                Arrays.asList("Цена 42.", "Код 007.", "Today is day 21.", "1001"),
+                                "auto",
+                                "en")
+                        .equals(
+                                Arrays.asList(
+                                        "Цена сорок два.",
+                                        "Код ноль ноль семь.",
+                                        "Today is day twenty one.",
+                                        "one thousand one")));
+        check(
+                ZonosText.normalize(
+                                Arrays.asList("21000", "11000", "2000000", "4000000000"),
+                                "ru",
+                                "en")
+                        .equals(
+                                Arrays.asList(
+                                        "двадцать одна тысяча",
+                                        "одиннадцать тысяч",
+                                        "два миллиона",
+                                        "четыре миллиарда")));
+        check(
+                ZonosText.normalize(List.of("1".repeat(250)), "en", "ru").stream()
+                        .allMatch(s -> s.length() <= 251));
         check(
                 SpeechText.prepare("Бюджет 42 тыс. ₽. Утвердили.", true)
                         .equals(Arrays.asList("Бюджет 42 тыс. ₽.", "Утвердили.")));
@@ -186,8 +287,8 @@ public final class PokkaTests {
         check(
                 SpeechText.prepare(
                                 "## Задачи\n"
-                                    + "- Я отправлю отчёт до среды. · Ответственный: Спикер 2 ·"
-                                    + " Срок: до среды [#4]",
+                                        + "- Я отправлю отчёт до среды. · Ответственный: Спикер 2 ·"
+                                        + " Срок: до среды [#4]",
                                 true)
                         .equals(
                                 Arrays.asList(
@@ -263,6 +364,6 @@ public final class PokkaTests {
         invalidPacket(0, 3);
         invalidPacket(2, 4, 1, -1, 0);
         invalidPacket(-1, 4, 1);
-        System.out.println("PASS: " + count + " Pokka text, PCM and private profile checks");
+        System.out.println("PASS: " + count + " Zonos/Pokka text, PCM and private profile checks");
     }
 }

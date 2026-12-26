@@ -1,4 +1,4 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <application android:label="Pocket Llama CI 4.0" tools:replace="android:label" />
+    <application android:label="Pocket Llama CI 4.1" tools:replace="android:label" />
 </manifest>

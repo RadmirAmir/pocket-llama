@@ -42,13 +42,14 @@ android {
         release { isMinifyEnabled = false; if (signingFile != null) signingConfig = signingConfigs.getByName("publisher") }
         create("preview") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".preview.ci400"
+            applicationIdSuffix = ".preview.ci410"
             isDebuggable = false
             signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     sourceSets.getByName("main").assets.setSrcDirs(listOf(rootProject.file("build/distribution/$channel/assets")))
+    androidResources { noCompress += "gguf" }
     packaging.jniLibs {
         useLegacyPackaging = true
         excludes += "**/libmoonshine*.so"
@@ -58,7 +59,7 @@ android {
     // The in-app language picker must keep working when Play and the network are unavailable.
     bundle { language { enableSplit = false } }
     if (channel == "play") {
-        assetPacks += listOf(":speech_pack", ":ocr_pack")
+        assetPacks += listOf(":speech_pack", ":ocr_pack", ":zonos_pack")
         if (withSurya) assetPacks += listOf(":surya_pack", ":surya_vision_pack")
     }
 }
@@ -68,5 +69,5 @@ val prepareDistribution by tasks.registering(Exec::class) {
 }
 tasks.named("preBuild") { dependsOn(prepareDistribution) }
 dependencies {
-    implementation(files("libs/opencv-4.12.0.jar", "libs/jsoup-1.21.2.jar", "libs/onnxruntime-android-1.23.2.jar", "libs/sqlcipher-android-4.19.1.jar", "libs/androidx-sqlite-2.7.0.jar", "libs/kotlin-stdlib-2.2.10.jar"))
+    implementation(files("libs/opencv-4.12.0.jar", "libs/jsoup-1.21.2.jar", "libs/onnxruntime-android-1.32.0.jar", "libs/sqlcipher-android-4.19.1.jar", "libs/androidx-sqlite-2.7.0.jar", "libs/kotlin-stdlib-2.2.10.jar"))
 }

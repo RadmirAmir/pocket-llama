@@ -43,9 +43,13 @@ def check(apk):
         with archive.open(worker) as binary:
             header = binary.read(20)
             assert header[:6] == b'\x7fELF\x02\x01' and header[16:20] == b'\x03\x00\xb7\x00', 'Android ARM64 PIE required'
+        for worker_name in ('libllama_vulkan.so', 'libpocket_vulkan.so'):
+            assert names.count('lib/arm64-v8a/' + worker_name) == 1, worker_name
+        zonos = 'lib/arm64-v8a/libpocket_zonos.so'
+        assert names.count(zonos) == 1 and archive.getinfo(zonos).file_size > 100000
         verify(ROOT, archive, 'community')
     apk.with_suffix('.apk.sha256').write_text(checksum + '  ' + apk.name + '\n')
-    print('PASS: three CPU profiles, dispatcher, ARM64 Pokka, GigaAM v4 DEX, all local screens and offline model digests')
+    print('PASS: three CPU profiles, dispatcher, ZONOS3-Mini and Pokka, GigaAM v4 DEX, all local screens and offline model digests')
 
 
 if __name__ == '__main__':

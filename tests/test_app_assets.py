@@ -11,7 +11,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
-from app_assets import WEB, STATIC, verify_static
+from app_assets import WEB, STATIC, verify_static, _equal
 from arm64_pages import check_elf
 
 
@@ -41,6 +41,18 @@ class LocalUi(unittest.TestCase):
         java = (root / 'java/dev/pocketllama/UiHost.java').read_text(encoding='utf-8')
         allow = java.split('ASSETS =', 1)[1].split(';', 1)[0]
         self.assertEqual(WEB, set(re.findall(r'"([^"]+)"', allow)))
+
+    def test_only_text_may_differ_in_checkout_line_endings(self):
+        with ZipFile(BytesIO(), 'w') as archive:
+            archive.writestr('windows.js', b'a\r\nb\r\n')
+            archive.writestr('linux.txt', b'a\nb\n')
+            archive.writestr('font.ttf', b'a\nb\n')
+            _equal(archive, 'windows.js', b'a\nb\n')
+            _equal(archive, 'linux.txt', b'a\r\nb\r\n')
+            for name, data in [('font.ttf', b'a\r\nb\r\n'), ('windows.js', b'a\rb\r'),
+                               ('linux.txt', b'a\nB\n')]:
+                with self.assertRaises(ValueError):
+                    _equal(archive, name, data)
 
     def test_app_assets_in_apk_and_base_module(self):
         root = ROOT / 'app/src/main/assets'

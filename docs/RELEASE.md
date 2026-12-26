@@ -1,26 +1,24 @@
-# Publishing Pocket Llama 4.0
+# Publishing Pocket Llama 4.1
 
-The [4.0.0 release](RELEASE-NOTES-4.0.0.md) is the signed GitHub edition. Google Play publication still requires a verified publisher account, production signing, real-device results, supported distribution rights and store declarations.
+The [4.1.0 release](RELEASE-NOTES-4.1.0.md) is the signed GitHub edition. Google Play publication still requires a verified publisher account, production signing, real-device results, supported distribution rights and store declarations.
 
 ## Package and delivery
 
 | Build | Package | Delivery |
 | --- | --- | --- |
-| GitHub release | `dev.pocketllama.community` | Pocket Llama 4.0, build 46. Non-debuggable ARM64 APK with an independent signing identity, an isolated vault and the community feature set |
-| Internal CI | `dev.pocketllama.preview.ci400` | Test certificate and disposable vault. Never publish this artifact as 4.0 |
+| GitHub release | `dev.pocketllama.community` | Pocket Llama 4.1, build 47. Non-debuggable ARM64 APK with an independent signing identity, an isolated vault and the community feature set |
+| Internal CI | `dev.pocketllama.preview.ci410` | Test certificate and disposable vault. Never publish this artifact as 4.1 |
 | Original community channel | `dev.pocketllama` | ARM64 APK. Local speech, speaker labeling, Pokka and PaddleOCR. Optional Surya only under the [community terms](LICENSING.md) |
-| Play release | `dev.pocketllama` | Install-time `speech_pack` for speech, voice and diarization, and `ocr_pack` for OCR. Native code and both UI languages remain in the base. Surya disabled by default |
+| Play release | `dev.pocketllama` | Install-time `speech_pack` for speech, voice and diarization, `zonos_pack` for voice synthesis and `ocr_pack` for OCR. Native code and both UI languages remain in the base. Surya disabled by default |
 | Personal | `dev.pocketllama.memoryfix` | Retain the original private signing key. Keep personal packages and restricted weights out of public distribution |
 
 Chat GGUF weights are separate from every package. The installed files are accessed through the same Android asset paths. Build using the [pinned toolchain and preparation steps](BUILDING.md). Never overwrite a release asset or a published tag. Give a new preview using a different test certificate its own installation ID.
 
 ## GitHub release verification
 
-The [release job](../.github/workflows/android.yml) compiles Java, Android resources and the manifest from source. Only unchanged assets and ARM64 native components come from the SHA-256 pinned 0.17.1 package. The signed APK is reproducible using the [public signature](../distribution/signatures/4.0.0.json). The private key remains offline. See the [verification commands](BUILDING.md#verify-the-github-apk).
+The community packager builds the manifest, resources, Java and DEX with Android SDK 36. It requires the existing 4.0 signer for an in-place update. Verify the APK against the pinned SHA-256, signer, metadata and resources with [the verification command](BUILDING.md#verify-the-github-apk). Keep the keystore and its recovery material outside the source tree. The public metadata for 4.0 only applies to the frozen 4.0 source.
 
-The exact signed APK is installed on an empty Android emulator. The test creates a PIN and exercises return after three and 63 seconds, voice controls, camera, notes and chat. It also force-stops the process, reinstalls the same signed file with `adb install -r` and unlocks the retained vault. This is an identity and data-retention check. A future version still needs an upgrade test using its actual migrations.
-
-The release job requires nine checks, compares the final SHA-256 again and refuses to overwrite an existing tag or release. For another version, regenerate the public signature data on the signing machine, update the pinned release inputs, filenames, version, checksum, tests and notes together, then rebuild and test. Never repurpose a published tag.
+For a new version increment both version values, update manifests, pins, docs and tests, and create a draft with the verified APK and SHA256SUMS.txt. Run [Android builds and checks](../.github/workflows/android.yml) on main, then dispatch the same workflow at that revision with `signed_community=true`. Inspect both the fresh installation and 4.0 upgrade tests. Check the downloaded release digest again after publication. Preserve earlier tags and artifacts.
 
 ## Publisher settings and signing
 
@@ -45,13 +43,19 @@ For GitHub updates preserve the 4.0 signing key and its password in secure, inde
 
 The manifest fixes each URL to a source revision, size, SHA-256, architecture, minimum app version and CPU/context defaults. Imported templates are not fetched as executable code. The app uses the GGUF template supported by its pinned runtime.
 
-Use the established publisher key to sign updates. For a new catalog key, generate a private RSA key of at least 3072 bits outside the repository and ship the corresponding public key in an app release. Update `distribution/model-catalog.json` and sign the envelope.
+The app has two trust paths. A bundled snapshot uses a disposable signing key, with its public key packaged alongside the catalog. The APK signature protects the pair. Only the established publisher key in `public-key.txt` is trusted for network updates and cached catalogs. Increment the revision in `distribution/model-catalog.json` before changing entries.
 
 ```bash
-python3 scripts/sign-catalog.py --input distribution/model-catalog.json --key /secure/path/catalog-key.pem --output app/src/main/assets/model-catalog/catalog.signed.json --public-key app/src/main/assets/model-catalog/public-key.txt
+# Only when updating the snapshot. Commit both generated files together.
+python3 scripts/sign-catalog.py --snapshot --input distribution/model-catalog.json \
+  --output app/src/main/assets/model-catalog/catalog.signed.json \
+  --public-key app/src/main/assets/model-catalog/bundled-key.txt
+# Separately, for a published network update with a newer revision.
+python3 scripts/sign-catalog.py --key /secure/path/catalog-key.pem \
+  --input distribution/model-catalog.json --output build/catalog.signed.json
 ```
 
-Distribute the signed envelope at `catalogUrl` for updates. The app rejects invalid signatures and older revisions, retaining the bundled catalog. A different public key must be shipped in an app update. Back up the publisher's private key separately. The development catalog key is not part of the public source export.
+Distribute only the publisher-signed file at `catalogUrl`. Keep that private RSA key (at least 3072 bits) outside the checkout with a separate backup. Rotating the publisher key requires an app update. Run ModelDistributionTests before release. The tests verify that a bundled signature cannot authorize updates.
 
 ## Acceptance before production
 

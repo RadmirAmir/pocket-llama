@@ -14,6 +14,7 @@ import java.util.*;
 /** SQLite WAL is both the cross-process control plane and the durable checkpoint log. */
 public final class VoiceStore extends SQLiteOpenHelper {
     public static final String CURRENT_ASR = "gigaam-v4-ctc";
+    private static final String LIVE_ASR = "gigaam-v4-rnnt-stream", FASTDIAR = "fastdiar-medium";
 
     public VoiceStore(Context c) {
         super(
@@ -141,6 +142,11 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 d.execSQL(
                         "ALTER TABLE meetings ADD COLUMN diarization_engine TEXT NOT NULL DEFAULT"
                                 + " 'cam++'");
+            // Private SQLCipher staging. A live draft is not a resumable offline CTC part.
+            d.execSQL(
+                    "CREATE TABLE IF NOT EXISTS live_words(mid TEXT REFERENCES meetings(id) ON"
+                        + " DELETE CASCADE,idx INTEGER,start INTEGER,end INTEGER,speaker INTEGER,"
+                        + " text TEXT,PRIMARY KEY(mid,idx))");
             d.execSQL(
                     "CREATE TABLE IF NOT EXISTS speaker_segments(mid TEXT REFERENCES meetings(id)"
                         + " ON DELETE CASCADE,idx INTEGER,start INTEGER NOT NULL,end INTEGER NOT"
@@ -254,6 +260,8 @@ public final class VoiceStore extends SQLiteOpenHelper {
                     requestedEngine == null
                             ? current.getString("diarization_engine")
                             : requestedEngine;
+            if (restart && FASTDIAR.equals(engine))
+                engine = expected > 1 ? SpeakerDiarization.LEGACY : SpeakerDiarization.NEMOTRON;
             validateSettings(engine, expected);
             if (!restart && !CURRENT_ASR.equals(current.getString("asr_engine")))
                 throw new IOException("Для перехода на GigaAM v4 выберите «Распознать заново».");
@@ -729,6 +737,16 @@ public final class VoiceStore extends SQLiteOpenHelper {
 
     public int speakerAt(String id, long time) {
         if (time == Long.MAX_VALUE) return 0;
+        if (FASTDIAR.equals(scalar(id, "SELECT diarization_engine FROM meetings WHERE id=?"))) {
+            try (Cursor c =
+                    getReadableDatabase()
+                            .rawQuery(
+                                    "SELECT speaker FROM words WHERE mid=? AND start<=? AND end>?"
+                                        + " ORDER BY start DESC LIMIT 1",
+                                    new String[] {id, Long.toString(time), Long.toString(time)})) {
+                return c.moveToFirst() ? c.getInt(0) : 0;
+            }
+        }
         return labels(getReadableDatabase(), id, new long[] {time}, time, time + 1).at(0);
     }
 
@@ -774,6 +792,69 @@ public final class VoiceStore extends SQLiteOpenHelper {
             d.setTransactionSuccessful();
         } finally {
             d.endTransaction();
+        }
+    }
+
+    void stageLiveWords(
+            String id, int index, List<SpeechRecognizer.Word> words, List<Integer> speakers)
+            throws IOException {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            String state = currentState(id);
+            if (!"recording".equals(state) && !"paused".equals(state))
+                throw new IOException("Recording closed");
+            for (int i = 0; i < words.size(); i++) {
+                SpeechRecognizer.Word w = words.get(i);
+                ContentValues values = new ContentValues();
+                values.put("mid", id);
+                values.put("idx", index++);
+                values.put("start", w.startMs);
+                values.put("end", w.endMs);
+                values.put("speaker", speakers.get(i));
+                values.put("text", w.text);
+                db.insertOrThrow("live_words", null, values);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /**
+     * Called by the recorder only, after durable audio close. The state transition also fences late
+     * packets from a timed-out worker. Empty, partial or failed streams remain retriable.
+     */
+    void finishRecording(String id, boolean complete, String reason) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (complete && !hasWords(db, id) && !hasTurns(id) && !hasParts(id)) {
+                db.execSQL(
+                        "INSERT INTO words(mid,part,idx,start,end,speaker,text) SELECT"
+                            + " mid,0,idx,start,end,speaker,text FROM live_words WHERE mid=?",
+                        new Object[] {id});
+                complete = hasWords(db, id);
+            } else complete = false;
+            db.delete("live_words", "mid=?", new String[] {id});
+            if (complete) {
+                rebuildTurns(db, id);
+                boolean labeled;
+                try (Cursor c = db.rawQuery(
+                        "SELECT 1 FROM words WHERE mid=? AND speaker>0 LIMIT 1", new String[] {id})) {
+                    labeled = c.moveToFirst();
+                }
+                ContentValues values = status(
+                        "done", labeled ? "GigaAM v4 · FASTDIAR Medium" : "GigaAM v4", 1);
+                values.put("asr_done", 1);
+                values.put("speakers_done", labeled ? 1 : 0);
+                values.put("asr_engine", LIVE_ASR);
+                values.put("diarization_engine", FASTDIAR);
+                update(id, values);
+            } else state(id, "ready", reason, 0);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
         }
     }
 
@@ -1042,6 +1123,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
                     if (!current.moveToFirst()) continue;
                 }
                 if (repaired >= 0) samples(id, repaired);
+                if (recording) db.delete("live_words", "mid=?", new String[]{id});
                 // A summary job never writes words. A legacy recording may only have turns.
                 if (state.equals("processing") && job.optInt("asr_done") == 0 && hasWords(db, id))
                     rebuildTurns(db, id);

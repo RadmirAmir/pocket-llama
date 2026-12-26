@@ -41,7 +41,11 @@ public final class CatalogRepository {
     }
 
     public ModelCatalog load() throws Exception {
-        if (bundled == null) bundled = verify(asset("model-catalog/catalog.signed.json"));
+        // A build-local snapshot can never authorize network or cache updates.
+        if (bundled == null) {
+            String key = new String(asset("model-catalog/bundled-key.txt"), StandardCharsets.US_ASCII);
+            bundled = ModelCatalog.verify(asset("model-catalog/catalog.signed.json"), key);
+        }
         File cache = new File(root(), "catalog.signed.json");
         if (cache.isFile())
             try (InputStream in = new FileInputStream(cache)) {

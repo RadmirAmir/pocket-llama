@@ -22,7 +22,7 @@ VERSION = CONFIG['versionName']
 CODE = CONFIG['versionCode']
 digest = runpy.run_path(str(ROOT / 'scripts/build-community.py'))['digest']
 WHEEL_SHA = '0834bb7d6f3607bb0994cf8cd2e26b8f0c9d481e13b75872e0fa9cec052e519b'
-RELEASE_SHA = 'aa0ffe1647be65f97437cc7086e8a4c6da66c2179052141610edffa25831e701'
+RELEASE_SHA = '2c770fd27f3028f77511c09cae63e32c3577646d5e1b67344e7683d7cb9fd952'
 APK = f'PocketLlama-{VERSION}-arm64.apk'
 
 
@@ -44,7 +44,7 @@ def check(tool_dir, apk):
     xml = subprocess.check_output([aapt, 'dump', 'xmltree', '--file', 'AndroidManifest.xml', apk],
                                   encoding='utf8')
     for required in [f"package: name='{EDITION}' versionCode='{CODE}' versionName='{VERSION}'",
-                     "application-label:'Pocket Llama 4.0'", "native-code: 'arm64-v8a'",
+                     "application-label:'Pocket Llama 4.1'", "native-code: 'arm64-v8a'",
                      "targetSdkVersion:'36'", "minSdkVersion:'29'",
                      "launchable-activity: name='dev.pocketllama.MainActivity'"]:
         if required not in meta:
@@ -60,7 +60,9 @@ def check(tool_dir, apk):
         verify(ROOT, archive, 'community')
         dex = archive.read('classes.dex')
         for required in (b'voice/GigaAmCtc;', b'voice/MeetingNotes;', b'voice/TranscriptHighlights;',
-                         b'security/PocketApp;', b'security/Vault;', b'voice/WordSpeakers;'):
+                         b'security/PocketApp;', b'security/Vault;', b'voice/WordSpeakers;',
+                         b'voice/LiveSpeechService;', b'voice/FastDiarStream;', b'voice/GigaAmStream;',
+                         b'photo/OvisPage;', b'photo/OpenOcrEngine;', b'tts/ZonosAssets;'):
             if b'Ldev/pocketllama/' + required not in dex:
                 raise ValueError('Missing app class')
         if b'dev.pocketllama.preview.' in dex:

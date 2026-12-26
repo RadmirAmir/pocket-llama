@@ -1,0 +1,540 @@
+{
+  "scope": "Windows x86-64 host CPU. No Android latency, energy, GPU or NPU claims.",
+  "cpu": "Intel(R) Core(TM) Ultra 9 185H",
+  "llamaCommit": "5595b906da7fe0e9b60bdfa70ad657db6ca9e230",
+  "chat": {
+    "tasksSha256Lf": "ba0c8b8c92a69748a4d4d3a94a9c9615f28cd586f894abd38e41838c0e9c6de8",
+    "context": 2048,
+    "maxOutputTokens": 96,
+    "threads": 4,
+    "batch": 256,
+    "ubatch": 64,
+    "kv": "f16",
+    "order": "forward then reverse. Concurrent build load varied.",
+    "trials": [
+      {
+        "candidate": "lfm3qad",
+        "bytes": 1049615680,
+        "sha256": "43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452",
+        "seed": 42,
+        "completed": 20,
+        "loadSeconds": 2.278,
+        "peakChildRssKiB": 1978148,
+        "firstTextMs": 1332.52,
+        "requestMs": 2236.54,
+        "promptTokensPerSec": 63.36,
+        "generatedTokensPerSec": 23.28,
+        "weights": "mmap",
+        "ru": 4,
+        "en": 5,
+        "calculation": 0,
+        "extraction": 9,
+        "relaxed": 12
+      },
+      {
+        "candidate": "lfm3q4",
+        "bytes": 1099627808,
+        "sha256": "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4",
+        "seed": 42,
+        "completed": 18,
+        "loadSeconds": 2.261,
+        "peakChildRssKiB": 1922408,
+        "firstTextMs": 788.01,
+        "requestMs": 1728.88,
+        "promptTokensPerSec": 110.27,
+        "generatedTokensPerSec": 22.64,
+        "weights": "mmap",
+        "ru": 5,
+        "en": 5,
+        "calculation": 0,
+        "extraction": 10,
+        "relaxed": 12
+      },
+      {
+        "candidate": "gem4q4",
+        "bytes": 3106738272,
+        "sha256": "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8",
+        "seed": 42,
+        "completed": 20,
+        "loadSeconds": 3.735,
+        "peakChildRssKiB": 2747288,
+        "firstTextMs": 395.68,
+        "requestMs": 784.42,
+        "promptTokensPerSec": 208.05,
+        "generatedTokensPerSec": 14.96,
+        "weights": "mmap",
+        "ru": 7,
+        "en": 6,
+        "calculation": 1,
+        "extraction": 12,
+        "relaxed": 14
+      },
+      {
+        "candidate": "gem4",
+        "bytes": 3349516256,
+        "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634",
+        "seed": 42,
+        "completed": 20,
+        "loadSeconds": 2.881,
+        "peakChildRssKiB": 2608868,
+        "firstTextMs": 582.9,
+        "requestMs": 1059.73,
+        "promptTokensPerSec": 134.0,
+        "generatedTokensPerSec": 16.29,
+        "weights": "mmap",
+        "ru": 6,
+        "en": 7,
+        "calculation": 0,
+        "extraction": 13,
+        "relaxed": 15
+      },
+      {
+        "candidate": "balanced",
+        "bytes": 1568476256,
+        "sha256": "3f50d5f830873c22d33558f69eb2c34aa59858f37e7a58a982aae88bb38ebe88",
+        "seed": 42,
+        "completed": 20,
+        "loadSeconds": 2.265,
+        "peakChildRssKiB": 1664204,
+        "firstTextMs": 1407.71,
+        "requestMs": 1706.76,
+        "promptTokensPerSec": 57.99,
+        "generatedTokensPerSec": 17.91,
+        "weights": "mmap",
+        "ru": 6,
+        "en": 8,
+        "calculation": 0,
+        "extraction": 14,
+        "relaxed": 14
+      },
+      {
+        "candidate": "balanced",
+        "bytes": 1568476256,
+        "sha256": "3f50d5f830873c22d33558f69eb2c34aa59858f37e7a58a982aae88bb38ebe88",
+        "seed": 43,
+        "completed": 20,
+        "loadSeconds": 2.548,
+        "peakChildRssKiB": 1664968,
+        "firstTextMs": 1590.93,
+        "requestMs": 2399.57,
+        "promptTokensPerSec": 50.43,
+        "generatedTokensPerSec": 15.85,
+        "weights": "mmap",
+        "ru": 7,
+        "en": 7,
+        "calculation": 0,
+        "extraction": 14,
+        "relaxed": 15
+      },
+      {
+        "candidate": "gem4",
+        "bytes": 3349516256,
+        "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634",
+        "seed": 43,
+        "completed": 20,
+        "loadSeconds": 2.665,
+        "peakChildRssKiB": 2609428,
+        "firstTextMs": 658.42,
+        "requestMs": 1126.51,
+        "promptTokensPerSec": 126.77,
+        "generatedTokensPerSec": 14.17,
+        "weights": "mmap",
+        "ru": 8,
+        "en": 7,
+        "calculation": 2,
+        "extraction": 13,
+        "relaxed": 17
+      },
+      {
+        "candidate": "gem4q4",
+        "bytes": 3106738272,
+        "sha256": "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8",
+        "seed": 43,
+        "completed": 20,
+        "loadSeconds": 3.683,
+        "peakChildRssKiB": 2747408,
+        "firstTextMs": 476.16,
+        "requestMs": 1201.62,
+        "promptTokensPerSec": 163.57,
+        "generatedTokensPerSec": 11.68,
+        "weights": "mmap",
+        "ru": 8,
+        "en": 6,
+        "calculation": 1,
+        "extraction": 13,
+        "relaxed": 15
+      },
+      {
+        "candidate": "lfm3q4",
+        "bytes": 1099627808,
+        "sha256": "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4",
+        "seed": 43,
+        "completed": 19,
+        "loadSeconds": 2.464,
+        "peakChildRssKiB": 1921896,
+        "firstTextMs": 995.57,
+        "requestMs": 1994.12,
+        "promptTokensPerSec": 94.28,
+        "generatedTokensPerSec": 19.32,
+        "weights": "mmap",
+        "ru": 5,
+        "en": 4,
+        "calculation": 0,
+        "extraction": 9,
+        "relaxed": 11
+      },
+      {
+        "candidate": "lfm3qad",
+        "bytes": 1049615680,
+        "sha256": "43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452",
+        "seed": 43,
+        "completed": 20,
+        "loadSeconds": 2.249,
+        "peakChildRssKiB": 1977408,
+        "firstTextMs": 1353.58,
+        "requestMs": 2379.09,
+        "promptTokensPerSec": 61.8,
+        "generatedTokensPerSec": 22.42,
+        "weights": "mmap",
+        "ru": 5,
+        "en": 5,
+        "calculation": 0,
+        "extraction": 10,
+        "relaxed": 13
+      }
+    ]
+  },
+  "llamaBench": [
+    {
+      "build_commit": "5595b906d",
+      "build_number": 13718,
+      "cpu_info": "Intel(R) Core(TM) Ultra 9 185H",
+      "backends": "CPU",
+      "model_size": 1041368320,
+      "n_batch": 256,
+      "n_ubatch": 64,
+      "n_threads": 4,
+      "type_k": "f16",
+      "type_v": "f16",
+      "n_prompt": 128,
+      "n_gen": 0,
+      "avg_ts": 103.989048,
+      "stddev_ts": 3.919358,
+      "samples_ts": [
+        104.807,
+        107.435,
+        99.7252
+      ],
+      "candidate": "lfm3qad"
+    },
+    {
+      "build_commit": "5595b906d",
+      "build_number": 13718,
+      "cpu_info": "Intel(R) Core(TM) Ultra 9 185H",
+      "backends": "CPU",
+      "model_size": 1041368320,
+      "n_batch": 256,
+      "n_ubatch": 64,
+      "n_threads": 4,
+      "type_k": "f16",
+      "type_v": "f16",
+      "n_prompt": 0,
+      "n_gen": 32,
+      "avg_ts": 29.076854,
+      "stddev_ts": 0.131558,
+      "samples_ts": [
+        29.1576,
+        28.925,
+        29.1479
+      ],
+      "candidate": "lfm3qad"
+    },
+    {
+      "build_commit": "5595b906d",
+      "build_number": 13718,
+      "cpu_info": "Intel(R) Core(TM) Ultra 9 185H",
+      "backends": "CPU",
+      "model_size": 1091380480,
+      "n_batch": 256,
+      "n_ubatch": 64,
+      "n_threads": 4,
+      "type_k": "f16",
+      "type_v": "f16",
+      "n_prompt": 128,
+      "n_gen": 0,
+      "avg_ts": 141.327334,
+      "stddev_ts": 11.843387,
+      "samples_ts": [
+        146.535,
+        149.675,
+        127.772
+      ],
+      "candidate": "lfm3q4"
+    },
+    {
+      "build_commit": "5595b906d",
+      "build_number": 13718,
+      "cpu_info": "Intel(R) Core(TM) Ultra 9 185H",
+      "backends": "CPU",
+      "model_size": 1091380480,
+      "n_batch": 256,
+      "n_ubatch": 64,
+      "n_threads": 4,
+      "type_k": "f16",
+      "type_v": "f16",
+      "n_prompt": 0,
+      "n_gen": 32,
+      "avg_ts": 23.388821,
+      "stddev_ts": 1.160363,
+      "samples_ts": [
+        22.0489,
+        24.0591,
+        24.0584
+      ],
+      "candidate": "lfm3q4"
+    },
+    {
+      "build_commit": "5595b906d",
+      "build_number": 13718,
+      "cpu_info": "Intel(R) Core(TM) Ultra 9 185H",
+      "backends": "CPU",
+      "model_size": 3090917516,
+      "n_batch": 256,
+      "n_ubatch": 64,
+      "n_threads": 4,
+      "type_k": "f16",
+      "type_v": "f16",
+      "n_prompt": 128,
+      "n_gen": 0,
+      "avg_ts": 267.854696,
+      "stddev_ts": 21.291922,
+      "samples_ts": [
+        243.269,
+        280.279,
+        280.016
+      ],
+      "candidate": "gem4q4"
+    },
+    {
+      "build_commit": "5595b906d",
+      "build_number": 13718,
+      "cpu_info": "Intel(R) Core(TM) Ultra 9 185H",
+      "backends": "CPU",
+      "model_size": 3090917516,
+      "n_batch": 256,
+      "n_ubatch": 64,
+      "n_threads": 4,
+      "type_k": "f16",
+      "type_v": "f16",
+      "n_prompt": 0,
+      "n_gen": 32,
+      "avg_ts": 16.515431,
+      "stddev_ts": 0.520413,
+      "samples_ts": [
+        16.8952,
+        15.9222,
+        16.7289
+      ],
+      "candidate": "gem4q4"
+    },
+    {
+      "build_commit": "5595b906d",
+      "build_number": 13718,
+      "cpu_info": "Intel(R) Core(TM) Ultra 9 185H",
+      "backends": "CPU",
+      "model_size": 3333699724,
+      "n_batch": 256,
+      "n_ubatch": 64,
+      "n_threads": 4,
+      "type_k": "f16",
+      "type_v": "f16",
+      "n_prompt": 128,
+      "n_gen": 0,
+      "avg_ts": 193.759145,
+      "stddev_ts": 26.267397,
+      "samples_ts": [
+        188.391,
+        170.591,
+        222.296
+      ],
+      "candidate": "gem4"
+    },
+    {
+      "build_commit": "5595b906d",
+      "build_number": 13718,
+      "cpu_info": "Intel(R) Core(TM) Ultra 9 185H",
+      "backends": "CPU",
+      "model_size": 3333699724,
+      "n_batch": 256,
+      "n_ubatch": 64,
+      "n_threads": 4,
+      "type_k": "f16",
+      "type_v": "f16",
+      "n_prompt": 0,
+      "n_gen": 32,
+      "avg_ts": 19.167267,
+      "stddev_ts": 0.633883,
+      "samples_ts": [
+        19.785,
+        19.1985,
+        18.5183
+      ],
+      "candidate": "gem4"
+    },
+    {
+      "build_commit": "5595b906d",
+      "build_number": 13718,
+      "cpu_info": "Intel(R) Core(TM) Ultra 9 185H",
+      "backends": "CPU",
+      "model_size": 1557513472,
+      "n_batch": 256,
+      "n_ubatch": 64,
+      "n_threads": 4,
+      "type_k": "f16",
+      "type_v": "f16",
+      "n_prompt": 128,
+      "n_gen": 0,
+      "avg_ts": 85.066646,
+      "stddev_ts": 11.86162,
+      "samples_ts": [
+        72.5471,
+        96.1372,
+        86.5157
+      ],
+      "candidate": "balanced"
+    },
+    {
+      "build_commit": "5595b906d",
+      "build_number": 13718,
+      "cpu_info": "Intel(R) Core(TM) Ultra 9 185H",
+      "backends": "CPU",
+      "model_size": 1557513472,
+      "n_batch": 256,
+      "n_ubatch": 64,
+      "n_threads": 4,
+      "type_k": "f16",
+      "type_v": "f16",
+      "n_prompt": 0,
+      "n_gen": 32,
+      "avg_ts": 17.430414,
+      "stddev_ts": 1.068859,
+      "samples_ts": [
+        16.3055,
+        18.4327,
+        17.553
+      ],
+      "candidate": "balanced"
+    }
+  ],
+  "liveSpeechRepeat": {
+    "dataset": "FLEURS, first 3 RU then 3 EN, no added silence",
+    "scope": "Host CPU, stream core only. No microphone, IPC, database or Android. Flush includes the last partial packet. Label 0 means unknown. No DER ground truth.",
+    "results": {
+      "samples": 1237440,
+      "load_s": 3.329,
+      "inference_s": 28.521,
+      "preview_audio_ms": 2240,
+      "words": 121,
+      "flushed": 1,
+      "flush_ms": 192.602,
+      "speakers": 6,
+      "duration_s": 77.34,
+      "rtf": 0.369,
+      "reference_words": 132,
+      "edits": 16,
+      "wer_pct": 12.12
+    },
+    "clips": [
+      {
+        "language": "ru",
+        "id": "17890295407287151733",
+        "start_ms": 0,
+        "pcm_sha256": "be207fad3ab13d8bf7e60e358a4851157f3fdd18aad6ab1dab79f733f6d44697",
+        "word_label_counts": {
+          "1": 20
+        }
+      },
+      {
+        "language": "ru",
+        "id": "9349152271350423361",
+        "start_ms": 10800,
+        "pcm_sha256": "ebfc35ebbc24211c25ae1b3a5b2e48f5a7041f493340e308fdf29a4ac5f0651e",
+        "word_label_counts": {
+          "2": 20
+        }
+      },
+      {
+        "language": "ru",
+        "id": "17310667610948590994",
+        "start_ms": 26400,
+        "pcm_sha256": "a2401ffca9a7c3516c6d501b1462ebe63f6299300d3f8239eafe55e685b86b4a",
+        "word_label_counts": {
+          "2": 1,
+          "3": 17
+        }
+      },
+      {
+        "language": "en",
+        "id": "2074231104398719826",
+        "start_ms": 38160,
+        "pcm_sha256": "5c19c6f22414eec4640c9a5abb2e0a5705a7be3a203b24891d167b4285c6589a",
+        "word_label_counts": {
+          "1": 3,
+          "4": 9
+        }
+      },
+      {
+        "language": "en",
+        "id": "1722118868151836971",
+        "start_ms": 47880,
+        "pcm_sha256": "a659c22720baa1e6853b25a9761cf6e8d4d58b55a1ca06fe09ff6f3bf071f8fb",
+        "word_label_counts": {
+          "5": 27
+        }
+      },
+      {
+        "language": "en",
+        "id": "2133693849393745219",
+        "start_ms": 67440,
+        "pcm_sha256": "90d8bb6bceb67e4f3fbfa6d41cdf9a77817c69139c7ac80809dc3ed38abe448e",
+        "word_label_counts": {
+          "0": 1,
+          "3": 1,
+          "5": 1,
+          "6": 21
+        }
+      }
+    ],
+    "runtime_sha256": "5f14563a52ac9dd5166c18b18ce837fd7589d4834e76e4e552c7b053d4b0538c"
+  },
+  "zonos": {
+    "scope": "Synthetic profiles only. First pipe packet including startup. No audio sink.",
+    "trials": [
+      {
+        "type": "stock",
+        "audio_s": 7.4,
+        "wall_s": 14.31,
+        "first_pcm_s": 2.67
+      },
+      {
+        "type": "profile",
+        "audio_s": 1.93,
+        "wall_s": 4.03
+      },
+      {
+        "type": "stock",
+        "audio_s": 7.4,
+        "wall_s": 7.11,
+        "first_pcm_s": 2.14,
+        "packets": 55
+      },
+      {
+        "type": "profile",
+        "audio_s": 1.93,
+        "wall_s": 2.99,
+        "first_pcm_s": 1.91,
+        "packets": 14
+      }
+    ]
+  }
+}

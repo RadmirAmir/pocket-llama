@@ -52,6 +52,17 @@ class SuryaDistributionTests(unittest.TestCase):
             dictionaries = root / '.cache/pokka/fixture/assets'
             dictionaries.mkdir()
             (dictionaries / 'en_pos.bin.gz').write_bytes(b'gzip')
+            (root / 'zonos.lock.json').write_text(json.dumps({'revision': 'fixture', 'files': [
+                {'name': 'backbone.gguf', 'bytes': 4, 'sha256': 'stub'}]}))
+            zonos = root / '.cache/zonos/fixture'
+            zonos.mkdir(parents=True)
+            (zonos / 'backbone.gguf').write_bytes(b'test')
+            (zonos / 'unlisted.gguf').write_bytes(b'other')
+            (assets / 'streaming').mkdir()
+            (assets / 'streaming/manifest.json').write_text(json.dumps({'files': [
+                {'name': 'stream.onnx', 'bytes': 4, 'sha256': 'stub'}]}))
+            (assets / 'streaming/stream.onnx').write_bytes(b'test')
+            (assets / 'streaming/stale.onnx').write_bytes(b'other')
             for group in ['speech', 'moonshine', 'ocr', 'diarization']:
                 (assets / group).mkdir(parents=True)
                 (assets / group / 'manifest.json').write_text('{"files": []}')
@@ -80,6 +91,14 @@ class SuryaDistributionTests(unittest.TestCase):
                         self.assertFalse((root / 'speech_pack/src/main/assets' / extra).exists())
                     self.assertTrue(all('assets/' + name in names for name in delivery.STATIC))
                     voices = (root / 'speech_pack/src/main/assets' if channel == 'play' else stage / 'assets') / 'pokka'
+                    speaker = (root / 'zonos_pack/src/main/assets' if channel == 'play' else stage / 'assets') / 'zonos'
+                    self.assertEqual((speaker / 'backbone.gguf').read_bytes(), b'test')
+                    self.assertFalse((speaker / 'unlisted.gguf').exists())
+                    self.assertEqual((voices.parent / 'streaming/stream.onnx').read_bytes(), b'test')
+                    self.assertFalse((voices.parent / 'streaming/stale.onnx').exists())
+                    if channel == 'play':
+                        self.assertFalse((stage / 'assets/streaming').exists())
+                        self.assertFalse((stage / 'assets/zonos').exists())
                     self.assertEqual((voices / 'voices/presets/ru.safetensors').read_bytes(), b'test')
                     self.assertFalse((voices / 'voices/presets/stale.safetensors').exists())
                     self.assertEqual((voices / 'assets/en_pos.bin.gz.pokka').read_bytes(), b'gzip')

@@ -140,7 +140,7 @@ public final class ChatApi {
                         .put("top_p", profile.topP)
                         .put("top_k", profile.topK)
                         .put("min_p", 0.0)
-                        .put("repeat_penalty", 1.0)
+                        .put("repeat_penalty", profile == GenerationProfile.LFM3 ? 1.1 : 1.0)
                         .put(
                                 "chat_template_kwargs",
                                 new JSONObject().put("enable_thinking", thinking))

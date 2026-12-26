@@ -93,18 +93,22 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--bundletool', type=Path, required=True)
     cli.add_argument('--aapt2', type=Path, required=True)
+    cli.add_argument('--work-dir', type=Path, default=ROOT / 'build',
+                     help='Scratch directory with room for the APK set and extracted splits')
     cli.add_argument('bundle', type=Path)
     args = cli.parse_args()
     config = json.loads((ROOT / 'distribution/release.json').read_text(encoding='utf8'))
-    tool = ['java', '-Xmx2g', '-jar', str(args.bundletool.resolve())]
-    with tempfile.TemporaryDirectory(dir=ROOT / 'build', prefix='split-test-') as tmp:
+    args.work_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.work_dir.resolve(), prefix='split-test-') as tmp:
         work = Path(tmp)
+        tool = ['java', '-Xmx2g', '-Djava.io.tmpdir=' + str(work), '-jar', str(args.bundletool.resolve())]
         apks = generate(tool, args.aapt2.resolve(), args.bundle.resolve(), work)
         for sdk, locale, density in ((29, 'ru-RU', 320), (36, 'en-US', 420)):
-            paths = select(tool, apks, work, sdk, locale, density)
-            verify_base(args.aapt2, paths, config, sdk)
-            with ExitStack() as stack:
-                verify(ROOT, InstalledFiles(stack, paths), 'play')
+            with tempfile.TemporaryDirectory(dir=work, prefix='device-') as selection:
+                paths = select(tool, apks, Path(selection), sdk, locale, density)
+                verify_base(args.aapt2, paths, config, sdk)
+                with ExitStack() as stack:
+                    verify(ROOT, InstalledFiles(stack, paths), 'play')
 
 
 if __name__ == '__main__':

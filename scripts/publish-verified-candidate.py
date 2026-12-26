@@ -35,7 +35,7 @@ def main():
             or report.get('sourceCommit') != plan['sourceCommit']
             or report.get('workflowCommit') != os.environ['GITHUB_SHA']):
         raise ValueError('Android acceptance does not match this candidate/run')
-    protected = ['app','native','distribution/release.json','distribution/model-catalog.json','llama.lock','rag-model.lock.json','*runtime.lock.json','scripts/build-apk.py','scripts/prepare-distribution.py','scripts/video_bundle.py','scripts/search_bundle.py']
+    protected = ['app','native','distribution/release.json','distribution/model-catalog.json','llama.lock','*.lock.json','scripts/build-apk.py','scripts/prepare-distribution.py','scripts/video_bundle.py','scripts/search_bundle.py']
     subprocess.run(['git','diff','--exit-code',plan['sourceCommit'],os.environ['GITHUB_SHA'],'--',*protected], cwd=ROOT, check=True)
     output = ROOT/'build/release-publication'/plan['candidate']['name']
     copy.reconstruct(ROOT/'distribution/release-candidates/0.13.4.json',

@@ -1,0 +1,35 @@
+{
+  "engine": "ZONOS3-Mini PTQ + ZAC keep2",
+  "runtime": "9d9dfaae33f8b8303f22966e7b047fb976f261b2",
+  "ggml": "a05c9922613c6a2230dbb1d0de679519ecafb4f0",
+  "repository": "Zyphra/ZONOS3-Mini",
+  "revision": "8843977b1f3340c2bd8d7082692809ad5189e33c",
+  "sampleRate": 44100,
+  "files": [
+    {
+      "name": "backbone-ptq.gguf",
+      "bytes": 663150624,
+      "sha256": "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec"
+    },
+    {
+      "name": "zac-keep2.gguf",
+      "bytes": 452325440,
+      "sha256": "834e5b70b88294afc3c702a478487e0664dcc6b574c16fc6167d72444aabeafd"
+    },
+    {
+      "name": "spk-encoder.gguf",
+      "bytes": 45385728,
+      "sha256": "9539f340b70be246005403b9c254732e180e85e0b3c57fb1973f0d6bc6c59bdc"
+    },
+    {
+      "name": "Savannah_en-American_F_1.embedding.npy",
+      "bytes": 896,
+      "sha256": "dd81587e66f96fb62da47ef13d5d867de464ca386a83f01b4403cdd19629ca6c"
+    },
+    {
+      "name": "Wyatt_en-American_M_1.embedding.npy",
+      "bytes": 896,
+      "sha256": "b39d377b653ebaca6bbd4ecd13c382fe16d81f0cfae27217d9b626e5589a0511"
+    }
+  ]
+}

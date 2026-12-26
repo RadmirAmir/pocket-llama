@@ -20,13 +20,25 @@ WEB = frozenset("""
 STATIC = WEB | {
     'fonts/OFL-Manrope.txt', 'i18n-en.json', 'rag/model.json',
     'model-catalog/catalog.signed.json', 'model-catalog/public-key.txt',
+    'model-catalog/bundled-key.txt',
 }
-PACK = {'speech': 'speech_pack', 'diarization': 'speech_pack', 'pokka': 'speech_pack', 'ocr': 'ocr_pack'}
+PACK = {'speech': 'speech_pack', 'diarization': 'speech_pack', 'pokka': 'speech_pack',
+        'streaming': 'speech_pack', 'zonos': 'zonos_pack', 'ocr': 'ocr_pack'}
 
 
 def _equal(archive, name, source):
-    if archive.getinfo(name).file_size != len(source) or archive.read(name) != source:
-        raise ValueError('Stale asset: ' + name)
+    # Git can check out UTF-8 assets with CRLF on Windows. Only line endings
+    # may differ on a verifier with a different core.autocrlf setting. Model
+    # payloads are independently checked byte for byte, as is the signed APK.
+    size = archive.getinfo(name).file_size
+    if name.endswith(('.html', '.css', '.js', '.json', '.txt', '.py')):
+        if size <= len(source) + source.count(b'\n'):
+            actual = archive.read(name)
+            if actual.replace(b'\r\n', b'\n') == source.replace(b'\r\n', b'\n'):
+                return
+    elif size == len(source) and archive.read(name) == source:
+        return
+    raise ValueError('Stale asset: ' + name)
 
 
 def verify_static(root, archive, base=''):
@@ -48,7 +60,7 @@ def verify_models(root, archive, *, bundle=False):
     for group, pack in PACK.items():
         module = pack + '/' if bundle else ''
         prefix = f'{module}assets/{group}/'
-        source = root / ('pokka.lock.json' if group == 'pokka'
+        source = root / (f'{group}.lock.json' if group in ('pokka', 'zonos')
                          else 'app/src/main/assets/' + group + '/manifest.json')
         manifest = source.read_bytes()
         _equal(archive, prefix + 'manifest.json', manifest)

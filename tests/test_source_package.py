@@ -35,6 +35,9 @@ class SourcePackageTests(unittest.TestCase):
         expected = {'scripts/run.py', 'app/src/main/assets/search/server.py',
                     'app/src/main/assets/voice-profile.js', 'app/src/main/assets/fonts/Manrope.ttf',
                     'app/src/main/assets/ocr/standard.yml',
+                    'app/src/main/assets/streaming/manifest.json',
+                    'app/src/main/assets/model-catalog/bundled-key.txt',
+                    'zonos.lock.json', 'zonos_pack/build.gradle.kts',
                     'docs/media/chat-en.png', 'tests/fixtures/video-tone.m4a', 'tests/fixtures/scan-page.jpg',
                     'tests/bench/Bench.java', 'AGENTS.md', 'pokka.lock.json', 'gradle/wrapper/gradle-wrapper.jar'}
         for name in expected | {'tests/fixtures/speech.m4a', 'app/src/main/assets/search/settings.json',

@@ -47,7 +47,7 @@ def prepare(channel,with_surya=None,bundle_surya=None):
  if json.loads((assets/'rag/model.json').read_text())!=json.loads((ROOT/'rag-model.lock.json').read_text()):raise SystemExit('Embedding model metadata does not match its reviewed pin')
  diar=json.loads((ROOT/'diarization.lock.json').read_text())
  if json.loads((assets/'diarization/manifest.json').read_text())!={'engine':diar['engine'],'files':[diar['model']]}:raise SystemExit('Diarization metadata does not match its reviewed pin')
- for group in ['speech','ocr','diarization']:
+ for group in ['speech','ocr','diarization','streaming']:
   manifest=json.loads((assets/group/'manifest.json').read_text())
   allowed[group]={'manifest.json'}|{f['name'] for f in manifest['files']}
   for f in manifest['files']:checked(assets/group/f['name'],f['bytes'],f['sha256'])
@@ -64,7 +64,7 @@ def prepare(channel,with_surya=None,bundle_surya=None):
   if not source.is_file() or source.resolve()!=source.absolute():raise SystemExit('Missing or linked app asset: '+name)
   copy(source,common/name)
  for group,names in allowed.items():
-  if channel=='play' and group in ('speech','ocr','diarization'):continue
+  if channel=='play' and group in ('speech','ocr','diarization','streaming'):continue
   for name in sorted(names):
    if (assets/group/name).is_file():copy(assets/group/name,common/group/name)
  for p in (ROOT/'notices').glob('*.txt'):copy(p,common/'notices'/p.name)
@@ -72,10 +72,10 @@ def prepare(channel,with_surya=None,bundle_surya=None):
  (common/'distribution.json').write_text(json.dumps(runtime,ensure_ascii=False,indent=2)+'\n')
  packs={}
  if channel=='play':
-  for pack_name in ['speech_pack','ocr_pack']:
+  for pack_name in ['speech_pack','ocr_pack','zonos_pack']:
    pack=ROOT/pack_name/'src/main/assets'
    if pack.exists():shutil.rmtree(pack)
-  for group,pack_name in [('speech','speech_pack'),('diarization','speech_pack'),('ocr','ocr_pack')]:
+  for group,pack_name in [('speech','speech_pack'),('diarization','speech_pack'),('streaming','speech_pack'),('ocr','ocr_pack')]:
    pack=ROOT/pack_name/'src/main/assets'
    for name in sorted(allowed[group]):
     if (assets/group/name).is_file():copy(assets/group/name,pack/group/name)
@@ -100,6 +100,14 @@ def prepare(channel,with_surya=None,bundle_surya=None):
   checked(source,f['bytes'],f['sha256'])
   copy(source,destination/'pokka'/packaged_name(f['name']))
  if channel=='play':packs['speech_pack']=sum(p.stat().st_size for p in destination.rglob('*') if p.is_file())
+ zonos=json.loads((ROOT/'zonos.lock.json').read_text())
+ voice=ROOT/'zonos_pack/src/main/assets' if channel=='play' else common
+ copy(ROOT/'zonos.lock.json',voice/'zonos/manifest.json')
+ for f in zonos['files']:
+  source=ROOT/'.cache/zonos'/zonos['revision']/f['name']
+  checked(source,f['bytes'],f['sha256'])
+  copy(source,voice/'zonos'/f['name'])
+ if channel=='play':packs['zonos_pack']=sum(p.stat().st_size for p in voice.rglob('*') if p.is_file())
  report={'channel':channel,'surya':with_surya,'suryaBundled':bool(with_surya and bundle_surya),'assetBytes':sum(p.stat().st_size for p in common.rglob('*') if p.is_file()),'packs':packs}
  (stage/'manifest.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True);return stage
 def main():

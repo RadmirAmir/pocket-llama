@@ -12,6 +12,7 @@ EXPORT = runpy.run_path(str(ROOT / 'scripts/export-public-source.py'))
 RUNTIME = (
     'app/libs/*.jar', 'app/src/main/jniLibs/arm64-v8a/*.so',
     'app/src/main/assets/speech/*.onnx', 'app/src/main/assets/ocr/*.onnx',
+    'app/src/main/assets/streaming/*.onnx', 'app/src/main/assets/streaming/tokens.e2e.txt',
     'app/src/main/assets/diarization/*.gguf', 'app/src/main/assets/surya/*.onnx',
     'app/src/main/assets/video/yt-dlp', 'app/src/main/assets/video/python.zip',
     'app/src/main/assets/video/runtime-id.txt', 'app/src/main/assets/search/python.zip',
@@ -19,7 +20,7 @@ RUNTIME = (
 )
 PRIVATE_NOTICE = (
     'Private rebuild checkpoint for personal use. Runtime binaries and model assets retain their own licenses.\n'
-    'Use the separate github-source.zip for publication. Restore Pokka and optional weights from their pins.\n'
+    'Use the separate github-source.zip for publication. Restore Pokka, ZONOS3-Mini and optional weights from their pins.\n'
 )
 
 

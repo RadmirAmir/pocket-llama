@@ -24,11 +24,13 @@
     const speeds = [0.8, 1, 1.25, 1.5];
     const voices = { f: t('Женский'), m: t('Мужской'), mine: t('Мой') };
     const languages = { auto: t('Авто'), ru: t('Русский'), en: t('Английский') };
-    let settings = { voice: 'f', language: 'auto', speed: 1 },
+    const engines = { auto: 'ZONOS3 · ' + t('Авто'), pokka: 'Pokka' };
+    let settings = { voice: 'f', language: 'auto', speed: 1, engine: 'auto' },
       hasVoice = false;
     try {
       const stored = JSON.parse(window.Studio.speechPreferences());
       hasVoice = stored.hasVoice === true;
+      if (stored.engine === 'pokka') settings.engine = 'pokka';
       if (['f', 'm'].includes(stored.voice) || (hasVoice && stored.voice === 'mine'))
         settings.voice = stored.voice;
       if (['auto', 'ru', 'en'].includes(stored.language)) settings.language = stored.language;
@@ -52,6 +54,7 @@
       closeSheet,
       toast,
       preview,
+      engine: () => settings.engine,
       stop,
       onChange(saved) {
         hasVoice = saved;
@@ -111,7 +114,8 @@
       adjust.setAttribute('aria-label', t('Настройки озвучки'));
       options.id = host.id + 'Options';
       adjust.setAttribute('aria-controls', options.id);
-      options.append(group(t('Голос'), voices, 'voice'), group(t('Язык'), languages, 'language'));
+      const engine = group(t('Модель'), engines, 'engine');
+      options.append(group(t('Голос'), voices, 'voice'), group(t('Язык'), languages, 'language'), engine);
       const manage = button(
         t('Управление голосом'),
         'voice-manage',
@@ -126,7 +130,7 @@
         bar.append(adjust);
         host.append(bar, options);
       } else host.append(options, bar);
-      return { host, compact, play, disc, title, note, speed, stopButton, adjust, options, manage };
+      return { host, compact, play, disc, title, note, speed, stopButton, adjust, options, manage, engine };
     }
 
     function render(ui) {
@@ -164,6 +168,7 @@
       ui.adjust.setAttribute('aria-expanded', String(expanded));
       ui.options.hidden = ui.compact && (!expanded || !!job);
       ui.manage.hidden = !hasVoice || settings.voice !== 'mine' || !!job;
+      ui.engine.hidden = settings.voice === 'mine';
       ui.options.querySelectorAll('button').forEach(function (b) {
         b.disabled = !!job;
         if (b === ui.manage) return;
@@ -294,6 +299,7 @@
         }
         draw();
       } else {
+        if (active.preview && data.state === 'ended') profile.playback('ended');
         reset();
         if (data.state === 'failed')
           fail(new Error(data.error || t('Не удалось озвучить текст. Попробуйте ещё раз.')));

@@ -12,7 +12,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <application android:name="dev.pocketllama.security.PocketApp" android:label="Pocket Llama 4.0" android:theme="@style/Theme.Pocket.Splash"
+    <application android:name="dev.pocketllama.security.PocketApp" android:label="Pocket Llama 4.1" android:theme="@style/Theme.Pocket.Splash"
         android:enableOnBackInvokedCallback="true"
         android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/private_data_rules"
         android:networkSecurityConfig="@xml/network_security_config" android:extractNativeLibs="true"
@@ -39,6 +39,7 @@
         <service android:name="dev.pocketllama.video.VideoImportService" android:process=":video" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started video URL import. Streams audio into encrypted app-private storage, then decodes locally; bounded size, progress and cancel." />
         </service>
+        <service android:name="dev.pocketllama.voice.LiveSpeechService" android:exported="false" android:process=":speechLive" />
         <service android:name="dev.pocketllama.voice.RecorderService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="microphone" />
         <service android:name="dev.pocketllama.models.ModelDownloadService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />
         <service android:name="dev.pocketllama.voice.SpeechService" android:process=":speech" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">

@@ -41,16 +41,24 @@ final class PokkaAssets {
     private PokkaAssets() {}
 
     static Process start(Context context, File bundle, String operation) throws IOException {
+        return start(context, bundle, operation, false);
+    }
+
+    static Process start(Context context, File bundle, String operation, boolean zonos)
+            throws IOException {
         File executable =
-                new File(context.getApplicationInfo().nativeLibraryDir, "libpocket_pokka.so");
+                new File(
+                        context.getApplicationInfo().nativeLibraryDir,
+                        zonos ? "libpocket_zonos.so" : "libpocket_pokka.so");
         ProcessBuilder builder =
                 new ProcessBuilder(executable.getAbsolutePath(), bundle.getAbsolutePath());
         if (!operation.isEmpty()) builder.command().add(operation);
         builder.directory(context.getFilesDir());
-        builder.environment()
-                .put(
-                        "RAYON_NUM_THREADS",
-                        Runtime.getRuntime().availableProcessors() >= 6 ? "3" : "2");
+        if (!zonos)
+            builder.environment()
+                    .put(
+                            "RAYON_NUM_THREADS",
+                            Runtime.getRuntime().availableProcessors() >= 6 ? "3" : "2");
         builder.redirectError(new File("/dev/null"));
         return builder.start();
     }

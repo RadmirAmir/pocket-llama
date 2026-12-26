@@ -1,0 +1,333 @@
+{
+  "dataset": "FLEURS",
+  "order": "ABCACB",
+  "host": "Windows CPU",
+  "runtime_sha256": "5f14563a52ac9dd5166c18b18ce837fd7589d4834e76e4e552c7b053d4b0538c",
+  "scope": "Source recurrence proxy only. No verified speaker identities or DER. Use word starts and separate 80 ms speaker lookups at frame centers. Unique nonzero mode required. Distinct dominant IDs counted separately before and after return.",
+  "sources": {
+    "A": {
+      "language": "ru",
+      "manifest_row": 1,
+      "pcm_sha256": "be207fad3ab13d8bf7e60e358a4851157f3fdd18aad6ab1dab79f733f6d44697",
+      "samples": 172800,
+      "split_ms": 4980
+    },
+    "B": {
+      "language": "ru",
+      "manifest_row": 2,
+      "pcm_sha256": "ebfc35ebbc24211c25ae1b3a5b2e48f5a7041f493340e308fdf29a4ac5f0651e",
+      "samples": 249600,
+      "split_ms": 8470
+    },
+    "C": {
+      "language": "en",
+      "manifest_row": 1,
+      "pcm_sha256": "5c19c6f22414eec4640c9a5abb2e0a5705a7be3a203b24891d167b4285c6589a",
+      "samples": 155520,
+      "split_ms": 4170
+    }
+  },
+  "exact_repeat": {
+    "duration_s": 72.24,
+    "words": {
+      "matched_sources": [
+        "A",
+        "B"
+      ],
+      "matches": 2,
+      "returns": 3,
+      "distinct_dominant_ids": [
+        2,
+        3
+      ],
+      "turns": [
+        {
+          "source": "A",
+          "start_sample": 0,
+          "samples": 172800,
+          "label_counts": {
+            "1": 20
+          },
+          "dominant_id": 1
+        },
+        {
+          "source": "B",
+          "start_sample": 172800,
+          "samples": 249600,
+          "label_counts": {
+            "2": 20
+          },
+          "dominant_id": 2
+        },
+        {
+          "source": "C",
+          "start_sample": 422400,
+          "samples": 155520,
+          "label_counts": {
+            "0": 1
+          },
+          "dominant_id": null
+        },
+        {
+          "source": "A",
+          "start_sample": 577920,
+          "samples": 172800,
+          "label_counts": {
+            "1": 20
+          },
+          "dominant_id": 1
+        },
+        {
+          "source": "C",
+          "start_sample": 750720,
+          "samples": 155520,
+          "label_counts": {
+            "3": 9
+          },
+          "dominant_id": 3
+        },
+        {
+          "source": "B",
+          "start_sample": 906240,
+          "samples": 249600,
+          "label_counts": {
+            "0": 1,
+            "2": 19
+          },
+          "dominant_id": 2
+        }
+      ]
+    },
+    "speaker_lookup_80ms": {
+      "matched_sources": [
+        "A",
+        "B",
+        "C"
+      ],
+      "matches": 3,
+      "returns": 3,
+      "distinct_dominant_ids": [
+        3,
+        3
+      ],
+      "turns": [
+        {
+          "source": "A",
+          "start_sample": 0,
+          "samples": 172800,
+          "label_counts": {
+            "0": 27,
+            "1": 108
+          },
+          "dominant_id": 1
+        },
+        {
+          "source": "B",
+          "start_sample": 172800,
+          "samples": 249600,
+          "label_counts": {
+            "0": 44,
+            "1": 4,
+            "2": 147
+          },
+          "dominant_id": 2
+        },
+        {
+          "source": "C",
+          "start_sample": 422400,
+          "samples": 155520,
+          "label_counts": {
+            "0": 31,
+            "1": 5,
+            "3": 85
+          },
+          "dominant_id": 3
+        },
+        {
+          "source": "A",
+          "start_sample": 577920,
+          "samples": 172800,
+          "label_counts": {
+            "0": 18,
+            "1": 117
+          },
+          "dominant_id": 1
+        },
+        {
+          "source": "C",
+          "start_sample": 750720,
+          "samples": 155520,
+          "label_counts": {
+            "0": 32,
+            "1": 1,
+            "3": 89
+          },
+          "dominant_id": 3
+        },
+        {
+          "source": "B",
+          "start_sample": 906240,
+          "samples": 249600,
+          "label_counts": {
+            "0": 44,
+            "2": 151
+          },
+          "dominant_id": 2
+        }
+      ]
+    }
+  },
+  "disjoint_excerpts": {
+    "duration_s": 36.12,
+    "words": {
+      "matched_sources": [
+        "A",
+        "B"
+      ],
+      "matches": 2,
+      "returns": 3,
+      "distinct_dominant_ids": [
+        3,
+        2
+      ],
+      "turns": [
+        {
+          "source": "A",
+          "start_sample": 0,
+          "samples": 79680,
+          "label_counts": {
+            "1": 8
+          },
+          "dominant_id": 1
+        },
+        {
+          "source": "B",
+          "start_sample": 79680,
+          "samples": 135520,
+          "label_counts": {
+            "0": 1,
+            "2": 10
+          },
+          "dominant_id": 2
+        },
+        {
+          "source": "C",
+          "start_sample": 215200,
+          "samples": 66720,
+          "label_counts": {
+            "1": 1,
+            "3": 2
+          },
+          "dominant_id": 3
+        },
+        {
+          "source": "A",
+          "start_sample": 281920,
+          "samples": 93120,
+          "label_counts": {
+            "1": 12
+          },
+          "dominant_id": 1
+        },
+        {
+          "source": "C",
+          "start_sample": 375040,
+          "samples": 88800,
+          "label_counts": {},
+          "dominant_id": null
+        },
+        {
+          "source": "B",
+          "start_sample": 463840,
+          "samples": 114080,
+          "label_counts": {
+            "0": 1,
+            "2": 8
+          },
+          "dominant_id": 2
+        }
+      ]
+    },
+    "speaker_lookup_80ms": {
+      "matched_sources": [
+        "A",
+        "B",
+        "C"
+      ],
+      "matches": 3,
+      "returns": 3,
+      "distinct_dominant_ids": [
+        3,
+        3
+      ],
+      "turns": [
+        {
+          "source": "A",
+          "start_sample": 0,
+          "samples": 79680,
+          "label_counts": {
+            "0": 20,
+            "1": 42
+          },
+          "dominant_id": 1
+        },
+        {
+          "source": "B",
+          "start_sample": 79680,
+          "samples": 135520,
+          "label_counts": {
+            "0": 25,
+            "1": 8,
+            "2": 73
+          },
+          "dominant_id": 2
+        },
+        {
+          "source": "C",
+          "start_sample": 215200,
+          "samples": 66720,
+          "label_counts": {
+            "0": 11,
+            "1": 5,
+            "2": 7,
+            "3": 29
+          },
+          "dominant_id": 3
+        },
+        {
+          "source": "A",
+          "start_sample": 281920,
+          "samples": 93120,
+          "label_counts": {
+            "0": 4,
+            "1": 57,
+            "3": 12
+          },
+          "dominant_id": 1
+        },
+        {
+          "source": "C",
+          "start_sample": 375040,
+          "samples": 88800,
+          "label_counts": {
+            "0": 13,
+            "1": 2,
+            "3": 54
+          },
+          "dominant_id": 3
+        },
+        {
+          "source": "B",
+          "start_sample": 463840,
+          "samples": 114080,
+          "label_counts": {
+            "0": 21,
+            "1": 1,
+            "2": 68
+          },
+          "dominant_id": 2
+        }
+      ]
+    }
+  }
+}

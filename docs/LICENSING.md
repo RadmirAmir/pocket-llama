@@ -4,6 +4,11 @@ Pocket's own code is Apache-2.0. Preserve all third-party notices. This document
 
 | Component | Declared license / treatment |
 | --- | --- |
+| [LFM3 1.7B QAD Q4_0](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/main/LICENSE) | Optional GGUF, [LFM Open License 1.0](../notices/LFM3.txt). Section 5 limits commercial use. Treat annual revenue at or above USD 10 million as requiring clarification or separate rights from Liquid AI before commercial use. Retain terms, notices and attribution. |
+| [Google Gemma 4 E2B IT QAT Q4_0](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf) | Optional text GGUF, Apache-2.0. EmbeddingGemma has separate terms below. |
+| [OpenOCRv2-CPU](https://huggingface.co/Yesianrohn/OpenOCRv2-CPU) and [OvisOCR3](https://huggingface.co/ATH-MaaS/OvisOCR3) | Optional, Apache-2.0. Keep the [OCR notices](../notices/OpenOCRv2.txt), [GGUF conversion attribution](../notices/third-party.txt) and the pinned sources in [OCR-UPDATE.md](OCR-UPDATE.md). |
+| [ZONOS3-Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) | Apache-2.0 weights. [Source](https://github.com/Zyphra/ZONOS3-Mini) under MIT. Keep [the notices](../notices/ZONOS3-Mini.txt). Model terms do not confer rights to a person's voice. Enrollment requires permission. |
+| [FASTDIAR Medium](https://github.com/microsoft/fastdiar/releases/tag/v0.1.0) | [Microsoft repository](https://github.com/microsoft/fastdiar) and [Duet ONNX packaging](https://huggingface.co/BNarayanaReddy/duet-models) declare MIT. Preserve [Microsoft and ReDimNet2 notices](../notices/FASTDIAR.txt). The release lists the checkpoint without distinct weight terms. Confirm redistribution rights for the exact checkpoint and derivative export before commercial distribution. |
 | [Pokka Mini](https://github.com/bgub/pokka/tree/13eb32dabc2c258e466e2f7f9c36a4fe9d13f4f0) and [Q8 bundle](https://huggingface.co/bgub/pokka/tree/b446ce463298e0b45565b8885c6ab5d74b5e141e/pokka-mini-q8) | Apache-2.0. Includes Kyutai Mimi and preset attributions under CC BY 4.0 and CC0. Keep dictionary credits and [the voice notices](../notices/Pokka.txt). Four stock RU/US English voices and the Mimi reference encoder are included. Voice samples and custom profiles are never bundled. |
 | llama.cpp and ONNX Runtime | MIT; sources and pinned versions are in the lock files and build scripts |
 | [GigaAM v4](https://huggingface.co/ai-sage/GigaAM-v4) and [ONNX export](https://huggingface.co/ai-babai/gigaam-v4-onnx/tree/d39e2a200f596315acef7003d246b65a73e9a327) | MIT. Preserve attribution and the model and conversion notices. See `speech-models.lock.json`. |
@@ -30,7 +35,7 @@ The speech sources and conversion notices are listed in [GigaAM](../notices/Giga
 
 The [benchmark datasets and candidates](MOBILE-MODELS-0.17.md) and [additional meeting datasets and weights](../tests/bench/README.md#meeting-data) have their own terms. Neither the optional comparison weights nor the external test corpora belong in a release archive. The reader uses Pocket's own numeric expansion code and the pinned Pokka normalizer. It has no dependency on ruNorm, WeText or their runtime assets.
 
-The release profile and the in-app license list must agree about what is actually bundled. Catalog LLM files are not included in the APK/AAB and retain their Apache-2.0 notices and pinned source links.
+The release profile and the in-app license list must agree about what is actually bundled. Catalog LLM files are optional downloads. Follow the license recorded for each model. The LFM license is a separate commercial-use condition. The new [streaming manifest](../app/src/main/assets/streaming/manifest.json) identifies the additional GigaAM and FASTDIAR files.
 
 ## Optional EmbeddingGemma search model
 

@@ -219,7 +219,10 @@ public final class PhotoActivity extends dev.pocketllama.security.SecureActivity
                     store.recover();
                     JSONObject detail = docs.detail(id);
                     selected = detail.getJSONObject("document").getString("id");
-                    return detail.put("model", new SuryaAssets(this).status());
+                    JSONObject models = new SuryaAssets(this).status();
+                    for (String engine : new String[] {PhotoStore.OPEN, PhotoStore.OVIS})
+                        models.put(engine, new OcrModelPack(getFilesDir(), engine).status());
+                    return detail.put("model", models);
                 }
             case "page":
                 member(id, page, false);

@@ -3,7 +3,7 @@ import importlib.util
 import os
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 script = Path(__file__).resolve().parents[1] / 'scripts/test-preview-pin.py'
 spec = importlib.util.spec_from_file_location('pin_probe', script)
@@ -23,6 +23,44 @@ with patch.dict(os.environ, ANDROID_HOME='.'):
 
 
 class PreviewActions(unittest.TestCase):
+    def test_only_an_empty_emulator_may_get_the_upgrade_baseline(self):
+        for answers in (['0', '0'], ['1', 'package:' + probe.COMMUNITY]):
+            with patch.object(probe, 'PACKAGE', probe.COMMUNITY), \
+                    patch.object(probe, 'shell', side_effect=answers), patch.object(probe, 'adb') as adb:
+                with self.assertRaises(SystemExit):
+                    probe.first_launch(probe.BASELINE)
+                adb.assert_not_called()
+
+    def test_upgrade_checks_versions_and_uid_before_entering_pin(self):
+        candidate = (10123, probe.RELEASE['versionCode'])
+        old = (10123, 46)
+        self.assertNotEqual(candidate, old)
+        self.assertNotEqual(probe.BASELINE, probe.SIGNED_APK)
+        for before, after in [(candidate, candidate), (old, old), (old, (10124, candidate[1])),
+                              (old, candidate)]:
+            memory = Mock()
+            memory.identity.side_effect = [before, after]
+            with self.subTest(before=before, after=after), \
+                    patch.dict('sys.modules', device_memory=memory), \
+                    patch.object(probe, 'PACKAGE', probe.COMMUNITY), patch.object(probe, 'APK', probe.SIGNED_APK), \
+                    patch.object(probe, 'shell', return_value='1'), \
+                    patch.object(probe, 'adb', return_value='Success') as adb, \
+                    patch.object(probe, 'launch') as launch, patch.object(probe, 'enter') as enter, \
+                    patch.object(probe, 'await_activity') as visit:
+                if before == old and after == candidate:
+                    probe.replace_community('test', 46)
+                    launch.assert_called_once_with('LockActivity')
+                    enter.assert_called_once_with('test')
+                    visit.assert_called_once_with('VoiceActivity')
+                else:
+                    with self.assertRaises(AssertionError):
+                        probe.replace_community('test', 46)
+                    enter.assert_not_called()
+                if before == old:
+                    adb.assert_called_once_with('install', '-r', '--streaming', '--no-incremental', probe.SIGNED_APK)
+                else:
+                    adb.assert_not_called()
+
     def test_wait_is_limited_to_the_same_emulator_launcher_dialog(self):
         dialog = 'mCurrentFocus=Window{123 u0 Application Not Responding: com.google.android.apps.nexuslauncher}'
         xml = ('<hierarchy><node package="android" enabled="true" resource-id="android:id/aerr_wait" '

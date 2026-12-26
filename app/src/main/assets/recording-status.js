@@ -52,11 +52,15 @@
       if (m.asr_language)
         text(
           $('meetingEngine'),
-          m.asr_engine === 'gigaam-v4-ctc'
-            ? 'GigaAM v4 · RU + EN'
-            : m.asr_language === 'en'
-              ? 'EN · Moonshine'
-              : 'RU · GigaAM v3'
+          m.asr_engine === 'gigaam-v4-rnnt-stream'
+            ? m.speakers_done
+              ? 'GigaAM v4 · FASTDIAR Medium'
+              : 'GigaAM v4'
+            : m.asr_engine === 'gigaam-v4-ctc'
+              ? 'GigaAM v4 · RU + EN'
+              : m.asr_language === 'en'
+                ? 'EN · Moonshine'
+                : 'RU · GigaAM v3'
         );
       show('meetingMeta', true);
       show('videoSource', m.video);

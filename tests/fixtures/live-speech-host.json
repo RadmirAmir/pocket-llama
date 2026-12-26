@@ -1,0 +1,81 @@
+{
+  "dataset": "FLEURS, first 3 RU then 3 EN, no added silence",
+  "scope": "Host CPU, stream core only. No microphone, IPC, database or Android. Flush includes the last partial packet. Label 0 means unknown. No DER ground truth.",
+  "results": {
+    "samples": 1237440,
+    "load_s": 10.05,
+    "inference_s": 51.036,
+    "preview_audio_ms": 2240,
+    "words": 121,
+    "flushed": 1,
+    "flush_ms": 177.211,
+    "speakers": 6,
+    "duration_s": 77.34,
+    "rtf": 0.66,
+    "reference_words": 132,
+    "edits": 16,
+    "wer_pct": 12.12
+  },
+  "clips": [
+    {
+      "language": "ru",
+      "id": "17890295407287151733",
+      "start_ms": 0,
+      "pcm_sha256": "be207fad3ab13d8bf7e60e358a4851157f3fdd18aad6ab1dab79f733f6d44697",
+      "word_label_counts": {
+        "1": 20
+      }
+    },
+    {
+      "language": "ru",
+      "id": "9349152271350423361",
+      "start_ms": 10800,
+      "pcm_sha256": "ebfc35ebbc24211c25ae1b3a5b2e48f5a7041f493340e308fdf29a4ac5f0651e",
+      "word_label_counts": {
+        "2": 20
+      }
+    },
+    {
+      "language": "ru",
+      "id": "17310667610948590994",
+      "start_ms": 26400,
+      "pcm_sha256": "a2401ffca9a7c3516c6d501b1462ebe63f6299300d3f8239eafe55e685b86b4a",
+      "word_label_counts": {
+        "2": 1,
+        "3": 17
+      }
+    },
+    {
+      "language": "en",
+      "id": "2074231104398719826",
+      "start_ms": 38160,
+      "pcm_sha256": "5c19c6f22414eec4640c9a5abb2e0a5705a7be3a203b24891d167b4285c6589a",
+      "word_label_counts": {
+        "1": 3,
+        "4": 9
+      }
+    },
+    {
+      "language": "en",
+      "id": "1722118868151836971",
+      "start_ms": 47880,
+      "pcm_sha256": "a659c22720baa1e6853b25a9761cf6e8d4d58b55a1ca06fe09ff6f3bf071f8fb",
+      "word_label_counts": {
+        "5": 27
+      }
+    },
+    {
+      "language": "en",
+      "id": "2133693849393745219",
+      "start_ms": 67440,
+      "pcm_sha256": "90d8bb6bceb67e4f3fbfa6d41cdf9a77817c69139c7ac80809dc3ed38abe448e",
+      "word_label_counts": {
+        "0": 1,
+        "3": 1,
+        "5": 1,
+        "6": 21
+      }
+    }
+  ],
+  "runtime_sha256": "5f14563a52ac9dd5166c18b18ce837fd7589d4834e76e4e552c7b053d4b0538c"
+}

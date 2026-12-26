@@ -33,6 +33,7 @@ public final class ModelCatalog {
                 tier;
         public final long bytes, minRamBytes, workingBytes;
         public final int context, minAppCode;
+        public final boolean manualOnly;
 
         private Entry(JSONObject j) throws Exception {
             id = j.getString("id");
@@ -45,6 +46,7 @@ public final class ModelCatalog {
             license = j.getString("license");
             architecture = j.getString("architecture");
             tier = j.getString("tier");
+            manualOnly = j.optBoolean("manualOnly", false);
             bytes = j.getLong("bytes");
             minRamBytes = j.getLong("minRamBytes");
             workingBytes = j.getLong("workingBytes");
@@ -120,7 +122,7 @@ public final class ModelCatalog {
     public Entry recommend(Memory memory, int appCode, Set<String> withSpace) {
         Entry fast = null, balanced = null;
         for (Entry e : entries) {
-            if (e.minAppCode > appCode || !withSpace.contains(e.id) || !memory.hasHeadroom(e))
+            if (e.manualOnly || e.minAppCode > appCode || !withSpace.contains(e.id) || !memory.hasHeadroom(e))
                 continue;
             if (e.tier.equals("fast")) fast = e;
             if (!memory.lowRamDevice && e.tier.equals("balanced")) balanced = e;

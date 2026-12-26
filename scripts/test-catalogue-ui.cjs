@@ -72,7 +72,7 @@ const models = JSON.parse(
           Object.assign({}, m, {
             installed: false,
             selected: false,
-            recommended: m.tier === 'balanced',
+            recommended: !m.manualOnly && m.tier === 'balanced',
             compatible: true,
             hasSpace: true,
             partial: 0,
@@ -160,7 +160,7 @@ const models = JSON.parse(
   try {
     await page.goto('http://127.0.0.1:' + server.address().port + '/studio.html');
     await page.locator('.catalogue-card').first().waitFor();
-    check((await page.locator('.catalogue-card').count()) === 3, 'three catalogue models');
+    check((await page.locator('.catalogue-card').count()) === 5, 'five catalogue models');
     check(
       (await page.locator('.catalogue-card.recommended').innerText()).includes('2B'),
       'balanced recommendation'

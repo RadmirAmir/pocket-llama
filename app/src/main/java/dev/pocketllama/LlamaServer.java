@@ -116,6 +116,11 @@ final class LlamaServer {
         Session() throws Exception {
             if (summary) SummaryProfile.apply(config);
             config.validate();
+            PowerManager power = context.getSystemService(PowerManager.class);
+            config.applyPowerBudget(
+                    power.isPowerSaveMode(),
+                    power.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE,
+                    Runtime.getRuntime().availableProcessors());
             model = new File(store.modelsDir(), config.modelName);
             projector =
                     config.projectorName.isEmpty()

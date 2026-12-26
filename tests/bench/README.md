@@ -21,7 +21,7 @@ python3 scripts/prepare-speech.py
 python3 scripts/prepare-ocr.py
 python3 tests/bench/prepare_ocr.py --names v5-v5 --without-fonts
 curl -fL https://repo.maven.apache.org/maven2/org/jsoup/jsoup/1.21.2/jsoup-1.21.2.jar -o build/jsoup.jar
-curl -fL https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.23.2/onnxruntime-1.23.2.jar -o build/ort.jar
+curl -fL https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.32.0/onnxruntime-1.32.0.jar -o build/ort.jar
 curl -fL https://repo.maven.apache.org/maven2/org/robolectric/android-all/16-robolectric-13921718-2/android-all-16-robolectric-13921718-2.jar -o build/android-all.jar
 
 python3 tests/bench/host_compare.py --reference build/reference-016 \

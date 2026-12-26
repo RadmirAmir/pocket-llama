@@ -27,6 +27,12 @@ public final class PrivateModelServer implements AutoCloseable {
                 250,
                 "Surya не запустилась",
                 "Surya долго загружается. Освободите память и повторите"),
+        OVIS(
+                "ovis-",
+                180000,
+                250,
+                "OvisOCR3 не запустилась. Выберите встроенный PaddleOCR.",
+                "OvisOCR3 долго загружается. Освободите память и повторите"),
         SEARCH(
                 "pocket-embeddings-",
                 90000,
@@ -69,6 +75,11 @@ public final class PrivateModelServer implements AutoCloseable {
         }
         ServerConfig config = new ServerConfig();
         config.port = port;
+        android.os.PowerManager power = context.getSystemService(android.os.PowerManager.class);
+        config.applyPowerBudget(
+                power.isPowerSaveMode(),
+                power.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_MODERATE,
+                Runtime.getRuntime().availableProcessors());
         File binary = new File(context.getApplicationInfo().nativeLibraryDir, "libllama_cpu.so");
         List<String> command = factory.build(binary, new File("/proc/self/fd/0"), config, alias);
         ProcessBuilder builder = NativeProcess.builder(context, command, config);
@@ -113,7 +124,7 @@ public final class PrivateModelServer implements AutoCloseable {
         try {
             JSONObject caps = probe.capabilities();
             return alias.equals(caps.optString("alias"))
-                    && (role != Role.PAGE || caps.optBoolean("vision"));
+                    && (role == Role.SEARCH || caps.optBoolean("vision"));
         } catch (Exception loading) {
             return false;
         }

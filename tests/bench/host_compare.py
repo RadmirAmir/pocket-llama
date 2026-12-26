@@ -21,7 +21,7 @@ VERSIONS = ('reference', 'current')
 JVM = ['-XX:-UsePerfData', '-XX:ActiveProcessorCount=4', '-Xms256m', '-Xmx1024m',
        '-Dfile.encoding=UTF-8']
 # Standalone Maven artifacts for tests only. No changes to the Android dependency locks.
-ORT = 'e0ab4a1af57d2da09097202f2dfd691e390c82e81183314788ccde4cf7c3cc38'
+ORT = '5f14563a52ac9dd5166c18b18ce837fd7589d4834e76e4e552c7b053d4b0538c'
 AOSP = 'ead18e465e8a4c2b93a59d7d7a68c1830f3cd8f1b6bcdfd96f45d658ba979ce3'
 JSOUP = 'f05496e255734759f0d4b5632da7b24f81313147c78c69e90ad045d096191344'
 

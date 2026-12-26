@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """Exercise the real launcher and native PIN UI on a disposable empty emulator."""
+import argparse
+import json
 from pathlib import Path
 import re
 import secrets
 import subprocess
 import time
-import sys
 import xml.etree.ElementTree as ET
 
-PACKAGE = 'dev.pocketllama.preview.ci400'
+PACKAGE = 'dev.pocketllama.preview.ci410'
 APK = Path('app/build/outputs/apk/preview/app-preview.apk')
+COMMUNITY = 'dev.pocketllama.community'
+RELEASE = json.loads((Path(__file__).resolve().parents[1] / 'distribution/release.json').read_bytes())
+SIGNED_APK = Path('build/accepted') / f"PocketLlama-{RELEASE['versionName']}-arm64.apk"
+BASELINE = Path('build/accepted/PocketLlama-4.0.0-arm64.apk')
 
 
 def adb(*args):
-    return subprocess.check_output(['adb', *map(str, args)], text=True, timeout=150).strip()
+    return subprocess.check_output(['adb', *map(str, args)], text=True,
+                                   timeout=360 if args[0] == 'install' else 150).strip()
 
 
 def shell(*args):
@@ -199,7 +205,7 @@ def open_reader_and_back():
     assert any(shell('getprop', key)=='1' for key in ('ro.kernel.qemu','ro.boot.qemu'))
     tap(find('standalone editor',matches('openSpeech','Read aloud','Озвучить текст')))
     # An EditText alone could also be the search box on an uninitialized library.
-    find('Pokka reader', matches('Pokka Mini', 'speechTitle', 'speechInput'))
+    find('speech reader', matches('ZONOS3-Mini · Pokka', 'Pokka Mini', 'speechTitle', 'speechInput'))
     find('reader text input', lambda n: matches('speechInput', 'Text to read aloud', 'Текст для озвучки')(n)
          or n.get('class', '').endswith('EditText') and strings(n)[0] != 'librarysearch')
     print('PASS installed WebView library -> standalone reader',flush=True)
@@ -534,7 +540,7 @@ def chat():
     api = int(shell('getprop', 'ro.build.version.sdk'))
     if api >= 34 or (api == 29 and PACKAGE == 'dev.pocketllama.test.minapi'):
         import chat_window_probe
-        with chat_window_probe.session(shell, community=PACKAGE == 'dev.pocketllama.community') as observer:
+        with chat_window_probe.session(shell, community=PACKAGE == COMMUNITY) as observer:
             exercise_chat(observer)
     else:
         exercise_chat(None)
@@ -577,12 +583,13 @@ def exercise_chat(observer):
     print('PASS installed chat, encrypted draft, Home, toolbar and system Back', flush=True)
 
 
-def first_launch():
+def first_launch(apk=None):
     if not any(shell('getprop', key) == '1' for key in ['ro.kernel.qemu', 'ro.boot.qemu']):
         raise SystemExit('Only an Android emulator is allowed')
     if shell('pm', 'list', 'packages', PACKAGE):
         raise SystemExit('The preview is already installed. Use an empty emulator.')
-    if 'Success' not in adb('install', '--no-streaming', '--no-incremental', APK):
+    # Stream the large APK straight to PackageInstaller. Avoid a second copy in /data/local/tmp.
+    if 'Success' not in adb('install', '--streaming', '--no-incremental', apk or APK):
         raise AssertionError('Preview installation failed')
     shell('input', 'keyevent', 'KEYCODE_WAKEUP')
     shell('wm', 'dismiss-keyguard')
@@ -600,6 +607,41 @@ def first_launch():
     if not pid.isdecimal():
         raise AssertionError('Missing app process')
     return pid, pin
+
+
+def replace_community(pin, previous_code):
+    from device_memory import identity
+    if PACKAGE != COMMUNITY or not any(shell('getprop', key) == '1'
+                                       for key in ('ro.kernel.qemu', 'ro.boot.qemu')):
+        raise RuntimeError('Community replacement requires the disposable emulator')
+    uid, code = identity(PACKAGE)
+    if code != previous_code:
+        raise AssertionError('Unexpected installed community version')
+    shell('am', 'force-stop', PACKAGE)
+    if 'Success' not in adb('install', '-r', '--streaming', '--no-incremental', APK):
+        raise AssertionError('Community replacement failed')
+    if identity(PACKAGE) != (uid, RELEASE['versionCode']):
+        raise AssertionError('Community UID changed or candidate version not installed')
+    launch('LockActivity')
+    enter(pin)
+    await_activity('VoiceActivity')
+
+
+def upgrade():
+    pid, pin = first_launch(BASELINE)
+    notes()
+    assert_healthy(pid)
+    replace_community(pin, 46)
+    updated_pid = shell('pidof', PACKAGE)
+    if not updated_pid.isdecimal():
+        raise AssertionError('Missing updated app process')
+    tap(find('notes tab after upgrade', matches('navNotes', 'Notes', 'Заметки')))
+    await_activity('NotesActivity')
+    tap(find('pre-upgrade note', lambda n: any('pocket42' in s for s in strings(n))))
+    find('decrypted note body', lambda n: n.get('class', '').endswith('EditText')
+         and any('pocket42' in s for s in strings(n)))
+    assert_healthy(updated_pid)
+    print('PASS: 4.0.0 update retained UID, PIN and encrypted note', flush=True)
 
 
 def main():
@@ -624,25 +666,24 @@ def main():
     shell('am', 'force-stop', PACKAGE)
     launch('LockActivity')
     print('PASS: process restart requires PIN even during grace', flush=True)
-    if PACKAGE == 'dev.pocketllama.community':
-        # Reinstall identical signed bytes in the same UID. No uninstall, data wipe or downgrade.
-        shell('am', 'force-stop', PACKAGE)
-        if 'Success' not in adb('install', '-r', '--no-streaming', '--no-incremental', APK):
-            raise AssertionError('Community reinstall failed')
-        launch('LockActivity')
-        enter(pin)
-        await_activity('VoiceActivity')
+    if PACKAGE == COMMUNITY:
+        replace_community(pin, RELEASE['versionCode'])
         print('PASS: retained PIN and encrypted storage after signed reinstall', flush=True)
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--community']:
-        PACKAGE = 'dev.pocketllama.community'
-        APK = Path('build/accepted/PocketLlama-4.0.0-arm64.apk')
-    elif sys.argv[1:]:
-        raise SystemExit('Use --community or run the default CI package')
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--community', action='store_true', help='Fresh install and reinstall the signed candidate')
+    mode.add_argument('--upgrade', action='store_true', help='Upgrade from the verified 4.0.0 release')
+    args = parser.parse_args()
+    if args.community or args.upgrade:
+        PACKAGE, APK = COMMUNITY, SIGNED_APK
     try:
-        main()
+        if args.upgrade:
+            upgrade()
+        else:
+            main()
     except Exception:
         diagnostics()
         raise

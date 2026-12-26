@@ -13,7 +13,7 @@ import dev.pocketllama.audio.Microphone;
 import java.io.*;
 import java.util.concurrent.*;
 
-/** Mic thread only writes PCM; no inference, network, or unbounded audio queues. */
+/** Encrypted recording is authoritative. Live inference is optional and runs in :speechLive. */
 public final class RecorderService extends Service {
     public static final String RECORD = "dev.pocketllama.voice.RECORD",
             STOP = "dev.pocketllama.voice.STOP_RECORD",
@@ -68,6 +68,7 @@ public final class RecorderService extends Service {
                         VoiceNotifications.build(
                                 this, "Запись начинается…", RecorderService.class, STOP));
             VoiceState.samples = 0;
+            VoiceState.liveText = "";
             VoiceState.id = id;
             VoiceState.level = 0;
             VoiceState.paused = paused = stop = false;
@@ -101,6 +102,8 @@ public final class RecorderService extends Service {
         boolean began = false;
         String reason = "Запись сохранена. Нажмите «Распознать».";
         PcmFile file = null;
+        LiveSpeechClient live = null;
+        boolean clean = false;
         short[] block = new short[2048];
         try {
             if (stop || dev.pocketllama.photo.PhotoStore.busy(this)) return;
@@ -118,7 +121,9 @@ public final class RecorderService extends Service {
             wake.acquire(6 * 60 * 60 * 1000L);
             AudioRecord recorder = openMicrophone();
             file = new PcmFile(path, true, dev.pocketllama.security.Vault.key(this));
-            capture(recorder, file, path, block);
+            live = LiveSpeechClient.start(this, id, store);
+            capture(recorder, file, path, block, live);
+            clean = true;
         } catch (SecurityException revoked) {
             reason = Microphone.PERMISSION;
         } catch (Exception | OutOfMemoryError | LinkageError e) {
@@ -131,18 +136,28 @@ public final class RecorderService extends Service {
             java.util.Arrays.fill(block, (short) 0);
             try {
                 releaseMicrophone();
+                boolean complete = false;
                 if (file != null) {
                     long samples = file.samples();
                     try {
                         file.close();
                         store.samples(id, samples);
+                        if (clean && live != null) complete = live.finish(samples);
                     } catch (Exception e) {
                         reason = "Проверьте свободное место: " + e.getMessage();
                     }
                 }
-                if (began) store.state(id, "ready", reason, 0);
+                if (began) {
+                    try {
+                        store.finishRecording(id, complete, reason);
+                    } catch (RuntimeException | OutOfMemoryError failure) {
+                        // Publishing text is optional. Never sacrifice a durable recording.
+                        store.finishRecording(id, false, reason);
+                    }
+                }
             } finally {
                 try {
+                    if (live != null) live.close();
                     if (store != null) store.close();
                 } finally {
                     finishRecording();
@@ -189,7 +204,8 @@ public final class RecorderService extends Service {
         }
     }
 
-    private void capture(AudioRecord recorder, PcmFile file, File path, short[] block)
+    private void capture(
+            AudioRecord recorder, PcmFile file, File path, short[] block, LiveSpeechClient live)
             throws Exception {
         synchronized (pauseLock) {
             if (!stop
@@ -218,6 +234,7 @@ public final class RecorderService extends Service {
                 throw new IOException("Чтение микрофона прервано: " + count);
             }
             file.append(block, count);
+            if (live != null) live.offer(block, count);
             VoiceState.samples = file.samples();
             double sum = 0;
             for (int j = 0; j < count; j++) sum += (double) block[j] * block[j];
@@ -248,7 +265,10 @@ public final class RecorderService extends Service {
                 .execute(
                         () -> {
                             VoiceState.recording = VoiceState.busy = VoiceState.paused = false;
+                            task = null;
+                            silenced = false;
                             VoiceState.level = 0;
+                            VoiceState.liveText = "";
                             VoiceState.id = "";
                             VoiceState.changed();
                             stopForeground(STOP_FOREGROUND_REMOVE);

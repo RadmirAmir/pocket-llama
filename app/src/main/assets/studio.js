@@ -18,6 +18,7 @@
     viewActive = true,
     recordPending = false,
     recording = false,
+    liveText = '',
     recordId = '',
     paused = false;
   var dialogReturn = null,
@@ -1043,7 +1044,7 @@
       option.value = pair[0];
       engine.append(option);
     });
-    engine.value = meeting.diarization_engine || 'cam++';
+    engine.value = meeting.diarization_engine === 'fastdiar-medium' ? nemotron : meeting.diarization_engine || 'cam++';
     var frozen =
         cleanStart !== true &&
         !legacy &&
@@ -1154,6 +1155,7 @@
       startingUntil = recording && recordId === data.id ? 0 : Date.now() + 1800;
       recordingRevision++;
       recordId = data.id;
+      liveText = '';
       recording = true;
       paused = false;
       recordSamples = 0;
@@ -1187,6 +1189,11 @@
     updateRecordUI();
     if (!$('recordingBanner').hidden) $('recordingBanner').focus({ preventScroll: true });
   }
+  function clearLiveText() {
+    liveText = '';
+    text($('recordingHint'), '');
+    $('pauseRecording')._live = null;
+  }
   function updateRecordUI() {
     var active = recording || recordPending;
     var banner = $('recordingBanner');
@@ -1205,15 +1212,18 @@
     }
     if (!active) return;
     var p = $('pauseRecording');
-    if (p._paused !== paused) {
-      $('recordingState').classList.toggle('paused', paused);
-      text($('recordingState').querySelector('span'), paused ? _t('На паузе') : _t('Слушаю вас'));
+    if (p._paused !== paused || p._live !== liveText) {
       text(
         $('recordingHint'),
         paused
           ? _t('Можно перевести дух.\nПродолжите, когда будете готовы.')
-          : _t('Можно говорить свободно.\nЭкран разрешается выключить.')
+          : liveText || _t('Можно говорить свободно.\nЭкран разрешается выключить.')
       );
+      p._live = liveText;
+    }
+    if (p._paused !== paused) {
+      $('recordingState').classList.toggle('paused', paused);
+      text($('recordingState').querySelector('span'), paused ? _t('На паузе') : _t('Слушаю вас'));
       text(banner.querySelector('span'), paused ? _t('Запись на паузе') : _t('Идёт запись'));
       p._paused = paused;
       p.textContent = '';
@@ -1398,6 +1408,8 @@
       case 'pulse': {
         var wasRecording = recording;
         observeRecorder(d.recording, d.id);
+        if (recording && visible() && d.id === recordId) liveText = d.liveText || '';
+        else clearLiveText();
         paused = !!d.paused;
         player.status(d);
         if (!recording && !wasRecording && !recordPending) break;
@@ -1557,6 +1569,7 @@
   };
   function schedule() {
     if (!visible()) {
+      clearLiveText();
       refresh.suspend();
       transcript.visible(false);
       settings.suspend();

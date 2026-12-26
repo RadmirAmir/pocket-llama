@@ -77,6 +77,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         VoiceState.id,
                         "level",
                         VoiceState.level,
+                        "liveText",
+                        VoiceState.liveText,
                         "samples",
                         VoiceState.samples,
                         "playing",
@@ -156,6 +158,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                                             progress,
                                             "level",
                                             level,
+                                            "needsPreview",
+                                            "ready".equals(status) && voices.needsPreview(id),
                                             "error",
                                             error));
                         });
@@ -243,6 +247,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                             voices.available(),
                             "voice",
                             prefs.getString("speechVoice", "f"),
+                            "engine",
+                            prefs.getString("speechEngine", "auto"),
                             "language",
                             prefs.getString("speechLanguage", "auto"),
                             "speed",
@@ -720,6 +726,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             SharedPreferences.Editor prefs = getSharedPreferences("interface", MODE_PRIVATE).edit();
             if ("start".equals(a.optString("command")))
                 prefs.putString("speechVoice", a.getString("voice"))
+                        .putString("speechEngine", a.optString("engine", "auto"))
                         .putString("speechLanguage", a.getString("language"));
             prefs.putInt("speechSpeed", (int) Math.round(a.optDouble("speed", 1) * 100)).apply();
         }
@@ -802,7 +809,9 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                                 throw new IOException(I18n.t("Сначала завершите текущую задачу"));
                             playback.pause();
                             enrollment.start(
-                                    token, sample.isEmpty() ? null : () -> voiceSample(sample, ms));
+                                    token,
+                                    sample.isEmpty() ? null : () -> voiceSample(sample, ms),
+                                    "pokka".equals(a.optString("engine")));
                         });
                 return;
             case "save":

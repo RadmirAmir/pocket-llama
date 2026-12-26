@@ -157,6 +157,12 @@ public final class ChatApiTests {
                     request.getInt("reasoning_budget_tokens") == 0
                             && request.getString("reasoning_effort").equals("none"),
                     "No-thinking request also closes native reasoning budget");
+            JSONObject liquid =
+                    ChatApi.request(messages, false, 256, false, GenerationProfile.LFM3);
+            check(liquid.getDouble("temperature") == 0.1
+                            && liquid.getInt("top_k") == 50
+                            && liquid.getDouble("repeat_penalty") == 1.1,
+                    "LFM3 general sampling");
             JSONObject mini =
                     ChatApi.request(messages, true, 512, false, GenerationProfile.MINICPM5);
             check(

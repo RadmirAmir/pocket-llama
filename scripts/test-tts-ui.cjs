@@ -131,7 +131,7 @@ const server = http.createServer((req, res) => {
           ({ state, id, progress, level }) =>
             window.StudioEvents({
               type: 'voiceProfile',
-              data: { state, id, progress, level, error: 'Try again' }
+              data: { state, id, progress, level, needsPreview: state === 'ready', error: 'Try again' }
             }),
           { state, id: token, progress, level }
         );
@@ -218,6 +218,7 @@ const server = http.createServer((req, res) => {
           !start.summary &&
           start.text === (await input.inputValue()) &&
           start.voice === 'm' &&
+          start.engine === 'auto' &&
           start.language === 'auto' &&
           start.speed === 1.25,
         'standalone payload'
@@ -225,8 +226,10 @@ const server = http.createServer((req, res) => {
       check(await input.evaluate((e) => e.readOnly), 'freeze submitted text');
       await click(toggle);
       check((await last()).command === 'stop' && (await input.isEditable()), 'stop during model preparation');
+      await click('#readerSpeech [data-setting="engine"][data-value="pokka"]');
       await click(toggle);
       const job = await last();
+      check(job.engine === 'pokka', 'manual lightweight engine');
       await event('playing', job.ticket);
       await event('ended', start.ticket);
       check((await pick('#readerSpeech').getAttribute('data-state')) === 'playing', 'ignore stale end');
@@ -241,6 +244,7 @@ const server = http.createServer((req, res) => {
       check((await last()).command === 'speed' && (await last()).speed === 1.5, 'change speed while reading');
       await click('#readerSpeech .speech-stop');
       check((await input.isEditable()) && (await last()).command === 'stop', 'stop releases editor');
+      await click('#readerSpeech [data-setting="engine"][data-value="auto"]');
       await click('#speechClear');
       check(!(await input.inputValue()) && (await pick(toggle).isDisabled()), 'clear');
       const mine = '#readerSpeech [data-value="mine"]';
@@ -291,6 +295,13 @@ const server = http.createServer((req, res) => {
       await event('playing', demo.ticket);
       await click('#voiceListen');
       check((await last()).command === 'stop', 'stop audition');
+      check(await pick('#voiceSave').isDisabled(), 'stopped preview cannot replace the profile');
+      await click('#voiceListen');
+      await event('failed', (await last()).ticket);
+      check(await pick('#voiceSave').isDisabled(), 'failed preview cannot replace the profile');
+      await click('#voiceListen');
+      await event('ended', (await last()).ticket);
+      check(await pick('#voiceSave').isEnabled(), 'successful preview allows save');
       await click('#voiceSave');
       check(
         (await profileAction()).command === 'save' &&

@@ -22,5 +22,5 @@ public final class VoiceState {
     public static volatile boolean recording, busy, paused;
     public static volatile float level;
     public static volatile long samples;
-    public static volatile String id = "";
+    public static volatile String id = "", liveText = "";
 }

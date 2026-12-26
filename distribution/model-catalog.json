@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 2026101801,
+  "revision": 2026122601,
   "models": [
     {
       "id": "qwen35-08b-q5_k_m",
@@ -52,6 +52,42 @@
       "workingBytes": 5033164800,
       "context": 2048,
       "minAppCode": 22
+    },
+    {
+      "id": "lfm3-17b-qad-q4_0",
+      "title": "LFM3 · 1.7B · QAD Q4_0",
+      "tier": "balanced",
+      "manualOnly": true,
+      "description": "Для коротких текстовых задач. Для коммерческого использования при годовой выручке от 10 млн долларов США уточните условия у Liquid AI.",
+      "filename": "LFM3-1.7B-QAD-Q4_0.gguf",
+      "bytes": 1049615680,
+      "sha256": "43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452",
+      "url": "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-QAD-Q4_0.gguf",
+      "source": "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/tree/cd0c74c575b5c416f3011b5b4c298077f26ca8c2",
+      "license": "LFM Open License v1.0",
+      "architecture": "lfm3",
+      "minRamBytes": 6442450944,
+      "workingBytes": 3288334336,
+      "context": 2048,
+      "minAppCode": 46
+    },
+    {
+      "id": "gemma4-e2b-qat-q4_0",
+      "title": "Gemma 4 · E2B · QAT Q4_0",
+      "tier": "quality",
+      "manualOnly": true,
+      "description": "Текстовая версия для чата и конспектов. Для запуска нужно достаточно свободной памяти.",
+      "filename": "gemma-4-E2B_q4_0-it.gguf",
+      "bytes": 3349516256,
+      "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634",
+      "url": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf",
+      "source": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/tree/675cff42a74c774d6cb76f76d8eacb49b48c9b93",
+      "license": "Apache-2.0",
+      "architecture": "gemma4",
+      "minRamBytes": 8589934592,
+      "workingBytes": 5637144576,
+      "context": 2048,
+      "minAppCode": 46
     }
   ]
 }

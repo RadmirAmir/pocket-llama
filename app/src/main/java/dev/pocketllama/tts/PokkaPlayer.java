@@ -22,7 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/** Foreground, private narration. The audio sink applies backpressure to the Rust worker. */
+/** Foreground narration. AudioTrack applies backpressure to either isolated speech worker. */
 public final class PokkaPlayer implements AutoCloseable {
     public interface Listener {
         void state(long ticket, String state, int part, int total, String error);
@@ -56,8 +56,10 @@ public final class PokkaPlayer implements AutoCloseable {
         Session job = current;
         if ("start".equals(command)) {
             String language = args.getString("language"), voice = args.getString("voice");
+            String engine = args.optString("engine", "auto");
             long audition = args.optLong("audition", 0);
             if (!language.matches("auto|ru|en")
+                    || !engine.matches("auto|pokka")
                     || !voice.matches("m|f|mine")
                     || ticket < 1
                     || audition < 0
@@ -70,7 +72,7 @@ public final class PokkaPlayer implements AutoCloseable {
             if (text.length() > (summary ? SpeechText.SUMMARY_LIMIT : SpeechText.TEXT_LIMIT))
                 throw new IOException(I18n.t("Текст слишком длинный. Разделите его на части."));
             Session next = start(ticket, speed(args), VOICE_RATE);
-            executor.execute(() -> next.run(text, summary, language, voice, audition));
+            executor.execute(() -> next.run(text, summary, language, voice, audition, engine));
             return;
         }
         if (job == null || job.ticket != ticket) return;
@@ -130,7 +132,7 @@ public final class PokkaPlayer implements AutoCloseable {
     private final class Session {
         final long ticket, epoch = GateSession.epoch();
         final SpeechFocus focus;
-        final int sampleRate;
+        int sampleRate; // resolved once on the audio thread after reading the voice format
         volatile float rate;
         volatile boolean paused;
         private final Object controls = new Object();
@@ -141,6 +143,9 @@ public final class PokkaPlayer implements AutoCloseable {
         private boolean active;
         private float applied = 1;
         private long written, nextMemoryCheck;
+        private ZonosPolicy production;
+        private int startFrames;
+        private volatile boolean interruptedPlayback;
 
         Session(long ticket, float rate, int sampleRate) {
             this.ticket = ticket;
@@ -165,6 +170,7 @@ public final class PokkaPlayer implements AutoCloseable {
 
         void pause() {
             if (part == 0 || paused) return;
+            interruptedPlayback = true;
             paused = true;
             main.removeCallbacks(watch);
             focus.close();
@@ -223,7 +229,14 @@ public final class PokkaPlayer implements AutoCloseable {
             nextMemoryCheck = now + 1500;
             ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
             context.getSystemService(ActivityManager.class).getMemoryInfo(info);
-            long reserve = sampleRate == RECORDING_RATE ? 4 : process == null ? 270 : 40;
+            long reserve =
+                    sampleRate == RECORDING_RATE
+                            ? 4
+                            : process != null
+                                    ? 40
+                                    : sampleRate == ZonosAssets.RATE
+                                            ? ZonosAssets.RESERVE_MIB
+                                            : 270;
             if (info.lowMemory || info.availMem < info.threshold + reserve * 1024 * 1024)
                 throw new ResourceLimit(
                         "Недостаточно памяти для озвучки. Закройте другие приложения.");
@@ -254,12 +267,36 @@ public final class PokkaPlayer implements AutoCloseable {
             }
         }
 
-        void run(String text, boolean summary, String language, String voice, long audition) {
+        void run(
+                String text,
+                boolean summary,
+                String language,
+                String voice,
+                long audition,
+                String engine) {
             String error = "";
             byte[] request = null, profile = null;
             try {
                 checkDevice();
                 List<String> chunks = SpeechText.prepare(text, summary);
+                long attempt = audition != 0 ? profiles.beginPreview(audition) : 0;
+                if ("mine".equals(voice)) profile = profiles.read(audition);
+                boolean zonos =
+                        profile == null
+                                ? !"pokka".equals(engine)
+                                        && ZonosPolicy.retryAllowed(SystemClock.elapsedRealtime())
+                                        && ZonosAssets.recommended(context)
+                                : VoiceProfiles.isZonos(profile);
+                if (zonos) {
+                    if (profile == null) {
+                        production = new ZonosPolicy();
+                        startFrames = ZonosPolicy.START_FRAMES;
+                    }
+                    sampleRate = ZonosAssets.RATE;
+                    nextMemoryCheck = 0;
+                    checkDevice();
+                    chunks = ZonosText.normalize(chunks, language, I18n.language());
+                }
                 total = chunks.size();
                 request =
                         new JSONObject()
@@ -269,11 +306,18 @@ public final class PokkaPlayer implements AutoCloseable {
                                 .put("chunks", new JSONArray(chunks))
                                 .toString()
                                 .getBytes(StandardCharsets.UTF_8);
-                File bundle = PokkaAssets.prepare(context, this::cancelled);
+                File bundle =
+                        zonos
+                                ? ZonosAssets.prepare(
+                                        context,
+                                        false,
+                                        this::cancelled,
+                                        copied -> lastData = SystemClock.elapsedRealtime())
+                                : PokkaAssets.prepare(context, this::cancelled);
                 checkDevice();
-                if ("mine".equals(voice)) profile = profiles.read(audition);
-                checkDevice();
-                process = PokkaAssets.start(context, bundle, profile == null ? "" : "personal");
+                process =
+                        PokkaAssets.start(
+                                context, bundle, profile == null ? "" : "personal", zonos);
                 checkDevice();
                 try (OutputStream input = process.getOutputStream()) {
                     if (profile != null) {
@@ -289,6 +333,7 @@ public final class PokkaPlayer implements AutoCloseable {
                 if (!process.waitFor(3, TimeUnit.SECONDS) || process.exitValue() != 0)
                     throw new IOException();
                 drain();
+                if (attempt != 0 && !cancelled()) profiles.completedPreview(attempt);
             } catch (InterruptedException cancelled) {
                 // Cancellation drops all queued audio and never becomes an error toast.
             } catch (ResourceLimit limited) {
@@ -308,10 +353,27 @@ public final class PokkaPlayer implements AutoCloseable {
         }
 
         void drain() throws Exception {
+            if (production != null
+                    && written > 0
+                    && written < track.getBufferSizeInFrames()
+                    && android.os.Build.VERSION.SDK_INT < 31) {
+                track.setBufferSizeInFrames((int) written);
+            }
+            startFrames = 0; // A short final utterance may not fill the initial buffer.
             while (Integer.toUnsignedLong(track.getPlaybackHeadPosition()) < written) {
                 syncControls();
+                if (active && part == 0) playing(0);
                 Thread.sleep(16);
             }
+        }
+
+        void playing(int index) {
+            if (index + 1 == part) return;
+            part = index + 1;
+            main.post(
+                    () -> {
+                        if (current == this && !paused) notifyState("playing", "");
+                    });
         }
 
         void release(String detail) {
@@ -341,6 +403,7 @@ public final class PokkaPlayer implements AutoCloseable {
                 checkDevice();
             }
             float desired = rate;
+            if (written < startFrames) return;
             if (desired != applied) {
                 track.setPlaybackParams(
                         new PlaybackParams().allowDefaults().setSpeed(desired).setPitch(1));
@@ -354,6 +417,8 @@ public final class PokkaPlayer implements AutoCloseable {
 
         void write(int index, byte[] pcm, int bytes) throws Exception {
             checkDevice();
+            if (production != null && !interruptedPlayback)
+                production.arrived(SystemClock.elapsedRealtime(), bytes / 2);
             if (track == null) {
                 int min =
                         AudioTrack.getMinBufferSize(
@@ -370,9 +435,18 @@ public final class PokkaPlayer implements AutoCloseable {
                                                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                                                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                                                 .build())
-                                .setBufferSizeInBytes(Math.max(min * 2, sampleRate / 3))
+                                .setBufferSizeInBytes(
+                                        Math.max(
+                                                min * 2,
+                                                startFrames > 0 ? startFrames * 2 : sampleRate / 3))
                                 .setTransferMode(AudioTrack.MODE_STREAM)
                                 .build();
+                if (startFrames > 0) {
+                    startFrames = Math.min(startFrames, track.getBufferSizeInFrames());
+                    // The app schedules play() itself. Avoid a second device-level threshold
+                    // blocking a short clip, a route change, or an underrun recovery.
+                    if (android.os.Build.VERSION.SDK_INT >= 31) track.setStartThresholdInFrames(1);
+                }
             }
             int pos = 0;
             while (pos < bytes) {
@@ -380,24 +454,17 @@ public final class PokkaPlayer implements AutoCloseable {
                 int count = track.write(pcm, pos, bytes - pos, AudioTrack.WRITE_NON_BLOCKING);
                 if (count < 0) throw new IOException();
                 if (count == 0) {
+                    if (!active && written > 0) startFrames = 0;
                     Thread.sleep(12);
                     continue;
                 }
                 written += count / 2;
                 pos += count;
                 lastData = SystemClock.elapsedRealtime();
-                if (!active) {
-                    track.play();
-                    active = true;
-                }
-                if (index + 1 != part) {
-                    part = index + 1;
-                    main.post(
-                            () -> {
-                                if (current == this && !paused) notifyState("playing", "");
-                            });
-                }
+                if (!active && written >= startFrames) syncControls();
+                if (active) playing(index);
             }
+            if (production != null) production.sent(SystemClock.elapsedRealtime());
         }
     }
 

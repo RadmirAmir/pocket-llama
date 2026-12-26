@@ -247,6 +247,20 @@
     $('pages').textContent = '';
     poll();
   }
+  function optionalPack() {
+    if (!doc || !['openocrv2', 'ovisocr3'].includes(doc.engine)) return null;
+    const pack = model[doc.engine];
+    if (!pack) return null;
+    const light = doc.engine === 'openocrv2';
+    return {
+      name: light ? 'OpenOCRv2' : 'OvisOCR3',
+      ready: pack.ready,
+      size: Math.ceil(pack.total / 1000000) + _t(' МБ'),
+      help: light
+        ? _t('Многоязычный текст и координаты строк. Работает на процессоре телефона.')
+        : _t('Текст, разметка и таблицы. На сложных страницах распознавание может занять несколько минут.')
+    };
+  }
   function renderDetail(data) {
     doc = data.document;
     rows = data.pages || [];
@@ -269,7 +283,10 @@
     }
     // On builds without the optional layout engine, avoid offering actions
     // that cannot produce a result. Retain access to any saved layout pages.
-    const structure = model.available !== false || rows.some((p) => p.engine === 'surya');
+    const structure =
+      model.available !== false ||
+      doc.engine === 'ovisocr3' ||
+      rows.some((p) => p.engine === 'surya' || p.engine === 'ovisocr3');
     $('layoutTab').hidden = $('tablesTab').hidden = !structure;
     document.querySelector('[data-format="xlsx"]').hidden = !structure;
     document.querySelector('[data-format="md"]').textContent = structure
@@ -278,26 +295,33 @@
     if ($(tab + 'Tab').hidden) setTab('text');
     $('engine').value = doc.engine || 'paddle';
     $('engine').disabled = work;
-    $('modelNote').textContent =
-      $('engine').value === 'surya'
-        ? model.ready
-          ? _t(
-              'Surya готова. Текст, разметка и таблицы за один проход. Сетки таблиц можно уточнить отдельно.'
-            )
-          : model.bundled
-            ? _t('Surya уже входит в установку. При первом запуске подготовится на телефоне без интернета.')
-            : _t(
-                'При первом запуске загрузится пакет 1,47 ГБ. После загрузки работает без интернета. Текст и фото никуда не отправляются.'
+    const pack = optionalPack();
+    if (pack) {
+      $('modelNote').textContent =
+        pack.help +
+        ' ' +
+        (pack.ready ? _t('Модель готова и работает без интернета.') : _t('Разовая загрузка · ') + pack.size);
+    } else
+      $('modelNote').textContent =
+        $('engine').value === 'surya'
+          ? model.ready
+            ? _t(
+                'Surya готова. Текст, разметка и таблицы за один проход. Сетки таблиц можно уточнить отдельно.'
               )
-        : $('engine').value === 'paddle-en'
-          ? _t(
-              'PaddleOCR для чеков и документов на английском. Если есть кириллица, выберите «Русский и английский».'
-            )
-          : model.available === false
-            ? _t('Распознавание русского и английского текста работает на телефоне без интернета.')
-            : _t(
-                'Быстрое распознавание русского и английского текста. Структура страницы и таблиц доступна в Surya.'
-              );
+            : model.bundled
+              ? _t('Surya уже входит в установку. При первом запуске подготовится на телефоне без интернета.')
+              : _t(
+                  'При первом запуске загрузится пакет 1,47 ГБ. После загрузки работает без интернета. Текст и фото никуда не отправляются.'
+                )
+          : $('engine').value === 'paddle-en'
+            ? _t(
+                'PaddleOCR для чеков и документов на английском. Если есть кириллица, выберите «Русский и английский».'
+              )
+            : model.available === false
+              ? _t('Распознавание русского и английского текста работает на телефоне без интернета.')
+              : _t(
+                  'Быстрое распознавание русского и английского текста. Структура страницы и таблиц доступна в OvisOCR3 и Surya.'
+                );
     $('recognize').hidden = work;
     $('recognize').disabled = work || !rows.length;
     $('recognize').textContent =
@@ -312,6 +336,7 @@
             : model.bundled
               ? _t('Подготовить OCR и распознать')
               : _t('Загрузить Surya и распознать');
+    if (pack && !pack.ready) $('recognize').textContent = _t('Загрузить и распознать') + ' · ' + pack.size;
     $('cancel').hidden = !work;
     ['addCamera', 'addImport', 'delete', 'export'].forEach(function (id) {
       $(id).disabled = work;
@@ -578,7 +603,8 @@
           return b.label === 'Table';
         });
     $('refine').hidden = !eligible || model.available === false;
-    $('refineNote').hidden = model.available === false;
+    $('refineNote').hidden =
+      model.available === false || page.engine === 'ovisocr3' || doc.engine === 'ovisocr3';
     $('refine').disabled = working() || !!(a && a.geometryComplete);
     $('refine').textContent =
       a && a.geometryComplete ? _t('Сетки таблиц готовы') : _t('Уточнить сетки таблиц');
@@ -596,7 +622,7 @@
       });
     if (!a) {
       $('layoutNote').textContent =
-        model.available === false
+        doc.engine === 'ovisocr3' || model.available === false
           ? _t('На этой странице нет сохранённой разметки.')
           : _t('Разметка и порядок чтения появятся после распознавания в Surya.');
       return;
@@ -715,7 +741,7 @@
         el(
           'p',
           'ocr-empty',
-          page.analysis || model.available === false
+          page.analysis || model.available === false || doc.engine === 'ovisocr3'
             ? _t('На этой странице пока нет распознанных таблиц.')
             : _t('Выберите Surya и распознайте документ. Таблицы появятся здесь.')
         )
@@ -897,7 +923,26 @@
       start = function () {
         mutate('process', { restart: restart, replaceEdited: edited });
       };
-    if ((refining || doc.engine === 'surya') && !model.ready) suryaSetup(start, refining);
+    const pack = optionalPack();
+    if (!refining && pack && !pack.ready) {
+      const owner = doc.id,
+        engine = doc.engine;
+      let copy = _t(
+        'С Hugging Face загрузятся файлы модели. Затем распознавание работает без интернета. Фото и текст остаются на телефоне. Загрузку можно продолжить после остановки.'
+      );
+      if (edited || restart) copy += ' ' + _t('Ручные правки обрабатываемых страниц будут заменены.');
+      dialog(
+        pack.name + ' · ' + pack.size,
+        copy,
+        null,
+        null,
+        function () {
+          if (doc && doc.id === owner && doc.engine === engine)
+            mutate('process', { restart: restart, replaceEdited: edited, downloadEngine: engine });
+        },
+        _t('Загрузить и распознать')
+      );
+    } else if ((refining || doc.engine === 'surya') && !model.ready) suryaSetup(start, refining);
     else if (restart)
       dialog(
         _t('Распознать документ заново?'),

@@ -2,7 +2,7 @@
 """Build this Android-framework + ONNX Runtime app with official SDK tools, without Maven or Gradle.
 
 Prerequisites: JDK 17, Android SDK platform 36 and build-tools 36.0.0;
-build native servers first. Produces a debug-signed personal-use APK.
+build native servers first. GitHub releases require the pinned community certificate.
 """
 import argparse
 import hashlib
@@ -70,6 +70,8 @@ def compile_app(build, package, info, jdk, tools, android, jars):
     manifest = build / 'AndroidManifest.xml'
     manifest_text = (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
     manifest_text = manifest_text.replace('<manifest ', '<manifest package="'+package+'" ', 1)
+    if package.endswith('.preview.local'):
+        manifest_text = manifest_text.replace('android:label="Pocket Llama 4.1"', 'android:label="Pocket Llama Local Preview"')
     manifest.write_text(manifest_text, encoding='utf-8')
     aapt = tools / ('aapt2'+suffix)
     run(aapt, 'compile', '--dir', ROOT / 'app/src/main/res', '-o', build / 'resources.zip')
@@ -92,8 +94,11 @@ def main():
     parser.add_argument('--output')
     parser.add_argument('--channel',choices=['personal','community'],default='personal')
     parser.add_argument('--no-bundled-surya',action='store_true',help='Compact personal update: retain Surya support and existing weights, bundle GigaAM and PaddleOCR.')
+    parser.add_argument('--github-release', action='store_true',
+                        help='Sign the stable GitHub application ID with the pinned community key.')
     parser.add_argument('--keystore',default=os.environ.get('POCKET_KEYSTORE'))
     parser.add_argument('--key-alias',default=os.environ.get('POCKET_KEY_ALIAS','androiddebugkey'))
+    parser.add_argument('--preview', action='store_true', help='Isolate a community test install from existing vaults.')
     parser.add_argument('--debug-key',action='store_true',help='Explicitly allow the legacy/test key. Not a production signature.')
     args = parser.parse_args()
     if not args.sdk or not args.jdk:
@@ -105,6 +110,21 @@ def main():
     stage=module.prepare(args.channel,bundle_surya=False if args.no_bundled_surya else None)
     package=info['legacyApplicationId'] if args.channel=='personal' else info['applicationId']
     artifact_channel='personal-update' if args.channel=='personal' and args.no_bundled_surya else args.channel
+    if args.github_release:
+        if args.preview or args.debug_key or args.channel != 'community' or args.key_alias == 'androiddebugkey':
+            parser.error('--github-release requires --channel community and the release signing alias')
+        package = info['githubApplicationId']
+        if package != 'dev.pocketllama.community':
+            parser.error('Refusing to change the GitHub application ID')
+        if not args.output:
+            args.output = str(ROOT / 'artifacts' / ('PocketLlama-' + info['versionName'] + '-arm64.apk'))
+        if Path(args.output).exists():
+            parser.error('Choose a new path. Never overwrite a release artifact.')
+    if args.preview:
+        if args.channel != 'community' or not args.debug_key:
+            parser.error('--preview requires --channel community and --debug-key')
+        package += '.preview.local'
+        artifact_channel = 'local-preview'
     if not args.output:args.output=str(ROOT/'artifacts'/('PocketLlama-'+info['versionName']+'-'+artifact_channel+'-arm64.apk'))
     if not args.keystore:parser.error('Provide --keystore; signing keys never belong in the source tree')
     if not args.debug_key and not (os.environ.get('POCKET_STORE_PASSWORD') and os.environ.get('POCKET_KEY_PASSWORD')):
@@ -118,6 +138,7 @@ def main():
     if not (libs / 'libllama_cpu.so').is_file(): parser.error('Run scripts/build-native.sh cpu first')
     if not (libs / 'libpocket_nemotron.so').is_file(): parser.error('Run python3 scripts/build-diarization.py first')
     if not (libs / 'libpocket_pokka.so').is_file(): parser.error('Run bash scripts/build-pokka.sh aarch64-linux-android first')
+    if not (libs / 'libpocket_zonos.so').is_file(): parser.error('Build ZONOS3-Mini with scripts/build-zonos.py first')
     speech = ROOT / 'app/src/main/assets/speech'
     manifest_path = speech / 'manifest.json'
     if not manifest_path.is_file(): parser.error('Missing speech manifest; restore sources')
@@ -150,7 +171,7 @@ def main():
         path = ROOT / item['path']
         if not path.is_file() or path.stat().st_size != item['bytes'] or hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
             parser.error('Scanner runtime mismatch: run python3 scripts/prepare-scanner.py: ' + item['path'])
-    build = ROOT / 'build' / ('sdk-apk-'+args.channel) 
+    build = ROOT / 'build' / ('sdk-apk-'+args.channel)
     compile_app(build, package, info, jdk, tools, android, runtime_jars(ROOT))
     aapt = tools / ('aapt2'+suffix)
     java = jdk / 'bin' / ('java'+suffix)
@@ -160,10 +181,10 @@ def main():
         for dex in sorted((build / 'dex').glob('*.dex')): z.write(dex, dex.name)
         for library in sorted(libs.glob('*.so')):
             if library.name.startswith('libmoonshine'): continue
-            info = zipfile.ZipInfo('lib/arm64-v8a/' + library.name)
-            info.external_attr = 0o100755 << 16
-            info.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(info, library.read_bytes())
+            entry = zipfile.ZipInfo('lib/arm64-v8a/' + library.name)
+            entry.external_attr = 0o100755 << 16
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(entry, library.read_bytes())
         # The staged assets include notices and channel-specific model capabilities.
         assets = stage / 'assets'
         if assets.is_dir():
@@ -182,7 +203,14 @@ def main():
     staged_output = build / 'signed-final.part'
     run(java, '-jar', tools / 'lib/apksigner.jar', 'sign', '--ks', keystore, '--ks-key-alias', args.key_alias,
         '--ks-pass', 'pass:android' if args.debug_key else 'env:POCKET_STORE_PASSWORD', '--key-pass', 'pass:android' if args.debug_key else 'env:POCKET_KEY_PASSWORD', '--out', staged_output, aligned)
-    run(java, '-jar', tools / 'lib/apksigner.jar', 'verify', '--verbose', staged_output)
+    result = subprocess.check_output([java, '-jar', tools / 'lib/apksigner.jar', 'verify',
+                                      '--verbose', '--print-certs', staged_output], text=True)
+    if args.github_release:
+        cert = 'Signer #1 certificate SHA-256 digest: ' + info['githubCertificateSha256']
+        if (cert not in result.splitlines() or 'Number of signers: 1' not in result.splitlines()
+                or 'Verified using v3 scheme (APK Signature Scheme v3): true' not in result):
+            raise SystemExit('Release signing identity mismatch')
+    print(result)
     from app_assets import verify
     with zipfile.ZipFile(staged_output) as archive:
         verify(ROOT, archive, args.channel)

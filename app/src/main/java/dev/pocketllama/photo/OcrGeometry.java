@@ -79,6 +79,11 @@ public final class OcrGeometry {
             if (boxes.size() > 1000)
                 throw new IllegalArgumentException("Больше 1000 строк. Разделите документ на фото");
         }
+        order(boxes);
+        return boxes;
+    }
+
+    static void order(List<Box> boxes) {
         double slope = rowSlope(boxes);
         boxes.sort(
                 Comparator.comparingDouble((Box b) -> row(b, slope))
@@ -91,7 +96,6 @@ public final class OcrGeometry {
                         && a.points[0] > b.points[0]) Collections.swap(boxes, j, j - 1);
                 else break;
             }
-        return boxes;
     }
 
     // Project only the sorting key. Crops, recognized glyphs, highlights and PDF

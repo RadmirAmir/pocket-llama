@@ -12,14 +12,21 @@ python3 -m pip install -r requirements-build.txt
 python3 scripts/prepare-runtime.py
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
 bash scripts/build-pokka.sh aarch64-linux-android
+python3 scripts/build-zonos.py --ndk "$ANDROID_NDK_HOME"
 bash scripts/build-native.sh cpu
 bash scripts/build-native.sh cpu-dot
 bash scripts/build-native.sh cpu-fast
+python3 scripts/setup-vulkan.py
+bash scripts/build-native.sh vulkan
 python3 scripts/build-diarization.py
 ./gradlew -Ppocket.channel=community :app:assemblePreview
 ```
 
-The bootstrap verifies pinned runtime, speech and OCR assets. The ARMv8-A dispatcher chooses between the baseline build, FP16 with DOTPROD and FP16 with DOTPROD and I8MM. It requires every feature of a variant in the kernel capability masks. Disabling CPU acceleration selects the baseline build. The non-debuggable `app/build/outputs/apk/preview/app-preview.apk` uses a test certificate and the isolated CI ID `dev.pocketllama.preview.ci400`. Debug builds use a `.preview` suffix. Release IDs follow the table below. Keep all weights, native outputs, caches and signing credentials out of git.
+The bootstrap verifies pinned runtime, speech and OCR assets. The ARMv8-A dispatcher chooses between the baseline build, FP16 with DOTPROD and FP16 with DOTPROD and I8MM. It requires every feature of a variant in the kernel capability masks. Disabling CPU acceleration selects the baseline build. The non-debuggable `app/build/outputs/apk/preview/app-preview.apk` uses a test certificate and the isolated CI ID `dev.pocketllama.preview.ci410`. Debug builds use a `.preview` suffix. Release IDs follow the table below. Keep all weights, native outputs, caches and signing credentials out of git.
+
+The 4.1 release adds [streaming transcription](STREAMING-ASR.md) and [ZONOS3-Mini](ZONOS.md) to runtime preparation. The community package includes both. Play stages the speech, OCR and ZONOS packs separately. [OpenOCRv2 and OvisOCR3](OCR-UPDATE.md) and catalog LLMs require a one-time user-initiated download. Preserve all three CPU variants and the dispatcher when adding Vulkan. For the signed GitHub build use the standalone SDK packager below.
+
+To measure the FASTDIAR encoder with ORT on Android, run `python3 scripts/test-accelerators-android.py --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME"`. Add `--compile-only` to check compilation without a device. The report at `build/accelerators-android/report.json` separates CPU timing, output parity and evidence of NNAPI delegation. NNAPI traces alone cannot identify the hardware used. The app keeps the portable CPU path for this model.
 
 Pokka Mini Q8 includes the Mimi reference encoder and uses the runtime commit and 12 file hashes in `pokka.lock.json`. The build script installs the pinned Rust toolchain and builds the CPU worker with Cargo's locked dependencies. The community APK contains the models. Play installs them in the speech pack. The initial reader session verifies and copies about 158 MB to the app's private no-backup directory. Compressed dictionaries have a temporary extra suffix in the Android package to preserve their exact bytes.
 
@@ -30,18 +37,20 @@ separate portable CPU JNI library. See [DIARIZATION.md](DIARIZATION.md).
 
 ## Verify the GitHub APK
 
-Use the source at [v4.0.0](https://github.com/RadmirAmir/pocket-llama/tree/v4.0.0) and the downloaded [APK](../README.md). Install Android build-tools 36.0.0 and put Java 17 on your path. Run the following from the project root, adjusting the APK path if necessary.
+Use a checkout of [v4.1.0](https://github.com/RadmirAmir/pocket-llama/tree/v4.1.0), Android build-tools 36.0.0 and JDK 17. The verifier checks the pinned APK digest and signer, app identity, security settings, native alignment, DEX classes, packaged UI and model hashes.
 
 ```bash
 python3 scripts/verify-community.py --tools "$ANDROID_HOME/build-tools/36.0.0" \
-  --apk PocketLlama-4.0.0-arm64.apk
+  --apk PocketLlama-4.1.0-arm64.apk
 ```
 
-This checks the signature with Android's apksigner, pins the certificate, verifies the package, version and recovery settings, checks native page sizes and compares model hashes, screen files and the entire APK.
+For release maintainers, after preparing the runtime and native libraries, set the signing variables described in [RELEASE.md](RELEASE.md) privately, then run the following. The packager checks the community certificate before placing an artifact in `artifacts/`. An independent build is not guaranteed byte-identical. Use a separate ID for your own test builds.
 
-For a byte comparison follow the [community job](../.github/workflows/android.yml) in a clean checkout. It uses Python 3.12.4, JDK 17.0.10 and SDK 36. The [builder](../scripts/build-community.py) recompiles the manifest, resources and classes from source and checks all six dependency JARs. It copies the unchanged ARM64 libraries and assets from the [pinned 0.17.1 release](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.17.1-preview.1). Use the Gradle recipe above to rebuild native components independently.
+```bash
+python3 scripts/build-apk.py --channel community --github-release --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME"
+```
 
-Only a matching unsigned APK is eligible for the [public signature](../distribution/signatures/4.0.0.json). The verifier checks the pinned [apksigcopier 1.1.1](https://pypi.org/project/apksigcopier/1.1.1/) wheel before use. It restores the Android resource alignment field and signature metadata, then verifies the complete signed output. No private key is needed. Editing the program requires a new signature.
+The previous [4.0.0 reproduction recipe](https://github.com/RadmirAmir/pocket-llama/blob/v4.0.0/docs/BUILDING.md) requires its original sources and public signature. Check out the corresponding tag to run it. No earlier signature can authorize a changed package.
 
 ## Play bundle and install-time delivery
 
@@ -62,7 +71,7 @@ An unsigned bundle is for structural validation. Upload requires the publisher's
 | `community` + `-Ppocket.githubRelease=true` | `dev.pocketllama.community` | GitHub edition with its own signing identity. Same community features and model delivery as below. |
 | `community` | `dev.pocketllama` | GigaAM v4 E2E CTC INT8 for RU/EN, Silero VAD, CAM++, Nemotron Q8, Pokka Mini with Mimi and PaddleOCR with bilingual and English-only readers in the APK. Optional Surya weights download on demand. |
 | `play` | `dev.pocketllama` | Built-in speech, voice, diarization and OCR models in install-time AI packs. Surya is disabled. |
-| `preview` | `dev.pocketllama.preview.ci400` | ARM64 community features with a separate vault and per-build test signature |
+| `preview` | `dev.pocketllama.preview.ci410` | ARM64 community features with a separate vault and per-build test signature |
 | Personal | `dev.pocketllama.memoryfix` | Separate existing installation. Restricted components require their own redistribution rights |
 
 The free community profile enables Surya for personal, noncommercial use. The VLM is downloaded from the author after the user accepts the full model terms. Play keeps Surya disabled by default. See [the license inventory](LICENSING.md). A personal package's vault does not automatically migrate to the public package.

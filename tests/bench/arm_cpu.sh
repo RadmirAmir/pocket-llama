@@ -60,7 +60,7 @@ from pathlib import Path
 from host_compare import ORT, JSOUP
 from pinned_download import fetch
 for path, digest, filename in [
-        ('com/microsoft/onnxruntime/onnxruntime/1.23.2/onnxruntime-1.23.2.jar', ORT, 'ort.jar'),
+        ('com/microsoft/onnxruntime/onnxruntime/1.32.0/onnxruntime-1.32.0.jar', ORT, 'ort.jar'),
         ('org/jsoup/jsoup/1.21.2/jsoup-1.21.2.jar', JSOUP, 'jsoup.jar')]:
     fetch('https://repo.maven.apache.org/maven2/' + path, Path(sys.argv[1]) / filename, digest)
 PY
@@ -97,7 +97,7 @@ signed = json.load(open("app/src/main/assets/model-catalog/catalog.signed.json",
 models = json.loads(base64.b64decode(signed["payload"]))["models"]
 for tier in ("fast", "balanced"):
     pin = spec[tier]
-    row, = [r for r in models if r["tier"] == tier]
+    row, = [r for r in models if r["tier"] == tier and not r.get("manualOnly")]
     if any(pin[k] != row[k] for k in ("bytes", "url", "sha256")) or pin["name"] != row["filename"]:
         raise SystemExit("Catalog and benchmark disagree")
     fetch(pin["url"], Path(sys.argv[1]) / pin["name"], pin["sha256"], pin["bytes"], timeout=300)

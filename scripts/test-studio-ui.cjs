@@ -569,6 +569,25 @@ function fixture() {
     await page.waitForTimeout(1600);
     await page.screenshot({ path: out + '/recording-dark.png' });
     await a11y('recording-dark');
+    check(
+      await page.evaluate((id) => {
+        const hint = document.querySelector('#recordingHint');
+        const pause = document.querySelector('#pauseRecording');
+        const liveText = '#1 · private transcription';
+        const pulse = () => window.StudioEvents({ type: 'pulse', data: { recording: true, id, liveText } });
+        for (const type of ['visibility', 'lock']) {
+          pulse();
+          if (hint.textContent !== liveText) return false;
+          window.StudioEvents({ type, data: { visible: false } });
+          if (hint.textContent || pause._live) return false;
+          pulse();
+          if (hint.textContent.includes(liveText) || pause._live) return false;
+          window.StudioEvents({ type: 'resume', data: {} });
+        }
+        return true;
+      }, ID),
+      'lock and visibility remove the live preview and suppress late pulses'
+    );
     await page.locator('#pauseRecording').click();
     await page.waitForFunction(() =>
       document.querySelector('#recordingState').textContent.includes('На паузе')

@@ -26,7 +26,7 @@ def main():
  files += [source/'voice/SpeakerDiarization.java',source/'voice/WordSpeakers.java',source/'voice/SpeakerClusters.java',source/'voice/RecognitionCheckpoints.java',source/'voice/SpeechRegions.java',source/'voice/VoiceQueries.java',source/'voice/VoiceLibrarySql.java',source/'voice/SummarySource.java',source/'voice/VoiceSummarySource.java',source/'UiMessage.java']
  files += [source/'voice'/(name+'.java') for name in ['TranscriptHighlights','MeetingNotes','MeetingEvidence']]
  files += [source/'photo'/(name+'.java') for name in ['PhotoStore','PageMetadata','DocumentStore','PhotoKey','EncryptedFiles','ScanGeometry']]
- run([jdk/'bin/javac','--release','11','-cp',os.pathsep.join(map(str,[android]+jars)),'-d',build/'classes']+files)
+ run([jdk/'bin/javac','--release','11','-encoding','UTF-8','-cp',os.pathsep.join(map(str,[android]+jars)),'-d',build/'classes']+files)
  run([jdk/'bin/java','-cp',tools/'lib/d8.jar','com.android.tools.r8.D8','--release','--min-api','29','--lib',android,'--output',build/'dex']+sorted((build/'classes').rglob('*.class'))+jars)
  archive=build/'regression.jar'
  with zipfile.ZipFile(archive,'w') as z:z.write(build/'dex/classes.dex','classes.dex')

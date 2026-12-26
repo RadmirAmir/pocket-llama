@@ -24,6 +24,10 @@ public final class OcrService extends Service {
     private volatile Thread runningThread;
     private volatile boolean cancelled;
     private volatile OcrEngine engine;
+    private volatile OpenOcrEngine open;
+    private volatile SuryaRuntime ovis;
+    private volatile OcrModelPack modelPack;
+    private String downloadEngine;
     private volatile SuryaPipeline surya;
     private volatile SuryaAssets assets;
     private String id, pageId;
@@ -39,6 +43,12 @@ public final class OcrService extends Service {
         OcrEngine active = engine;
         SuryaPipeline pipeline = surya;
         SuryaAssets download = assets;
+        OpenOcrEngine light = open;
+        SuryaRuntime quality = ovis;
+        OcrModelPack pack = modelPack;
+        if (light != null) light.cancel();
+        if (quality != null) quality.cancel();
+        if (pack != null) pack.cancel();
         if (active != null) active.cancel();
         if (pipeline != null) pipeline.cancel();
         if (download != null) download.cancel();
@@ -59,6 +69,7 @@ public final class OcrService extends Service {
         }
         if (task != null) return START_NOT_STICKY;
         id = intent.getStringExtra("id");
+        downloadEngine = intent.getStringExtra("downloadEngine");
         started = SystemClock.elapsedRealtime();
         getSystemService(NotificationManager.class)
                 .createNotificationChannel(
@@ -154,7 +165,41 @@ public final class OcrService extends Service {
     private void processDocument(JSONObject document) throws Exception {
         boolean details = "details".equals(document.optString("task"));
         String chosen = details ? "surya" : document.optString("engine", PhotoStore.BILINGUAL);
-        if ("surya".equals(chosen)) {
+        if (PhotoStore.OPEN.equals(chosen)) {
+            File root = preparePack(chosen);
+            check();
+            try (OpenOcrEngine light = new OpenOcrEngine(root)) {
+                open = light;
+                processPages(
+                        document,
+                        chosen,
+                        false,
+                        (page, index, total) ->
+                                linePage(light::recognize, chosen, page, index, total));
+            } finally {
+                open = null;
+            }
+        } else if (PhotoStore.OVIS.equals(chosen)) {
+            File root = preparePack(chosen);
+            status("Загружаем OvisOCR3", 0);
+            File model = new File(root, "models/" + OcrModelPack.MODEL);
+            String prompt =
+                    new String(
+                            java.nio.file.Files.readAllBytes(
+                                    new File(root, OcrModelPack.PROMPT).toPath()),
+                            java.nio.charset.StandardCharsets.UTF_8);
+            try (SuryaRuntime runtime =
+                    new SuryaRuntime(this, model, this::check, OcrModelPack.PROJECTOR)) {
+                ovis = runtime;
+                processPages(
+                        document,
+                        chosen,
+                        false,
+                        (page, index, total) -> ovisPage(runtime, prompt, page, index, total));
+            } finally {
+                ovis = null;
+            }
+        } else if ("surya".equals(chosen)) {
             File model = prepareSurya();
             check();
             try (SuryaPipeline pipeline = new SuryaPipeline(this, store, this::check)) {
@@ -182,11 +227,90 @@ public final class OcrService extends Service {
                         document,
                         chosen,
                         false,
-                        (page, index, total) -> paddlePage(paddle, chosen, page, index, total));
+                        (page, index, total) ->
+                                linePage(paddle::recognize, chosen, page, index, total));
             } finally {
                 engine = null;
             }
         }
+    }
+
+    private File preparePack(String chosen) throws Exception {
+        OcrModelPack pack = new OcrModelPack(getFilesDir(), chosen);
+        modelPack = pack;
+        try {
+            status("Проверяем файлы OCR", 0);
+            return pack.prepare(
+                    chosen.equals(downloadEngine),
+                    this::check,
+                    (done, total, stage) ->
+                            status(
+                                    stage
+                                            + " · "
+                                            + ((done + 999999) / 1000000)
+                                            + " / "
+                                            + ((total + 999999) / 1000000)
+                                            + " МБ",
+                                    0));
+        } catch (IOException failure) {
+            check();
+            throw new IOException(
+                    "Модель OCR не готова. Повторите загрузку или выберите встроенный PaddleOCR.",
+                    failure);
+        } finally {
+            modelPack = null;
+        }
+    }
+
+    private void ovisPage(
+            SuryaRuntime runtime, String prompt, JSONObject page, int index, int total)
+            throws Exception {
+        SuryaPipeline.Progress progress = suryaProgress(false, index, total);
+        long start = SystemClock.elapsedRealtime();
+        int[] dimensions = ScanImages.dimensions(page);
+        Bitmap input = ScanImages.render(store.image(pageId, false), page, 2048);
+        String raw;
+        try {
+            raw =
+                    runtime.request(
+                            input,
+                            prompt,
+                            false,
+                            false,
+                            8192,
+                            SuryaImageSize.Task.PAGE,
+                            null,
+                            (stage, message) -> progress.update(message, .1));
+        } catch (SuryaRuntime.Incomplete incomplete) {
+            check();
+            throw new IOException(
+                    "OvisOCR3 не завершила страницу. Разделите её или выберите OpenOCRv2.",
+                    incomplete);
+        } finally {
+            input.recycle();
+        }
+        check();
+        JSONArray blocks = OvisPage.parse(raw, dimensions[0], dimensions[1]);
+        JSONObject performance =
+                new JSONObject()
+                        .put("recognition_ms", SystemClock.elapsedRealtime() - start)
+                        .put("requests", new JSONArray().put(runtime.metrics()));
+        JSONObject analysis =
+                new JSONObject()
+                        .put("version", "ovisocr3-structured-v1")
+                        .put("width", dimensions[0])
+                        .put("height", dimensions[1])
+                        .put("blocks", blocks)
+                        .put("ocrComplete", true)
+                        .put("performance", performance);
+        check();
+        store.analysis(
+                pageId,
+                "done",
+                "Текст распознан. Сверьте важные цифры со снимком.",
+                1,
+                analysis,
+                PhotoStore.OVIS);
     }
 
     private File prepareSurya() throws Exception {
@@ -304,7 +428,13 @@ public final class OcrService extends Service {
         };
     }
 
-    private void paddlePage(OcrEngine paddle, String chosen, JSONObject page, int index, int total)
+    @FunctionalInterface
+    private interface LineReader {
+        List<OcrEngine.Line> recognize(OcrRaster page, OcrEngine.Progress progress)
+                throws Exception;
+    }
+
+    private void linePage(LineReader reader, String chosen, JSONObject page, int index, int total)
             throws Exception {
         Bitmap bitmap = ScanImages.render(store.image(pageId, false), page, 4096);
         OcrRaster raster;
@@ -315,7 +445,7 @@ public final class OcrService extends Service {
         }
         check();
         List<OcrEngine.Line> lines =
-                paddle.recognize(
+                reader.recognize(
                         raster,
                         (done, count, partial) -> {
                             check();

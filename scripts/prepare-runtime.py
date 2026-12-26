@@ -22,10 +22,10 @@ def main():
     parser.add_argument('--channel', choices=['community', 'play', 'personal'], default='community')
     parser.parse_args()
     prepare_onnx()
-    for runtime in ('security', 'ocr', 'speech', 'diarization', 'scanner', 'video', 'search', 'pokka'):
+    for runtime in ('security', 'ocr', 'speech', 'diarization', 'scanner', 'video', 'search', 'pokka', 'streaming', 'zonos'):
         subprocess.run([sys.executable, str(ROOT / 'scripts' / f'prepare-{runtime}.py')],
                        cwd=ROOT, check=True)
-    print('Runtime restored. Build llama and Pokka before Gradle.')
+    print('Runtime restored. Build llama, diarization, Pokka and Zonos before Gradle.')
 
 
 if __name__ == '__main__':

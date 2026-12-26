@@ -1,5 +1,5 @@
 {
-  "release": "4.0.0",
+  "release": "4.1.0",
   "approved": false,
   "devices": [],
   "requiredCases": [
@@ -17,7 +17,12 @@
     "16kb-device",
     "play-internal-split-install",
     "web-and-private-knowledge-consent",
-    "reporting-and-generated-content-safeguards"
+    "reporting-and-generated-content-safeguards",
+    "community-40-to-41-upgrade-with-encrypted-profile",
+    "streaming-asr-der-wer-queue-and-stop-latency",
+    "zonos-first-audio-underruns-and-legacy-pkv1",
+    "openocr-ovis-offline-memory-and-table-export",
+    "lfm3-gemma4-vulkan-and-cpu-power"
   ],
   "note": "Physical device acceptance pending. Record the model, chipset, physical RAM, Android version, exact tested build, observed cases, limits and regressions in devices. Host and emulator results are separate."
 }

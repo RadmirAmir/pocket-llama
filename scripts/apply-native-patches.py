@@ -6,7 +6,7 @@ import hashlib
 ROOT = Path(__file__).resolve().parents[1]
 VENDOR = ROOT / 'vendor/llama.cpp'
 SOURCE = VENDOR / 'ggml/src/ggml-vulkan/ggml-vulkan.cpp'
-BASE_SHA256 = 'bd955848588c8669e020a9a451ecdd3e431b851f54205384ce895774145449cf'
+BASE_SHA256 = '5c0909fea44ae2caa1c41d7cfe0c2a0699684b4b539bf215392699aae946f66e'
 BEFORE = '    const bool use_subgroups = device->subgroup_arithmetic;\n'
 AFTER = '''    // Pocket Llama: select upstream's shared-memory DMMV shaders for Android
     // drivers that reject subgroup reduction. Opt-in; CPU and normal Vulkan unchanged.
@@ -17,13 +17,13 @@ AFTER = '''    // Pocket Llama: select upstream's shared-memory DMMV shaders for
     }
 '''
 
-LOADER_SHA256 = '7975d83406627e405d36876472495c6111696e70db66c65a629d6213ec54fc04'
+LOADER_SHA256 = 'e81ae83ec14a43212d7c87d43887b5b99b9e832f1f11a73fb4c4ae4764c98d09'
 INCLUDE = '#include "llama-model-loader.h"\n'
 ADVICE = '''#if defined(POCKET_RELEASE_REPACKED)
 #include "mapped_weights.h"
 #endif
 '''
-COPY = '                ggml_backend_tensor_set(cur, data, 0, n_size);\n'
+COPY = '            } else {\n                ggml_backend_tensor_set(cur, data, 0, n_size);\n'
 RELEASE = '''#if defined(POCKET_RELEASE_REPACKED)
                 // Never advise a direct tensor, anonymous data, a locked mapping,
                 // a lazy buffer, a pending validation read or a GPU transfer.

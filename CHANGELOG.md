@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.1.0 · Live transcription and local voices · build 47
+
+- Upgrade the GitHub 4.0 edition in place with its established package and certificate.
+- Stream GigaAM v4 and FASTDIAR Medium alongside encrypted recording. Keep the full-context recognition and speaker-labeling path for reprocessing.
+- Add ZONOS3-Mini streaming audio and voice enrollment, retaining older Pokka profiles.
+- Offer OpenOCRv2 and OvisOCR3 as verified opt-in scanner downloads and two new text models in the catalog. Add power-aware CPU limits and a selectable Vulkan runtime.
+- See [release notes](docs/RELEASE-NOTES-4.1.0.md) and [Windows CPU measurements](docs/LOCAL-INFERENCE-RU.md).
+
 ## 4.0.0 · Pocket Llama for Android · build 46
 
 - Ship the GitHub edition as `dev.pocketllama.community` with a dedicated signing identity. Earlier installations keep their encrypted data. There is no automatic transfer.
