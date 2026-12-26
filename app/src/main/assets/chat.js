@@ -788,6 +788,9 @@
       return;
     }
     if (event.type === 'boot') {
+      $('webEnabled').closest('.knowledge-card').hidden = data.isPlay === true;
+      if (data.isPlay) document.querySelector('.intro').textContent =
+        _t('Обсудите идею, документ или фотографию. Модель работает на телефоне.');
       loaded = true;
       busy = false;
       currentId = null;

@@ -104,6 +104,19 @@ public final class ReportContentTests {
             reject(() -> type.encode(3, "", "", "17"));
             reject(() -> type.encode(0, "", "c".repeat(2001), "17"));
         }
+        PlayFlag report = new PlayFlag();
+        for (ReportContent surface : ReportContent.values()) {
+            for (int index = 0; index < 6; index++) {
+                JSONObject flag = decoded(report.encode(surface, index, "4.1.1"));
+                check(flag.length() == 4 && flag.getString("surface").equals(surface.surface));
+                check(flag.getString("receipt").equals(report.receipt()));
+                check(flag.getString("appVersion").equals("4.1.1") && flag.has("category"));
+            }
+        }
+        check(!new PlayFlag().receipt().equals(report.receipt()));
+        reject(() -> report.encode(ReportContent.CHAT, 6, "4.1.1"));
+        reject(() -> report.encode(ReportContent.CHAT, 0, "private text"));
+        reject(() -> ReportContent.endpoint("https://reports.example.org/?query"));
         System.out.println("PASS " + checks + " reviewed reports, no automatic Studio content");
     }
 }

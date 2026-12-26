@@ -1,3 +1,13 @@
+FASTDIAR Medium
+Microsoft checkpoint fastdiar-medium-32df7509.pt, release v0.1.0
+https://github.com/microsoft/fastdiar/releases/tag/v0.1.0
+
+Duet model lab exported the checkpoint to ONNX with explicit stream state.
+Duet identifies the encoder as MIT in its package manifest.
+https://huggingface.co/BNarayanaReddy/duet-models/blob/463c3ab5825e7ed1972893b3a8c1ccf89a9d7221/packages/fastdiar-medium/1.0.0/manifest.json
+encoder.onnx SHA-256 838a81f6dc1f202bdf8609c2d527aa714e66e666b66f1c9e9726e6b8a1d30ce9
+The following are the Microsoft repository license and third-party notices.
+
 MIT License
 
 Copyright (c) 2026 Microsoft

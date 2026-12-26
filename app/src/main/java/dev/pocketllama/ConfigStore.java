@@ -37,7 +37,7 @@ public final class ConfigStore {
         c.cacheK = current.getString("cacheK", "f16");
         c.cacheV = current.getString("cacheV", "f16");
         c.mmap = current.getBoolean("mmap", true);
-        c.lan = current.getBoolean("lan", false);
+        c.lan = !DistributionConfig.isPlay(context) && current.getBoolean("lan", false);
         c.stayAwake = current.getBoolean("awake", true);
         c.strictMemory = current.getBoolean("strictMemory", false);
         c.vulkanCompatibility = current.getBoolean("vulkanCompatibility", true);
@@ -61,7 +61,7 @@ public final class ConfigStore {
                 .putString("cacheK", c.cacheK)
                 .putString("cacheV", c.cacheV)
                 .putBoolean("mmap", c.mmap)
-                .putBoolean("lan", c.lan)
+                .putBoolean("lan", !DistributionConfig.isPlay(context) && c.lan)
                 .putBoolean("awake", c.stayAwake)
                 .putBoolean("strictMemory", c.strictMemory)
                 .putBoolean("vulkanCompatibility", c.vulkanCompatibility)

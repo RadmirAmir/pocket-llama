@@ -250,6 +250,7 @@ public final class ChatActivity extends SecureActivity {
 
         @JavascriptInterface
         public void setWebSearch(boolean enable) {
+            if (DistributionConfig.isPlay(ChatActivity.this)) return;
             long epoch = GateSession.epoch();
             ui(epoch, () -> changeWebConsent(epoch, enable));
         }
@@ -391,15 +392,17 @@ public final class ChatActivity extends SecureActivity {
                             store,
                             id,
                             () -> accepts(epoch),
-                            () -> webConsentEpoch == epoch,
+                            () -> !DistributionConfig.isPlay(this) && webConsentEpoch == epoch,
                             (type, data) -> emit(epoch, type, data));
             turn = next;
         }
         execute(
                 () -> {
+                    InferenceService.beginTurn();
                     try {
                         next.run(json);
                     } finally {
+                        InferenceService.endTurn();
                         turn = null;
                         next.finish();
                         if (accepts(epoch) && next.failed()) refreshState();
@@ -680,7 +683,8 @@ public final class ChatActivity extends SecureActivity {
                     if (!accepts(epoch)) return;
                     try {
                         String script =
-                                CHAT.script("boot", ChatStore.history(getApplicationContext()));
+                                CHAT.script("boot", ChatStore.history(getApplicationContext())
+                                        .put("isPlay", DistributionConfig.isPlay(this)));
                         ui(
                                 epoch,
                                 () -> {

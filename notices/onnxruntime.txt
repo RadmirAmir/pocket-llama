@@ -1,3 +1,18 @@
+ONNX Runtime Android 1.32.0, Microsoft
+https://github.com/microsoft/onnxruntime/tree/v1.32.0
+The Microsoft third-party notices, including MPL 2.0 for Eigen, are
+provided in onnxruntime-third-party.txt.
+
+Source for the MPL-covered Eigen components in this version is available
+free of charge from the following repositories.
+https://github.com/eigen-mirror/eigen/tree/bc3b39870ecb690a623a3f49149a358b95c5781d
+https://github.com/microsoft/onnxruntime/tree/v1.32.0/cmake/patches/eigen
+https://github.com/microsoft/onnxruntime/blob/v1.32.0/cmake/external/eigen.cmake
+https://github.com/microsoft/onnxruntime/blob/v1.32.0/cmake/deps.txt
+Pocket Llama uses the published Android binaries without changes.
+The JAR also contains META-INF/LICENSE-1DS (Apache 2.0), reproduced
+in Pocket.txt.
+
 MIT License
 
 Copyright (c) Microsoft Corporation

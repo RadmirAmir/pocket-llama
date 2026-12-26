@@ -179,6 +179,7 @@
     if (id) recordId = id;
   }
   var booted = false,
+    isPlay = true,
     reporting = false;
   function visible() {
     return booted && viewActive && !document.hidden;
@@ -1361,6 +1362,11 @@
         break;
       case 'boot':
         booted = true;
+        isPlay = d.isPlay === true;
+        document.body.classList.toggle('google-play', isPlay);
+        $('importVideo').hidden = isPlay;
+        $('syntheticSpeech').hidden = !isPlay;
+        $('openSpeech').classList.toggle('single-action', isPlay);
         reporting = d.reporting === true;
         if (reporting && !$('speechReport'))
           document.querySelector('#speechScreen .reader-note').append(reportButton('speech'));
@@ -1377,6 +1383,7 @@
         if (d.imported) refresh.follow(500);
         break;
       case 'videoLink':
+        if (isPlay) break;
         videoSheet(d.url);
         break;
       case 'navigate':
@@ -1491,6 +1498,7 @@
     call('importAudio').catch(fail);
   };
   $('importVideo').onclick = function () {
+    if (isPlay) return;
     videoSheet('');
   };
   $('newRecording').onclick = newRecording;
@@ -1586,6 +1594,7 @@
   });
   function voiceSource() {
     if (
+      isPlay ||
       screen !== 'detail' ||
       !meeting ||
       meeting.video ||

@@ -8,6 +8,8 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 
+import dev.pocketllama.AiContentPolicy;
+import dev.pocketllama.DistributionConfig;
 import dev.pocketllama.I18n;
 import dev.pocketllama.audio.SpeechFocus;
 import dev.pocketllama.security.GateSession;
@@ -279,6 +281,11 @@ public final class PokkaPlayer implements AutoCloseable {
             try {
                 checkDevice();
                 List<String> chunks = SpeechText.prepare(text, summary);
+                // Check the full spoken text after Markdown removal. Individual audio parts
+                // can split an instruction. No profile, model or worker is opened on rejection.
+                if (DistributionConfig.isPlay(context)
+                        && AiContentPolicy.blocks(String.join(" ", chunks), "mine".equals(voice)))
+                    throw new ResourceLimit(AiContentPolicy.BLOCKED);
                 long attempt = audition != 0 ? profiles.beginPreview(audition) : 0;
                 if ("mine".equals(voice)) profile = profiles.read(audition);
                 boolean zonos =

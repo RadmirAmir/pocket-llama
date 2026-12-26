@@ -1,5 +1,6 @@
 """Regression checks for free community delivery versus separately licensed builds."""
 import copy
+import shutil
 import importlib.util
 import json
 from pathlib import Path
@@ -28,7 +29,10 @@ class SuryaDistributionTests(unittest.TestCase):
             root = Path(temporary)
             (root / 'distribution').mkdir()
             (root / 'distribution/release.json').write_text(json.dumps(self.config))
+            shutil.copytree(ROOT / 'distribution/play', root / 'distribution/play')
             (root / 'notices').mkdir()
+            (root / 'notices/play-inventory.json').write_text('["Play.txt"]')
+            (root / 'notices/Play.txt').write_text('Play fixture')
             (root / 'notices/Surya-community.txt').write_text('Main model terms')
             assets = root / 'app/src/main/assets'
             for name in delivery.STATIC:
@@ -61,6 +65,7 @@ class SuryaDistributionTests(unittest.TestCase):
             (assets / 'streaming').mkdir()
             (assets / 'streaming/manifest.json').write_text(json.dumps({'files': [
                 {'name': 'stream.onnx', 'bytes': 4, 'sha256': 'stub'}]}))
+            shutil.copyfile(assets / 'streaming/manifest.json', root / 'distribution/play/streaming.json')
             (assets / 'streaming/stream.onnx').write_bytes(b'test')
             (assets / 'streaming/stale.onnx').write_bytes(b'other')
             for group in ['speech', 'moonshine', 'ocr', 'diarization']:
@@ -69,6 +74,8 @@ class SuryaDistributionTests(unittest.TestCase):
             (assets / 'moonshine/encoder.ort').write_bytes(b'obsolete speech model')
             (assets / 'speech/unrelated').mkdir()
             (assets / 'speech/unrelated/manifest.json').write_text('do not package')
+            for f in json.loads((ROOT / 'app/src/main/assets/diarization/manifest.json').read_bytes())['files']:
+                (assets / 'diarization' / f['name']).write_bytes(b'test')
             (root / 'diarization.lock.json').write_bytes((ROOT / 'diarization.lock.json').read_bytes())
             (assets / 'diarization/manifest.json').write_bytes((ROOT / 'app/src/main/assets/diarization/manifest.json').read_bytes())
             (assets / 'surya').mkdir()
@@ -90,6 +97,11 @@ class SuryaDistributionTests(unittest.TestCase):
                         self.assertNotIn('assets/' + extra, names)
                         self.assertFalse((root / 'speech_pack/src/main/assets' / extra).exists())
                     self.assertTrue(all('assets/' + name in names for name in delivery.STATIC))
+                    if channel == 'play':
+                        self.assertFalse(any(n.startswith(('assets/video/', 'assets/search/')) for n in names))
+                        self.assertIn('assets/notices/Play.txt', names)
+                        self.assertNotIn('assets/notices/Surya-community.txt', names)
+                        self.assertIn('assets/policy/en.txt', names)
                     voices = (root / 'speech_pack/src/main/assets' if channel == 'play' else stage / 'assets') / 'pokka'
                     speaker = (root / 'zonos_pack/src/main/assets' if channel == 'play' else stage / 'assets') / 'zonos'
                     self.assertEqual((speaker / 'backbone.gguf').read_bytes(), b'test')

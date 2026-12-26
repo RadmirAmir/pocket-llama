@@ -32,6 +32,7 @@ enum ReportContent {
                 || uri.getHost() == null
                 || uri.getUserInfo() != null
                 || uri.getFragment() != null
+                || uri.getQuery() != null
                 || uri.getPort() == 0
                 || uri.getPort() > 65535)
             throw new IllegalArgumentException("Invalid reporting URL");

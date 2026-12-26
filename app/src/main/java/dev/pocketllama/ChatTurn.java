@@ -38,7 +38,7 @@ final class ChatTurn implements ChatAgent.Host, ChatApi.Listener {
     private volatile RagManager knowledge;
     private volatile WebSearch web;
 
-    private boolean personal, online, news;
+    private boolean personal, online, news, play;
     private String outcomeType = "complete";
     private JSONObject outcome;
 
@@ -84,6 +84,8 @@ final class ChatTurn implements ChatAgent.Host, ChatApi.Listener {
     @Override
     public void event(String type, JSONObject data) throws Exception {
         check();
+        // The planner announces each generated query before the tool is called.
+        if (play && "agentStep".equals(type)) PlayChatPolicy.checkText(data.optString("query"));
         events.accept(type, data.put("id", id));
     }
 
@@ -181,6 +183,8 @@ final class ChatTurn implements ChatAgent.Host, ChatApi.Listener {
                         input.optInt("max_tokens", 512),
                         caps.optBoolean("vision", false),
                         RuntimeState.chatProfile);
+        play = DistributionConfig.isPlay(context);
+        if (play) PlayChatPolicy.prepare(body);
         if (personal || online) body = augment(body, caps.optInt("context", config.contextPerSlot));
         check();
         RuntimeState.log(
@@ -201,7 +205,7 @@ final class ChatTurn implements ChatAgent.Host, ChatApi.Listener {
                         + " · max_tokens="
                         + body.optInt("max_tokens"));
 
-        client.stream(body, this);
+        client.stream(body, play ? new PlayChatPolicy(this) : this);
     }
 
     void run(String json) {

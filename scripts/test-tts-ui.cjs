@@ -40,11 +40,12 @@ const server = http.createServer((req, res) => {
     checks++;
   };
   try {
-    for (const [language, theme, width, height] of [
+    for (const [language, theme, width, height, isPlay = false] of [
       ['ru', 'light', 393, 852],
       ['ru', 'dark', 320, 640],
       ['en', 'dark', 393, 852],
-      ['ru', 'light', 360, 800]
+      ['ru', 'light', 360, 800],
+      ['ru', 'dark', 375, 812, true]
     ]) {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
       const errors = [];
@@ -52,7 +53,7 @@ const server = http.createServer((req, res) => {
       page.setDefaultTimeout(4500);
       page.on('pageerror', (e) => errors.push(e.message));
       await page.addInitScript(
-        ({ language, theme, dictionary, reporting }) => {
+        ({ language, theme, dictionary, reporting, isPlay }) => {
           const common = {
             created: new Date(2026, 9, 15, 12, 40).getTime(),
             samples: 16720000,
@@ -84,7 +85,7 @@ const server = http.createServer((req, res) => {
             translations: () => dictionary,
             speechPreferences: () => JSON.stringify({ language: 'auto', voice: 'f', speed: 1 }),
             ready() {
-              window.StudioEvents({ type: 'boot', data: { reporting } });
+              window.StudioEvents({ type: 'boot', data: { reporting, isPlay } });
             },
             call(request, action, payload) {
               const args = JSON.parse(payload);
@@ -109,7 +110,7 @@ const server = http.createServer((req, res) => {
             }
           };
         },
-        { language, theme, dictionary, reporting: width !== 360 }
+        { language, theme, dictionary, reporting: width !== 360, isPlay }
       );
       const pick = (s) => page.locator(s),
         click = (s) => pick(s).click();
@@ -347,6 +348,22 @@ const server = http.createServer((req, res) => {
           await click('#transcriptTab');
           check((await last()).command === 'stop', 'transcript stops summary');
           await click('#meetingMenu');
+          if (isPlay) {
+            check(
+              (await pick('#sheet').innerText()).indexOf('Создать голос из записи') === -1,
+              'Play does not offer enrollment from a stored clip'
+            );
+            await click('#closeSheet');
+            await click('#summaryTab');
+            await click('#summarySpeech .speech-adjust');
+            await click('#summarySpeech .voice-manage');
+            await click('#sheet .voice-profile .secondary');
+            check((await pick('.voice-sources').count()) === 0, 'Play offers microphone only');
+            check(await pick('#voiceCreate').isDisabled(), 'fresh microphone consent required');
+            await click('#closeSheet');
+            await click('#detailBack');
+            continue;
+          }
           await page
             .getByText(language === 'en' ? 'Create voice from recording' : 'Создать голос из записи', {
               exact: false

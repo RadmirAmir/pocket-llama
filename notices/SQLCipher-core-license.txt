@@ -1,4 +1,4 @@
-Source: https://raw.githubusercontent.com/sqlcipher/sqlcipher/master/LICENSE.txt
+Source: https://raw.githubusercontent.com/sqlcipher/sqlcipher/c4b275a47932888216bade83aff2bbc73df0ff85/LICENSE.txt
 
 Copyright (c) 2025, ZETETIC LLC
 All rights reserved.

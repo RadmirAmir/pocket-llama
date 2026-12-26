@@ -1,0 +1,26 @@
+Pocket Llama for Android · Google Play
+Privacy policy · December 26, 2026 edition
+
+On your device
+
+No account is required. Chat, speech recognition, speaker grouping, image text recognition, personal knowledge search, summaries and speech synthesis run locally. We do not receive your prompts, notes, photos, files, recordings, transcripts or voice samples for these operations. There are no advertising SDKs, automatic analytics or crash uploads.
+
+The microphone is used for recording and voice enrollment. The camera is used for scanning. You select files through Android. Recording, model downloads and processing can continue while locked. Monitor or stop them in the app or via notifications. Obtain consent from people you record. Speaker labels are estimates within each recording.
+
+Personal voice
+
+After you confirm your rights, the app creates a voice profile from a short microphone sample. A saved encrypted profile can reproduce aspects of the voice. Replace or delete it in the voice controls. Never use speech synthesis to mislead anyone. Reports never include the voice profile.
+
+Storage and deletion
+
+Private content is protected using encryption, Android Keystore and a PIN. Check the lock delay in settings. Android backup is disabled. Local data is kept until deleted. The knowledge base includes copies of excerpts and a vector index. After removing an original, check earlier conversations, summaries and the index for copies. Clear app storage in Android settings or uninstall to remove all local app data. We cannot restore it remotely. Remove exported copies separately. Copying, sharing, exporting and choosing cloud files are subject to the policies of their destinations and providers.
+
+When you go online
+
+When you choose to download a model or visit its source, Hugging Face and its delivery network receive your network address and the requested file details under their own policies (https://huggingface.co/privacy). The optional EmbeddingGemma search model requires separate acceptance of its terms. Your content is still processed on the device.
+
+If you select Report a problem and confirm sending, the developer receives only the feature, category, app version and a random report number over HTTPS. Reports arrive through Sites on Cloudflare infrastructure. The service records submission time. The hosting provider processes connection metadata for delivery and security. The server processes the network address for delivery and spam prevention and excludes it from the report database. We use reports to review and improve safety filters and delete them within 30 days. Reports are private. They contain no text, audio, attachments or persistent identifiers. Reporting is optional. Cancelling before submission sends nothing.
+
+Contact
+
+Contact the publisher about privacy or deletion. Include your report number if you have one. Do not send your PIN, recordings or personal documents. If you email support, we use your address and message to respond and delete that correspondence within 30 days after resolution unless the law requires longer retention.

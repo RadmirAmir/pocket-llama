@@ -81,7 +81,7 @@ public final class OcrService extends Service {
             startForeground(
                     7,
                     notification("Подготовка локального OCR"),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST);
         else startForeground(7, notification("Подготовка локального OCR"));
         task = executor.submit(this::run);
         return START_NOT_STICKY;
@@ -556,6 +556,14 @@ public final class OcrService extends Service {
                                         null, dev.pocketllama.I18n.t("Остановить"), stop)
                                 .build())
                 .build();
+    }
+
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        // Android 15+ dataSync budget is shared across local jobs. Leave checkpoints intact.
+        cancelWork();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
     }
 
     @Override

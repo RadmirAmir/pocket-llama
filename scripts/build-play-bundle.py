@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import zipfile
 
-import search_bundle
+import play_profile
 import video_bundle
 from app_assets import verify
 from pokka_assets import packaged_name
@@ -60,11 +60,10 @@ def sdk_modules(sdk, work, config, stage):
         for dex in sorted((work / 'dex').glob('*.dex')):
             base.write(dex, 'dex/' + dex.name)
         for lib in sorted((ROOT / 'app/src/main/jniLibs/arm64-v8a').glob('*.so')):
-            if not lib.name.startswith('libmoonshine'):
+            if lib.name in play_profile.NATIVE:
                 base.write(lib, 'lib/arm64-v8a/' + lib.name)
         apk['package_assets'](base, ROOT / 'build/distribution/play/assets')
-    with zipfile.ZipFile(modules[0]) as base:
-        video_bundle.validate_archive(base, video_bundle.inventory(ROOT))
+
 
     # AI packs have no version code, DEX or resources table. Play installs them with the base.
     for name in pack_names(stage['surya']):
@@ -96,8 +95,7 @@ def check_modules(modules, surya):
         if not module.is_file():
             raise SystemExit('Build the Gradle pre-bundle tasks first: ' + str(module))
         with zipfile.ZipFile(module) as z:
-            if not index:
-                search_bundle.validate_archive(z, search_bundle.inventory(ROOT))
+
             for info in z.infolist():
                 if info.is_dir():
                     continue
@@ -113,7 +111,7 @@ def check_modules(modules, surya):
     for group, manifest in [('streaming', 'app/src/main/assets/streaming/manifest.json'),
                             ('zonos', 'zonos.lock.json')]:
         required.append('assets/' + group + '/manifest.json')
-        required.extend(f"assets/{group}/{item['name']}" for item in json.loads((ROOT / manifest).read_bytes())['files'])
+        required.extend(f"assets/{group}/{item['name']}" for item in json.loads((play_profile.source(ROOT, 'streaming/manifest.json') if group == 'streaming' else ROOT / manifest).read_bytes())['files'])
     ocr = json.loads((ROOT / 'app/src/main/assets/ocr/manifest.json').read_text(encoding='utf8'))
     required.extend('assets/ocr/' + item['name'] for item in ocr['files'])
     files = json.loads((ROOT / 'pokka.lock.json').read_text(encoding='utf8'))['files']
@@ -169,9 +167,9 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--sign', action='store_true')
     args = parser.parse_args()
-    config = json.loads((ROOT / 'distribution/release.json').read_text(encoding='utf8'))
+    config = play_profile.config(ROOT)
     stage = json.loads((ROOT / 'build/distribution/play/manifest.json').read_text(encoding='utf8'))
-    if stage['channel'] != 'play':
+    if stage['channel'] != 'play' or stage['surya']:
         raise SystemExit('Prepare the play distribution first')
     if args.sdk and not os.environ.get('JAVA_HOME'):
         parser.error('Set JAVA_HOME to a JDK 17 installation for the SDK build')

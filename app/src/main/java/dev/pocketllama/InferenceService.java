@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import dev.pocketllama.photo.PhotoStore;
 import dev.pocketllama.security.Vault;
@@ -29,8 +30,44 @@ public final class InferenceService extends Service {
     private static final String CHANNEL = "inference";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private static final ChatIdlePolicy CHAT_IDLE = new ChatIdlePolicy();
+    private final Runnable idleCheck = this::checkIdle;
     private LlamaServer server;
     private boolean foreground;
+    private String stopStatus;
+
+    static void beginTurn() {
+        CHAT_IDLE.begin();
+    }
+
+    static void endTurn() {
+        CHAT_IDLE.end(SystemClock.elapsedRealtime());
+    }
+
+    private void clearIdle() {
+        main.removeCallbacks(idleCheck);
+        CHAT_IDLE.stopped();
+    }
+
+    private void checkIdle() {
+        main.removeCallbacks(idleCheck);
+        if (server == null || server.stopping()) return;
+        long delay =
+                CHAT_IDLE.check(
+                        RuntimeState.ready,
+                        SystemClock.elapsedRealtime(),
+                        () -> requestStop(I18n.t("Модель остановлена после 3 минут бездействия.")));
+        if (delay > 0) main.postDelayed(idleCheck, delay);
+    }
+
+    private void requestStop(String status) {
+        stopStatus = status;
+        RuntimeState.ready = false;
+        clearIdle();
+        server.cancel();
+        RuntimeState.status = "Остановка сервера…";
+        publish();
+    }
 
     @Override
     public void onCreate() {
@@ -48,12 +85,7 @@ public final class InferenceService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || STOP.equals(intent.getAction())) {
             if (server == null) finish(LlamaServer.STOPPED);
-            else {
-                server.cancel();
-                RuntimeState.ready = false;
-                RuntimeState.status = "Остановка сервера…";
-                publish();
-            }
+            else requestStop(LlamaServer.STOPPED);
             return START_NOT_STICKY;
         }
         if (server != null) return START_NOT_STICKY;
@@ -72,6 +104,8 @@ public final class InferenceService extends Service {
         foreground = true;
         RuntimeState.changed();
         boolean summary = intent.getBooleanExtra("voice_summary", false);
+        stopStatus = LlamaServer.STOPPED;
+        CHAT_IDLE.launch(DistributionConfig.isPlay(this), summary);
         LlamaServer launch = new LlamaServer(this, summary, this::notifyFromWorker);
         server = launch;
         worker.execute(() -> run(launch, summary));
@@ -106,8 +140,7 @@ public final class InferenceService extends Service {
             String complete = result;
             main.post(
                     () -> {
-                        if (server == launch)
-                            finish(launch.stopping() ? LlamaServer.STOPPED : complete);
+                        if (server == launch) finish(launch.stopping() ? stopStatus : complete);
                     });
         }
     }
@@ -115,7 +148,9 @@ public final class InferenceService extends Service {
     private void notifyFromWorker() {
         main.post(
                 () -> {
-                    if (server != null && !server.stopping()) publish();
+                    if (server == null || server.stopping()) return;
+                    checkIdle();
+                    publish();
                 });
     }
 
@@ -153,6 +188,7 @@ public final class InferenceService extends Service {
     }
 
     private void finish(String status) {
+        clearIdle();
         server = null;
         RuntimeState.ready = false;
         RuntimeState.status = status;
@@ -167,6 +203,7 @@ public final class InferenceService extends Service {
 
     @Override
     public void onDestroy() {
+        clearIdle();
         if (server != null) {
             server.cancel();
             server = null;

@@ -46,6 +46,7 @@ public final class CatalogRepository {
             String key = new String(asset("model-catalog/bundled-key.txt"), StandardCharsets.US_ASCII);
             bundled = ModelCatalog.verify(asset("model-catalog/catalog.signed.json"), key);
         }
+        if (DistributionConfig.isPlay(context)) return bundled;
         File cache = new File(root(), "catalog.signed.json");
         if (cache.isFile())
             try (InputStream in = new FileInputStream(cache)) {

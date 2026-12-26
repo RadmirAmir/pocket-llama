@@ -45,7 +45,7 @@ def check_elf(source, name, *, required=True):
     return True
 
 
-def check_native_pages(archive, base=''):
+def check_native_pages(archive, base='', *, python=True):
     counts = Counter()
     for name in archive.namelist():
         if name.startswith(base + 'lib/') and name.endswith('.so'):
@@ -56,7 +56,7 @@ def check_native_pages(archive, base=''):
                 counts['lib'] += 1
     if not counts['lib']:
         raise ValueError('Missing native code')
-    for group in ('video', 'search'):
+    for group in (('video', 'search') if python else ()):
         path = base + 'assets/' + group + '/python.zip'
         # Nested runtimes also load ELF objects whose names do not end in .so.
         with archive.open(path) as source, SpooledTemporaryFile(max_size=4 * 1024**2) as tmp:

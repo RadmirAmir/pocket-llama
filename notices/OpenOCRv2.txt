@@ -12,6 +12,27 @@ ONNX inference sessions, NumPy postprocessing, CTC and AR decoding, and
 page assembly. Runtime dependencies are distributed separately under their
 respective licenses. No evaluation image or dataset is bundled.
 
+Upstream ONNX conversion notice
+https://huggingface.co/Yesianrohn/OpenOCRv2-TensorRT/blob/2fcc2def00e4787cc17690d87abbb198c6ebe3b0/NOTICE
+
+OpenOCRv2-TensorRT
+
+This distribution contains derivatives of Yesianrohn/OpenOCRv2.
+Base revision 8737eab03a270d2707c0b8ae7ad62b21b55650c7
+https://huggingface.co/Yesianrohn/OpenOCRv2
+https://github.com/YesianRohn/OpenOCRv2
+
+The model implementation files under openocrv2_tensorrt/upstream are from
+that revision. The TensorRT plans and auxiliary weights are converted or
+quantized derivatives. Changes include static detection, variable-width
+recognition, numerical rescaling, quantized projections, a low-rank CTC head
+in selected variants, AR weight storage codecs and CUDA postprocessing.
+
+Image resampling follows conventions of Pillow 12.3.0 and OpenCV 4.10.0.
+NVIDIA TensorRT, NVIDIA CUDA, PyTorch and other dependencies are separate
+software components subject to their respective terms. No dataset, NVIDIA
+library or GPU driver is distributed with the runtime wheel.
+
 Pocket Llama ports detection, rectification and CTC decoding to Java.
 The mobile implementation uses direct buffers, bilinear sampling and its
 own line ordering. The pinned INT8 models are distributed unmodified.
@@ -19,6 +40,8 @@ https://huggingface.co/Yesianrohn/OpenOCRv2-CPU
 
 OvisOCR3 and the unmodified document_structured prompt by ATH-MaaS.
 https://huggingface.co/ATH-MaaS/OvisOCR3
+Based on Qwen3.5-0.8B by the Qwen Team.
+https://huggingface.co/Qwen/Qwen3.5-0.8B
 OvisOCR3.Q4_K_M and mmproj-f16 are community GGUF conversions by mradermacher.
 https://huggingface.co/mradermacher/OvisOCR3-GGUF
 Both OCR packages are optional downloads under Apache License 2.0.

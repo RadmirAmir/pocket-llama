@@ -849,7 +849,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 values.put("asr_done", 1);
                 values.put("speakers_done", labeled ? 1 : 0);
                 values.put("asr_engine", LIVE_ASR);
-                values.put("diarization_engine", FASTDIAR);
+                values.put("diarization_engine", labeled ? FASTDIAR : SpeakerDiarization.NEMOTRON);
                 update(id, values);
             } else state(id, "ready", reason, 0);
             db.setTransactionSuccessful();

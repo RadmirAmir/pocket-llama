@@ -106,6 +106,7 @@ final class StudioJobs {
     }
 
     JSONObject video(JSONObject a) throws Exception {
+        if (dev.pocketllama.DistributionConfig.isPlay(context)) throw new SecurityException();
         requireIdle();
         String url = VideoUrl.parse(a.optString("url"));
         boolean automatic = a.optBoolean("summarize", true);
@@ -134,6 +135,7 @@ final class StudioJobs {
     }
 
     private void startVideo(String id) throws Exception {
+        if (dev.pocketllama.DistributionConfig.isPlay(context)) throw new SecurityException();
         launch(
                 id,
                 new Intent(context, VideoImportService.class).setAction(VideoImportService.START),

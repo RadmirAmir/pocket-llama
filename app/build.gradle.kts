@@ -3,6 +3,7 @@ plugins { id("com.android.application") }
 val channel = providers.gradleProperty("pocket.channel").orElse("community").get()
 require(channel in listOf("personal", "community", "play"))
 val releaseInfo = JsonSlurper().parse(rootProject.file("distribution/release.json")) as Map<*, *>
+val versionInfo = if (channel == "play") JsonSlurper().parse(rootProject.file("distribution/play/profile.json")) as Map<*, *> else releaseInfo
 val communitySurya = releaseInfo["communitySurya"] as? Map<*, *>
 val defaultSurya = channel == "personal" || (channel == "community" && communitySurya?.get("enabled") == true)
 val withSurya = providers.gradleProperty("pocket.withSurya").orElse(defaultSurya.toString()).get().toBoolean()
@@ -24,8 +25,8 @@ android {
         applicationId = releaseInfo[identity] as String
         minSdk = 29
         targetSdk = 36
-        versionCode = (releaseInfo["versionCode"] as Number).toInt()
-        versionName = releaseInfo["versionName"] as String
+        versionCode = (versionInfo["versionCode"] as Number).toInt()
+        versionName = versionInfo["versionName"] as String
         ndk { abiFilters += "arm64-v8a" }
     }
     if (signingFile != null) {
@@ -59,8 +60,10 @@ android {
     // The in-app language picker must keep working when Play and the network are unavailable.
     bundle { language { enableSplit = false } }
     if (channel == "play") {
+        require(!withSurya)
+        sourceSets.getByName("main").manifest.srcFile("src/play/AndroidManifest.xml")
+        packaging.jniLibs.excludes += setOf("**/libpython.so", "**/libqjs.so")
         assetPacks += listOf(":speech_pack", ":ocr_pack", ":zonos_pack")
-        if (withSurya) assetPacks += listOf(":surya_pack", ":surya_vision_pack")
     }
 }
 val prepareDistribution by tasks.registering(Exec::class) {

@@ -5,7 +5,9 @@ https://huggingface.co/bgub/pokka/tree/b446ce463298e0b45565b8885c6ab5d74b5e141e/
 Only the CPU runtime, compact model, selected dictionaries and four stock
 voice presets are used. Pocket supplies an Android streaming adapter.
 Pokka incorporates Kyutai Mimi (CC BY 4.0) https://huggingface.co/kyutai/mimi
-The Mimi voice encoder is included for private, on-device voice profiles.
+Pokka includes the Mimi voice encoder in FP16 in its Q8 package. The app
+uses it for private, on-device voice profiles. Pokka and Misaki use the
+Apache License 2.0 included in Pocket.txt.
 
 Preset attribution from https://github.com/bgub/pokka/blob/13eb32dabc2c258e466e2f7f9c36a4fe9d13f4f0/docs/voice-attribution.md
 Presets are voice embeddings derived by Pokka from these recordings.
@@ -18,6 +20,8 @@ en-us-m  LibriSpeech 5105, 5105/28233/5105-28233-0001.flac, enhanced by Kyutai, 
 https://huggingface.co/kyutai/librispeech-enhanced-voice-prompts
 https://creativecommons.org/licenses/by/4.0/
 https://creativecommons.org/publicdomain/zero/1.0/
+CC BY licenses and CC0 do not guarantee rights to a person's identity,
+endorsement or privacy. The presets are supplied without warranties.
 
 US English pronunciation dictionary derived from hexgrad/misaki (Apache-2.0).
 https://github.com/hexgrad/misaki
@@ -26,3 +30,253 @@ https://huggingface.co/ruaccent/accentuator
 Pokka English POS tagger distilled from spaCy en_core_web_sm 3.8.0
 (Explosion AI, MIT) on public domain text.
 See pokka/assets/LICENSES.md in the model bundle for the full asset inventory.
+
+MIT License
+
+ruaccent
+Copyright 2026 Denis Petrov
+https://github.com/Den4ikAI/ruaccent/blob/main/LICENSE
+
+spaCy en_core_web_sm (POS teacher)
+Copyright 2021 ExplosionAI GmbH
+https://github.com/explosion/spacy-models/releases/tag/en_core_web_sm-3.8.0
+https://huggingface.co/spacy/en_core_web_sm/blob/main/LICENSE
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Pokka CPU runtime and supporting crates
+
+Rust standard library, Apache License 2.0 option
+Copyright (c) The Rust Project Contributors.
+https://github.com/rust-lang/rust/blob/1.100.1/COPYRIGHT
+
+Source and package checksums
+https://github.com/bgub/pokka/blob/13eb32dabc2c258e466e2f7f9c36a4fe9d13f4f0/rust/pokka-core/Cargo.toml
+https://github.com/bgub/pokka/blob/13eb32dabc2c258e466e2f7f9c36a4fe9d13f4f0/rust/Cargo.lock
+
+For the following crates, including supporting build and target dependencies,
+the Apache License 2.0 applies or was selected from the offered alternatives.
+A complete copy appears in Pocket.txt. Additional Unicode terms follow.
+
+  adler2 2.0.1
+  autocfg 1.5.1
+  cfg-if 1.0.5
+  crc32fast 1.5.6
+  flate2 1.1.11
+  half 2.7.1
+  itoa 1.0.19
+  matrixmultiply 0.3.11
+  miniz_oxide 0.9.1
+  ndarray 0.16.1
+  num-complex 0.4.6
+  num-integer 0.1.47
+  num-traits 0.2.19
+  portable-atomic 1.15.0
+  portable-atomic-util 0.2.8
+  primal-check 0.3.4
+  proc-macro2 1.0.107
+  quote 1.0.47
+  rawpointer 0.2.1
+  regex 1.13.2
+  regex-automata 0.4.19
+  regex-syntax 0.8.12
+  rustfft 6.4.1
+  serde 1.0.230
+  serde_core 1.0.230
+  serde_derive 1.0.230
+  serde_json 1.0.157
+  strength_reduce 0.2.4
+  syn 2.0.119
+  syn 3.0.10
+  tinyvec 1.13.3
+  transpose 0.2.3
+  unicode-general-category 1.1.0
+  unicode-ident 1.0.27
+  unicode-normalization 0.1.26
+  unicode-script 0.5.9
+  zerocopy 0.8.66
+  zerocopy-derive 0.8.66
+
+MIT and Unicode license texts for the indicated package versions
+
+https://docs.rs/crate/memchr/2.8.4/source/LICENSE-MIT
+https://docs.rs/crate/aho-corasick/1.1.5/source/LICENSE-MIT
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Andrew Gallant
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+https://docs.rs/crate/simd-adler32/0.3.10/source/LICENSE.md
+
+MIT License
+
+Copyright (c) [2021] [Marvin Countryman]
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+https://docs.rs/crate/realfft/3.5.1/source/LICENSE
+
+MIT License
+
+Copyright (c) 2020 Henrik Enquist and RealFFT contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+https://docs.rs/crate/crunchy/0.2.4/source/LICENSE
+
+The MIT License (MIT)
+
+Copyright 2017-2023 Eira Fransham.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+https://docs.rs/crate/zmij/1.0.23/source/LICENSE-MIT
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+https://docs.rs/crate/unicode-normalization/0.1.26/source/LICENSE-UNICODE
+https://docs.rs/crate/unicode-ident/1.0.27/source/LICENSE-UNICODE
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2023 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.

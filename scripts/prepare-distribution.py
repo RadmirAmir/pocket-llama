@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import video_bundle
 import search_bundle
+import play_profile
 from pokka_assets import packaged_name
 from app_assets import STATIC
 ROOT=Path(__file__).resolve().parents[1]
@@ -38,17 +39,21 @@ def assert_scanner_assets(common,bundle_surya,scanner):
  if actual!=expected or any((common/'notices').glob('Surya-detector-*')):
   raise SystemExit('Unexpected retired/stale scanner assets in staging; remove the build directory and retry.')
 def prepare(channel,with_surya=None,bundle_surya=None):
- config=json.loads((ROOT/'distribution/release.json').read_text());personal=channel=='personal'
+ play=channel=='play'
+ config=play_profile.config(ROOT) if play else json.loads((ROOT/'distribution/release.json').read_text())
+ if play and with_surya:raise SystemExit('Surya unavailable in the reviewed Play profile')
  with_surya,bundle_surya=surya_policy(config,channel,with_surya,bundle_surya)
  assets=ROOT/'app/src/main/assets'
- video=video_bundle.inventory(ROOT)
- search=search_bundle.inventory(ROOT)
- allowed={'video':set(video_bundle.ASSETS),'search':set(search_bundle.ASSETS)}
+ allowed={}
+ if not play:
+  video=video_bundle.inventory(ROOT)
+  search=search_bundle.inventory(ROOT)
+  allowed={'video':set(video_bundle.ASSETS),'search':set(search_bundle.ASSETS)}
  if json.loads((assets/'rag/model.json').read_text())!=json.loads((ROOT/'rag-model.lock.json').read_text()):raise SystemExit('Embedding model metadata does not match its reviewed pin')
  diar=json.loads((ROOT/'diarization.lock.json').read_text())
  if json.loads((assets/'diarization/manifest.json').read_text())!={'engine':diar['engine'],'files':[diar['model']]}:raise SystemExit('Diarization metadata does not match its reviewed pin')
  for group in ['speech','ocr','diarization','streaming']:
-  manifest=json.loads((assets/group/'manifest.json').read_text())
+  manifest=json.loads((play_profile.source(ROOT,group+'/manifest.json') if play else assets/group/'manifest.json').read_bytes())
   allowed[group]={'manifest.json'}|{f['name'] for f in manifest['files']}
   for f in manifest['files']:checked(assets/group/f['name'],f['bytes'],f['sha256'])
  if with_surya:
@@ -59,17 +64,18 @@ def prepare(channel,with_surya=None,bundle_surya=None):
  if stage.exists():shutil.rmtree(stage)
  common=stage/'assets';common.mkdir(parents=True)
  # Never package an editor backup, recording, Python cache or partial download.
- for name in sorted(STATIC):
-  source=assets/name
+ for name in sorted(STATIC | (play_profile.POLICIES if play else set())):
+  source=play_profile.source(ROOT,name) if play else assets/name
   if not source.is_file() or source.resolve()!=source.absolute():raise SystemExit('Missing or linked app asset: '+name)
   copy(source,common/name)
  for group,names in allowed.items():
   if channel=='play' and group in ('speech','ocr','diarization','streaming'):continue
   for name in sorted(names):
    if (assets/group/name).is_file():copy(assets/group/name,common/group/name)
- for p in (ROOT/'notices').glob('*.txt'):copy(p,common/'notices'/p.name)
+ for p in (play_profile.notices(ROOT) if play else (ROOT/'notices').glob('*.txt')):copy(p,common/'notices'/p.name)
  runtime={'channel':channel,'suryaEnabled':with_surya,'catalogUrl':config['publisher']['catalogUrl'],'reportingUrl':config['publisher']['reportingUrl'],'privacyPolicyUrl':config['publisher']['privacyPolicyUrl'],'supportEmail':config['publisher']['supportEmail']}
- (common/'distribution.json').write_text(json.dumps(runtime,ensure_ascii=False,indent=2)+'\n')
+ if play:runtime=play_profile.runtime(config)
+ (common/'distribution.json').write_text(json.dumps(runtime,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
  packs={}
  if channel=='play':
   for pack_name in ['speech_pack','ocr_pack','zonos_pack']:
@@ -78,7 +84,7 @@ def prepare(channel,with_surya=None,bundle_surya=None):
   for group,pack_name in [('speech','speech_pack'),('diarization','speech_pack'),('streaming','speech_pack'),('ocr','ocr_pack')]:
    pack=ROOT/pack_name/'src/main/assets'
    for name in sorted(allowed[group]):
-    if (assets/group/name).is_file():copy(assets/group/name,pack/group/name)
+    copy(play_profile.source(ROOT,group+'/'+name),pack/group/name)
    packs[pack_name]=sum(p.stat().st_size for p in pack.rglob('*') if p.is_file())
  if with_surya and bundle_surya:
   if channel=='play':
@@ -89,8 +95,9 @@ def prepare(channel,with_surya=None,bundle_surya=None):
    packs.update({name:sum(p.stat().st_size for p in (ROOT/name/'src/main/assets').rglob('*') if p.is_file()) for name in ['surya_pack','surya_vision_pack']})
   else:
    for f in scanner['surya']['models']:copy(ROOT/'.cache/surya'/f['name'],common/'surya/bundled'/f['name'])
- video_bundle.validate_assets(common,video)
- search_bundle.validate_assets(common,search)
+ if not play:
+  video_bundle.validate_assets(common,video)
+  search_bundle.validate_assets(common,search)
  assert_scanner_assets(common,bundle_surya and channel!='play',scanner if with_surya else {})
  pokka=json.loads((ROOT/'pokka.lock.json').read_text())
  destination=ROOT/'speech_pack/src/main/assets' if channel=='play' else common

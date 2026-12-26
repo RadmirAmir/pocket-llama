@@ -1,0 +1,43 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <application android:name="dev.pocketllama.security.PocketApp" android:label="Pocket Llama" android:theme="@style/Theme.Pocket.Splash" android:enableOnBackInvokedCallback="true" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/private_data_rules" android:networkSecurityConfig="@xml/network_security_config" android:extractNativeLibs="true" android:icon="@mipmap/ic_launcher">
+        <activity android:name="dev.pocketllama.security.LockActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|fontScale|uiMode" android:windowSoftInputMode="adjustResize" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <activity android:name="dev.pocketllama.MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|fontScale|screenLayout|smallestScreenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name="dev.pocketllama.ChatActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|fontScale|screenLayout|smallestScreenSize" android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity android:name="dev.pocketllama.voice.VoiceActivity" android:exported="false" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|fontScale|screenLayout|smallestScreenSize" android:windowSoftInputMode="adjustResize">
+            </activity>
+        <activity android:name="dev.pocketllama.notes.NotesActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|fontScale|screenLayout|smallestScreenSize" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="dev.pocketllama.photo.PhotoActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+        <activity android:name="dev.pocketllama.photo.PhotoCameraActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+        <service android:name="dev.pocketllama.photo.OcrService" android:process=":ocr" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync">
+            </service>
+        <service android:name="dev.pocketllama.voice.LiveSpeechService" android:exported="false" android:process=":speechLive" />
+        <service android:name="dev.pocketllama.voice.RecorderService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="microphone" />
+        <service android:name="dev.pocketllama.models.ModelDownloadService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />
+        <service android:name="dev.pocketllama.voice.SpeechService" android:process=":speech" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync">
+            </service>
+        <service android:name="dev.pocketllama.voice.SummaryService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync">
+            </service>
+        <service android:name="dev.pocketllama.InferenceService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started private on-device language model for interactive chat across screens. Maintains an in-memory session between prompts. Persistent notification with Stop." />
+        </service>
+    </application>
+</manifest>

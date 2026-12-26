@@ -68,7 +68,8 @@ def compile_app(build, package, info, jdk, tools, android, jars):
         if target.exists(): shutil.rmtree(target)
         target.mkdir()
     manifest = build / 'AndroidManifest.xml'
-    manifest_text = (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
+    manifest_src = 'play' if info.get('play') else 'main'
+    manifest_text = (ROOT / f'app/src/{manifest_src}/AndroidManifest.xml').read_text(encoding='utf-8')
     manifest_text = manifest_text.replace('<manifest ', '<manifest package="'+package+'" ', 1)
     if package.endswith('.preview.local'):
         manifest_text = manifest_text.replace('android:label="Pocket Llama 4.1"', 'android:label="Pocket Llama Local Preview"')

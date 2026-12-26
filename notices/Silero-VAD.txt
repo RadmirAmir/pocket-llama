@@ -1,3 +1,8 @@
+Silero VAD v6 by the Silero Team
+https://github.com/snakers4/silero-vad
+https://huggingface.co/vvpreo/gigaam-v3-onnx/blob/03cf125f754af526260037bc96f4edf0642e963b/silero_vad.onnx
+Only the VAD model is used from this mirror, renamed to silero.onnx.
+
 MIT License
 
 Copyright (c) 2020-present Silero Team

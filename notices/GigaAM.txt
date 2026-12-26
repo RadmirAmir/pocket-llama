@@ -1,3 +1,25 @@
+GigaAM v4 by the GigaAM team
+https://huggingface.co/ai-sage/GigaAM-v4
+https://doi.org/10.21437/Interspeech.2025-1616
+
+ONNX conversion and packaging by Maksim Popkov (ai-babai).
+https://github.com/ai-babai/gigaam-onnx/blob/main/CITATION.cff
+https://huggingface.co/ai-babai/gigaam-v4-onnx/tree/d39e2a200f596315acef7003d246b65a73e9a327/ctc-e2e
+https://huggingface.co/ai-babai/gigaam-v4-onnx/tree/b383b237364db47ff2e0682cde51be5396c97b7b/rnnt-streaming-640ms
+
+The application uses the INT8 CTC model and the streaming INT8 RNN-T
+step, frontend, E2E decoder, joint and token tables. The model files
+are unchanged. No evaluation data is bundled.
+
+Upstream NOTICE, identical for both revisions
+
+GigaAM weights and code: Copyright (c) 2026 Giga, MIT.
+The upstream encoder includes code adapted from Xiaomi Corp., Daniel Povey and Zengwei Yao, Apache-2.0.
+Evaluation references: Google FLEURS, CC BY 4.0.
+
+The full Apache License 2.0 accompanies this notice in Pocket.txt.
+https://creativecommons.org/licenses/by/4.0/
+
 MIT License
 
 Copyright (c) 2026 Giga

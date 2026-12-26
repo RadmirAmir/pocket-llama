@@ -1687,5 +1687,21 @@
   "PaddleOCR для чеков и документов на английском. Если есть кириллица, выберите «Русский и английский».": "PaddleOCR for English receipts and documents. For Cyrillic, choose “Russian and English”.",
   "Для коротких текстовых задач. Для коммерческого использования при годовой выручке от 10 млн долларов США уточните условия у Liquid AI.": "For short text tasks. For commercial use at annual revenue of $10 million or more, check the terms with Liquid AI.",
   "Текстовая версия для чата и конспектов. Для запуска нужно достаточно свободной памяти.": "Text only, for chat and summaries. Requires sufficient free memory to start.",
-  "Для коммерческого использования при годовой выручке от 10 млн долларов США уточните условия у Liquid AI.": "For commercial use at annual revenue of $10 million or more, check the terms with Liquid AI."
+  "Для коммерческого использования при годовой выручке от 10 млн долларов США уточните условия у Liquid AI.": "For commercial use at annual revenue of $10 million or more, check the terms with Liquid AI.",
+  "Параметры модели": "Model settings",
+  "Генерация остановлена. Текст может содержать опасные инструкции или использоваться для обмана.": "Generation stopped. The text may contain harmful instructions or enable deception.",
+  "В версии Google Play голос можно создать только с микрофона.": "In the Google Play version, you can only create a voice using the microphone.",
+  "Вредные инструкции или насилие": "Harmful instructions or violence",
+  "Сексуальный контент или эксплуатация": "Sexual content or exploitation",
+  "Ненависть или травля": "Hate or harassment",
+  "Обман или имитация личности": "Deception or impersonation",
+  "Нарушение приватности": "Privacy violation",
+  "Отправить разработчику раздел, категорию, версию приложения и случайный номер жалобы для проверки безопасности? Хранение до 30 дней. Текст, аудио и данные профиля останутся на телефоне.": "Send the developer the feature, category, app version and a random report number for safety review? Kept for up to 30 days. Text, audio and profile data stay on this device.",
+  "Политика конфиденциальности": "Privacy policy",
+  "Получение жалобы не подтверждено. Повторите отправку.": "No receipt was received. Try sending the report again.",
+  "Голос создан ИИ. Не выдавайте синтез за слова реального человека.": "AI-generated voice. Do not pass it off as the words of a real person.",
+  "Синтез речи": "AI voice",
+  "Модель остановлена после 3 минут бездействия.": "Model stopped after 3 minutes of inactivity.",
+  "Жалоба принята": "Report received",
+  "Обсудите идею, документ или фотографию. Модель работает на телефоне.": "Discuss an idea, a document or a photo. The model runs on your phone."
 }

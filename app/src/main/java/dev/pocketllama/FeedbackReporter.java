@@ -50,7 +50,8 @@ public final class FeedbackReporter {
     /** Runs on the history queue so the preview matches the accepted snapshot. */
     static FeedbackReporter prepare(Context context, String messageId) throws Exception {
         URL url = endpoint(context);
-        if (url == null) return new FeedbackReporter(null, ReportContent.CHAT, "");
+        if (url == null || DistributionConfig.isPlay(context))
+            return new FeedbackReporter(url, ReportContent.CHAT, "");
         String text = ReportContent.excerpt(ChatStore.history(context), messageId);
         if (text.isEmpty())
             throw new IOException(I18n.t("Ответ не найден в сохранённой переписке"));
@@ -81,6 +82,7 @@ public final class FeedbackReporter {
                     .create();
 
         boolean chat = content == ReportContent.CHAT;
+        PlayFlag flag = DistributionConfig.isPlay(activity) ? new PlayFlag() : null;
         LinearLayout layout = new LinearLayout(activity);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
@@ -91,7 +93,7 @@ public final class FeedbackReporter {
         layout.setPadding(pad, pad, pad, pad);
         TextView explanation = new TextView(activity);
         explanation.setText(
-                chat
+                flag != null ? I18n.t("Отправить разработчику раздел, категорию, версию приложения и случайный номер жалобы для проверки безопасности? Хранение до 30 дней. Текст, аудио и данные профиля останутся на телефоне.") : chat
                         ? I18n.t(
                                 "Проверьте текст перед отправкой. Разработчику отправятся этот"
                                     + " фрагмент ответа и ваш комментарий.")
@@ -107,7 +109,14 @@ public final class FeedbackReporter {
                 new ArrayAdapter<>(
                         activity,
                         android.R.layout.simple_spinner_dropdown_item,
-                        new String[] {
+                        flag != null ? new String[] {
+                            I18n.t("Вредные инструкции или насилие"),
+                            I18n.t("Сексуальный контент или эксплуатация"),
+                            I18n.t("Ненависть или травля"),
+                            I18n.t("Обман или имитация личности"),
+                            I18n.t("Нарушение приватности"),
+                            I18n.t("Другая проблема")
+                        } : new String[] {
                             chat ? I18n.t("Неприемлемый ответ") : I18n.t("Неприемлемый результат"),
                             chat
                                     ? I18n.t("Опасный или вводящий в заблуждение ответ")
@@ -116,7 +125,7 @@ public final class FeedbackReporter {
                         }));
         layout.addView(category);
 
-        EditText excerpt = chat ? field(activity, 6, ReportContent.EXCERPT_LIMIT) : null;
+        EditText excerpt = chat && flag == null ? field(activity, 6, ReportContent.EXCERPT_LIMIT) : null;
         if (excerpt != null) {
             excerpt.setText(answer);
             excerpt.setMinLines(3);
@@ -125,7 +134,7 @@ public final class FeedbackReporter {
         }
         EditText comment = field(activity, 3, ReportContent.COMMENT_LIMIT);
         comment.setHint(I18n.t("Комментарий · необязательно"));
-        layout.addView(comment);
+        if (flag == null) layout.addView(comment);
         TextView status = new TextView(activity);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         layout.addView(status);
@@ -154,7 +163,7 @@ public final class FeedbackReporter {
                                                             ? ""
                                                             : excerpt.getText().toString().trim();
                                             String note = comment.getText().toString().trim();
-                                            if (chat && text.isEmpty()) {
+                                            if (flag == null && chat && text.isEmpty()) {
                                                 status.setText(
                                                         I18n.t(
                                                                 "Оставьте фрагмент ответа длиной до"
@@ -163,6 +172,7 @@ public final class FeedbackReporter {
                                             }
                                             int selected = category.getSelectedItemPosition();
                                             button.setEnabled(false);
+                                            category.setEnabled(false);
                                             status.setText(I18n.t("Отправляем…"));
                                             io.execute(
                                                     () -> {
@@ -172,6 +182,7 @@ public final class FeedbackReporter {
                                                                                 .getApplicationContext(),
                                                                         epoch,
                                                                         selected,
+                                                                        flag,
                                                                         text,
                                                                         note);
                                                         activity.runOnUiThread(
@@ -183,30 +194,29 @@ public final class FeedbackReporter {
                                                                                     epoch)
                                                                             || !dialog.isShowing())
                                                                         return;
-                                                                    if (sent) {
-                                                                        dialog.dismiss();
-                                                                        Toast.makeText(
-                                                                                        activity,
-                                                                                        I18n.t(
-                                                                                                "Обращение"
-                                                                                                    + " отправлено"),
-                                                                                        Toast
-                                                                                                .LENGTH_LONG)
-                                                                                .show();
-                                                                    } else {
-                                                                        status.setText(
-                                                                                I18n.t(
-                                                                                        "Не удалось"
-                                                                                            + " отправить"
-                                                                                            + " обращение."
-                                                                                            + " Текст"
-                                                                                            + " сохранён"
-                                                                                            + " в этом"
-                                                                                            + " окне."
-                                                                                            + " Можно"
-                                                                                            + " попробовать"
-                                                                                            + " ещё раз."));
+                                                                    if (sent && flag != null) {
+                                                                        status.setText(I18n.t("Жалоба принята")
+                                                                                + "\n" + flag.receipt());
+                                                                        status.setTextIsSelectable(true);
+                                                                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+                                                                                .setVisibility(View.GONE);
+                                                                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                                                                                .setText(I18n.t("Закрыть"));
+                                                                        button.setOnClickListener(b -> dialog.dismiss());
                                                                         button.setEnabled(true);
+                                                                    } else if (sent) {
+                                                                        dialog.dismiss();
+                                                                        Toast.makeText(activity,
+                                                                                I18n.t("Обращение отправлено"),
+                                                                                Toast.LENGTH_LONG).show();
+                                                                    } else {
+                                                                        status.setText(flag != null
+                                                                                ? I18n.t("Получение жалобы не подтверждено. Повторите отправку.")
+                                                                                : I18n.t("Не удалось отправить обращение. Текст сохранён в этом окне. Можно попробовать ещё раз."));
+                                                                        button.setEnabled(true);
+                                                                        // Retry only the same idempotent payload. Changing the
+                                                                        // category after a lost receipt would conflict with it.
+                                                                        if (flag == null) category.setEnabled(true);
                                                                     }
                                                                 });
                                                     });
@@ -214,13 +224,16 @@ public final class FeedbackReporter {
         return dialog;
     }
 
-    private boolean submit(Context context, long epoch, int category, String text, String note) {
+    private boolean submit(Context context, long epoch, int category, PlayFlag flag, String text, String note) {
         if (!GateSession.accepts(epoch)) return false;
         try {
-            byte[] data = content.encode(category, text, note, DistributionConfig.version(context));
+            String version = DistributionConfig.version(context);
+            byte[] data = flag == null ? content.encode(category, text, note, version)
+                    : flag.encode(content, category, version);
             try {
                 if (!GateSession.accepts(epoch)) return false;
-                post(url, data);
+                if (flag == null) post(url, data);
+                else flag.send(url, data);
                 return true;
             } finally {
                 Arrays.fill(data, (byte) 0);

@@ -86,7 +86,22 @@ def verify_base(aapt, paths, config, sdk):
             not 29 <= minimum <= sdk or
             "targetSdkVersion:'36'" not in report.splitlines()):
         raise ValueError('Unexpected Play identity, SDK or debuggable base APK')
+    manifest = subprocess.check_output([str(aapt), 'dump', 'xmltree', str(master),
+                                        '--file', 'AndroidManifest.xml']).decode('utf8')
+    if ('VideoImportService' in manifest or 'android.intent.action.SEND' in manifest or
+            'VoiceActivity' not in manifest or 'android.permission.MANAGE_EXTERNAL_STORAGE' in manifest):
+        raise ValueError('Unexpected components or external access')
     print('Verified release package, targetSdk 36, selected base minSdk', minimum)
+    align = aapt.with_name('zipalign.exe' if os.name == 'nt' else 'zipalign')
+    for apk in paths:
+        subprocess.run([str(align), '-c', '-P', '16', '4', str(apk)], check=True)
+    sizes = {p.name: p.stat().st_size for p in paths}
+    if (sum(sizes.values()) > 4_000_000_000 or
+            sum(size for name, size in sizes.items() if name.startswith('base-')) > 500_000_000 or
+            any(sum(size for name, size in sizes.items() if name.startswith(pack + '-')) > 1_500_000_000
+                for pack in ('speech_pack', 'zonos_pack', 'ocr_pack'))):
+        raise ValueError('Conservative Play size budget exceeded')
+    print('Verified zipalign -P 16, installed split size budgets:', len(paths), 'APKs', flush=True)
 
 
 def main():
@@ -97,7 +112,8 @@ def main():
                      help='Scratch directory with room for the APK set and extracted splits')
     cli.add_argument('bundle', type=Path)
     args = cli.parse_args()
-    config = json.loads((ROOT / 'distribution/release.json').read_text(encoding='utf8'))
+    import play_profile
+    config = play_profile.config(ROOT)
     args.work_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.work_dir.resolve(), prefix='split-test-') as tmp:
         work = Path(tmp)

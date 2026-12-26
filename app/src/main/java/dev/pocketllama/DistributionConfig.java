@@ -27,6 +27,15 @@ public final class DistributionConfig {
         return result;
     }
 
+    public static boolean isPlay(Context context) {
+        try {
+            return "play".equals(get(context).getString("channel"));
+        } catch (Exception invalid) {
+            // Missing build metadata must never enable network sharing or unrestricted output.
+            return true;
+        }
+    }
+
     public static boolean surya(Context c) throws Exception {
         return get(c).optBoolean("suryaEnabled", false);
     }

@@ -101,7 +101,7 @@ final class StudioModels {
         c.cacheK = a.optString("cacheK", c.cacheK);
         c.cacheV = a.optString("cacheV", c.cacheV);
         c.mmap = a.optBoolean("mmap", c.mmap);
-        c.lan = a.optBoolean("lan", c.lan);
+        c.lan = !DistributionConfig.isPlay(context) && a.optBoolean("lan", c.lan);
         c.stayAwake = a.optBoolean("stayAwake", c.stayAwake);
         c.strictMemory = a.optBoolean("strictMemory", c.strictMemory);
         c.vulkanCompatibility = a.optBoolean("vulkanCompatibility", c.vulkanCompatibility);
@@ -246,6 +246,7 @@ final class StudioModels {
                 dev.pocketllama.security.PocketApp.pinTimeoutSeconds(context),
                 "busy",
                 PhotoStore.busy(context) || store.anyBusy() || VoiceState.busy,
+                "isPlay", DistributionConfig.isPlay(context),
                 "version",
                 DistributionConfig.version(context),
                 "catalogue",

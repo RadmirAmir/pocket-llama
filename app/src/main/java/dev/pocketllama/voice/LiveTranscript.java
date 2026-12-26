@@ -22,7 +22,7 @@ final class LiveTranscript implements AutoCloseable {
     LiveTranscript(File models, File vad) throws Exception {
         asr = new GigaAmStream(models);
         try {
-            speakers = new FastDiarStream(models, vad);
+            speakers = vad == null ? null : new FastDiarStream(models, vad);
         } catch (Exception | Error failure) {
             asr.close();
             throw failure;
@@ -38,19 +38,19 @@ final class LiveTranscript implements AutoCloseable {
         try {
             for (int i = 0; i < pcm.length; i++) audio[i] = pcm[i] / 32768f;
             if (pcm.length != 0) {
-                speakers.push(audio, pcm.length);
+                if (speakers != null) speakers.push(audio, pcm.length);
                 asr.push(audio, pcm.length);
             }
             if (last) {
                 asr.finish();
-                speakers.finish();
+                if (speakers != null) speakers.finish();
             }
             Deque<SpeechRecognizer.Word> words = asr.pending();
             while (!words.isEmpty()) {
                 SpeechRecognizer.Word word = words.peek();
                 long midpoint = (word.startMs + word.endMs) / 2;
-                if (!last && midpoint >= speakers.decidedMs()) break;
-                int speaker = speakers.at(midpoint);
+                if (!last && speakers != null && midpoint >= speakers.decidedMs()) break;
+                int speaker = speakers == null ? 0 : speakers.at(midpoint);
                 long end = Math.min(word.endMs, samples / 16);
                 if (end <= word.startMs) throw new IOException("Invalid live transcript time");
                 sink.add(new SpeechRecognizer.Word(word.text, word.startMs, end), speaker);
@@ -89,7 +89,7 @@ final class LiveTranscript implements AutoCloseable {
         try {
             asr.close();
         } finally {
-            speakers.close();
+            if (speakers != null) speakers.close();
         }
     }
 }

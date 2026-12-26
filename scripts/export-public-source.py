@@ -45,6 +45,9 @@ SCREEN = re.compile(r'docs/media/(?:hero-(?:ru|en)|(?:chat|library|recorder|scan
 
 def public_path(rel):
     name = rel.as_posix()
+    if name in {"notices/play-inventory.json", "distribution/play/model-catalog/bundled-key.txt",
+                "distribution/play/policy/en.txt", "distribution/play/policy/ru.txt"}:
+        return True
     if name in FILES:
         return True
     top = rel.parts[0]

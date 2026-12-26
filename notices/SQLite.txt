@@ -1,4 +1,4 @@
-Source: https://raw.githubusercontent.com/sqlcipher/sqlcipher/master/SQLITE_LICENSE.md
+Source: https://raw.githubusercontent.com/sqlcipher/sqlcipher/c4b275a47932888216bade83aff2bbc73df0ff85/SQLITE_LICENSE.md
 
 The SQLite source code, including all of the files in the directories
 listed in the bullets below are 

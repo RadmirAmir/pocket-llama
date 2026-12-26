@@ -93,7 +93,7 @@ public final class LiveSpeechService extends Service {
                 bundle.install(entry, BundledAssets.Validation.INSTALL_RECEIPT);
                 installed++;
             }
-            if (installed != (vadOnly ? 1 : 6))
+            if (installed != (vadOnly ? 1 : (dev.pocketllama.DistributionConfig.isPlay(LiveSpeechService.this) ? 5 : 6)))
                 throw new IOException("Incomplete streaming bundle");
             return dir;
         }
@@ -101,8 +101,9 @@ public final class LiveSpeechService extends Service {
         private void open() throws Exception {
             if (!Vault.ready(LiveSpeechService.this)) throw new IOException("Vault unavailable");
             lease = ModelLease.await(getFilesDir(), this::guard);
-            File dir = assets("streaming", "speech-stream-v1", false);
-            File vad = assets("speech", "speech-models-v1", true);
+            boolean play = dev.pocketllama.DistributionConfig.isPlay(LiveSpeechService.this);
+            File dir = assets("streaming", play ? "speech-stream-play" : "speech-stream-v1", false);
+            File vad = play ? null : assets("speech", "speech-models-v1", true);
             guard();
             transcript = new LiveTranscript(dir, vad);
             store = new VoiceStore(LiveSpeechService.this);

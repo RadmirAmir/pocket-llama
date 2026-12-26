@@ -478,7 +478,7 @@
       );
       host.append(security);
       var advanced = settingsSection(_t('Для опытных пользователей')),
-        toggle = button(_t('Параметры и локальный API'), 'advanced-toggle', function () {
+        toggle = button(data.isPlay ? _t('Параметры модели') : _t('Параметры и локальный API'), 'advanced-toggle', function () {
           var fields = $('advancedFields');
           fields.hidden = !fields.hidden;
           toggle.setAttribute('aria-expanded', !fields.hidden);
@@ -590,8 +590,8 @@
       );
       addProj.disabled = locked;
       fields.append(addProj);
-      numeric(_t('Порт локального API'), 'port', 1024, 65535);
-      check(_t('Доступ к API из локальной сети'), 'lan');
+      if (!data.isPlay) numeric(_t('Порт локального API'), 'port', 1024, 65535);
+      if (!data.isPlay) check(_t('Доступ к API из локальной сети'), 'lan');
       saveAdvanced = async function () {
         var payload = {},
           valid = true;
@@ -622,8 +622,8 @@
         saveAdvanced();
       });
       save.disabled = locked;
-      fields.append(
-        save,
+      fields.append(save);
+      if (!data.isPlay) fields.append(
         button(
           _t('Скопировать ключ API'),
           'text-button full',
@@ -635,7 +635,9 @@
               .catch(fail);
           },
           'copy'
-        ),
+        )
+      );
+      fields.append(
         button(_t('Диагностика'), 'text-button full', logsSheet, 'info')
       );
       advanced.append(toggle, fields);
@@ -651,8 +653,13 @@
       footer.append(el('b', '', 'Pocket.'), el('div', '', _t('Версия ') + data.version));
       var privacy = el('div', 'footer-privacy');
       privacy.append(icon('lock'), el('span', '', _t('Сделано для жизни без облака')));
+      footer.append(privacy);
+      if (data.isPlay) footer.append(
+        button(_t('Политика конфиденциальности'), 'text-button', function () {
+          call('privacy').catch(fail);
+        }, 'lock')
+      );
       footer.append(
-        privacy,
         button(
           _t('Лицензии компонентов'),
           'text-button',

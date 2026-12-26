@@ -48,7 +48,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private StudioModels models;
     private StudioJobs jobs;
     private RecordingPlayer playback;
-    private boolean pendingBoot, reporting;
+    private boolean pendingBoot, reporting, isPlay = true;
     private Exception bootFailure;
     private long audioVersion;
 
@@ -94,6 +94,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
 
     private void initializeStores() {
         try {
+            isPlay = DistributionConfig.isPlay(getApplicationContext());
             reporting = FeedbackReporter.available(getApplicationContext());
             ModelImporter.cleanInterruptedImports(getApplicationContext());
             store = new VoiceStore(this);
@@ -209,6 +210,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         openId,
                         "reporting",
                         reporting,
+                        "isPlay",
+                        isPlay,
                         "screen",
                         intent.getStringExtra("screen"),
                         "knowledgeSource",
@@ -429,6 +432,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         id, a.optBoolean("restart"), a.optBoolean(SummaryService.HIGHLIGHTS));
                 break;
             case "importVideo":
+                if (isPlay) throw new SecurityException();
                 {
                     requireVisible();
                     JSONObject created = jobs.video(a);
@@ -514,6 +518,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 playback.speed(a.optDouble("value", 1));
                 break;
             case "openVideo":
+                if (isPlay) throw new SecurityException();
                 prepare(
                         request,
                         () -> VideoUrl.at(store.videoUrl(id), a.optLong("position")),
@@ -542,6 +547,11 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         request,
                         () -> store.title(id),
                         title -> showExport(id, title, a.optString("format", "md")));
+                return;
+            case "privacy":
+                if (!isPlay) throw new SecurityException();
+                prepare(request, this::readPolicy,
+                        body -> showDocument(I18n.t("Политика конфиденциальности"), body, 16));
                 return;
             case "licenses":
                 prepare(request, this::readNotices, this::showNotices);
@@ -580,6 +590,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 prepare(request, () -> VoiceExport.transcript(store, id), this::copyText);
                 return;
             case "copyApiKey":
+                if (isPlay) throw new SecurityException();
                 prepare(request, config::apiKey, key -> copyText("API key", key));
                 return;
             case "notes":
@@ -789,6 +800,9 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 if (enrollment.busy())
                     throw new IOException(I18n.t("Сначала завершите текущую задачу"));
                 String id = a.optString("recording");
+                if (isPlay && !id.isEmpty())
+                    throw new IOException(
+                            I18n.t("В версии Google Play голос можно создать только с микрофона."));
                 if (id.isEmpty()
                         && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                                 != PackageManager.PERMISSION_GRANTED)
@@ -919,18 +933,33 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         return text.toString();
     }
 
+    private String readPolicy() throws Exception {
+        String path = "en".equals(I18n.language()) ? "policy/en.txt" : "policy/ru.txt";
+        try (InputStream input = getAssets().open(path)) {
+            String policy = new String(dev.pocketllama.models.ModelCatalog.read(input, 65536),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            JSONObject profile = DistributionConfig.get(this);
+            return policy + "\n" + profile.optString("publisher") + "\n"
+                    + profile.optString("supportEmail") + "\n" + profile.optString("privacyPolicyUrl");
+        }
+    }
+
     private void showNotices(String text) {
+        showDocument(I18n.t("Лицензии компонентов"), text, 12);
+    }
+
+    private void showDocument(String title, String text, int size) {
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         android.widget.TextView content = new android.widget.TextView(this);
         content.setText(text);
-        content.setTextSize(12);
+        content.setTextSize(size);
         content.setTextIsSelectable(true);
         int pad = Math.round(20 * getResources().getDisplayMetrics().density);
         content.setPadding(pad, pad, pad, pad);
         scroll.addView(content);
         showSecureDialog(
                 new android.app.AlertDialog.Builder(this)
-                        .setTitle(I18n.t("Лицензии компонентов"))
+                        .setTitle(title)
                         .setView(scroll)
                         .setPositiveButton(I18n.t("Закрыть"), null)
                         .create());
@@ -1123,6 +1152,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     }
 
     private void consumeSharedLink() {
+        if (isPlay) return;
         if (!ready || !GateSession.isOpen()) return;
         Intent intent = getIntent();
         if (!Intent.ACTION_SEND.equals(intent.getAction())) return;

@@ -1,0 +1,5 @@
+Gemma is provided under and subject to the Gemma Terms of Use found at gemma.ai/resources/terms
+
+This notice applies to the optional EmbeddingGemma 300M model converted
+to Q8_0 GGUF by Unsloth. See Gemma.txt, Gemma-terms.txt and
+Gemma-prohibited-uses.txt for the model sources and governing terms.

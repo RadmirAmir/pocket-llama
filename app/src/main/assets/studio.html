@@ -12,7 +12,7 @@
  <div class="library-heading"><div class="eyebrow">Слышать. Помнить.</div><h1>Ваши записи<span class="accent-dot">.</span></h1><p id="librarySubtitle" role="status" aria-atomic="true">Место для мыслей и разговоров.</p></div>
  <div class="library-tools"><label class="search"><span data-icon="search"></span><input id="librarySearch" type="search" autocomplete="off" maxlength="200" aria-label="Найти запись или слова в разговоре" placeholder="Найти в разговорах"><button id="clearSearch" type="button" class="clear-search" aria-label="Очистить поиск" hidden>×</button></label><button id="importAudio" class="icon-button import-button" aria-label="Импортировать аудио или видео" title="Импортировать"><span data-icon="import"></span></button></div>
  <div class="library-actions">
-  <button id="importVideo" aria-label="Добавить видео по ссылке"><span data-icon="link"></span><span>Видео по ссылке</span></button>
+  <button hidden id="importVideo" aria-label="Добавить видео по ссылке"><span data-icon="link"></span><span>Видео по ссылке</span></button>
   <button id="openSpeech"><span data-icon="headphones"></span><span>Озвучить текст</span></button>
  </div>
  <main id="libraryList" class="library-list"><div class="loading-line">Открываем ваши записи…</div></main>
@@ -68,7 +68,7 @@
    <div class="speech-foot"><span id="speechCounter">0 / 12 000</span><button id="speechClear" hidden><span data-icon="close"></span>Очистить</button></div>
   </div>
   <div id="readerSpeech"></div>
-  <p class="reader-note">Текст и звук не сохраняются. При сворачивании озвучка остановится.</p>
+  <p class="reader-note"><strong hidden id="syntheticSpeech">Голос создан ИИ. Не выдавайте синтез за слова реального человека.</strong> Текст и звук не сохраняются. При сворачивании озвучка остановится.</p>
  </main>
 </section>
 <section id="settingsScreen" class="screen" hidden aria-label="Настройки">

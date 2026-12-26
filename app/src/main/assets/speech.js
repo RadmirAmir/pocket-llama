@@ -160,6 +160,10 @@
           : ''
         : voices[settings.voice] + ' · ' + languages[settings.language];
       ui.note.hidden = job ? !job.part : !ui.compact;
+      if (document.body.classList.contains('google-play') && job) {
+        ui.note.textContent = t('Синтез речи') + (ui.note.textContent ? ' · ' + ui.note.textContent : '');
+        ui.note.hidden = false;
+      }
       ui.speed.textContent = speed;
       ui.speed.setAttribute('aria-label', t('Скорость воспроизведения: ') + speed);
       ui.speed.disabled = loading;

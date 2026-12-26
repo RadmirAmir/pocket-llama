@@ -1,3 +1,12 @@
+CAM++ advanced, Chinese and English, 16 kHz, 3D-Speaker / iic
+https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced
+https://github.com/modelscope/3D-Speaker
+
+ONNX file from csukuangfj/speaker-embedding-models
+https://huggingface.co/csukuangfj/speaker-embedding-models/blob/0743f301363dec56491a490f6d6cbc9d67f9a3bf/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
+This file was renamed to campplus.onnx. The embedded metadata identifies
+the original ModelScope checkpoint above. Its published terms follow.
+
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/

@@ -1,5 +1,9 @@
 Video import runtime — Pocket 0.6.0
 
+See CPython-LICENSE.txt, QuickJS-LICENSE.txt, yt-dlp-LICENSE.txt,
+yt-dlp-ejs-LICENSE.txt and OpenSSL-LICENSE.txt. Pinned source artifact
+URLs and digests are listed in video-runtime.lock.json.
+
 The APK embeds public CPython and QuickJS binaries supplied by
 io.github.junkfood02.youtubedl-android:library:0.18.1, plus the official yt-dlp
 2026.08.19 release zipapp (including yt-dlp-ejs). No wrapper classes.jar is used.

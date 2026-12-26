@@ -183,4 +183,20 @@ YAML configurations are pinned in ocr-models.lock.json. The application
 derives character lists from the recognition configurations. The English
 reader uses its own list. The two Cyrillic readers share their list.
 
-Video import in 0.6.0: see VideoRuntime.txt, CPython-LICENSE.txt, QuickJS-LICENSE.txt, yt-dlp-LICENSE.txt, yt-dlp-ejs-LICENSE.txt and OpenSSL-LICENSE.txt. Pinned source artifact URLs and digests: video-runtime.lock.json.
+Optional text models under Apache License 2.0
+
+Qwen3.5 by the Qwen Team, GGUF quantizations by bartowski.
+https://huggingface.co/Qwen/Qwen3.5-0.8B
+https://huggingface.co/bartowski/Qwen_Qwen3.5-0.8B-GGUF/tree/f36b1ea49a332ede8fe5f389bbf5b3575ef71f48
+https://huggingface.co/Qwen/Qwen3.5-2B
+https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/tree/7d26695454df6de5fbcce2e58681e62dae06ce43
+https://huggingface.co/Qwen/Qwen3.5-4B
+https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF/tree/4168f45a16a1290d65a4ec0fa312ae917a4c15d6
+
+Gemma 4 E2B IT QAT Q4_0 GGUF by Google DeepMind.
+https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-unquantized
+https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/tree/675cff42a74c774d6cb76f76d8eacb49b48c9b93
+
+Pocket Llama retrieves these GGUF files unchanged. The full Apache License
+2.0 is included in Pocket.txt. EmbeddingGemma has separate terms in
+Gemma-terms.txt, Gemma-prohibited-uses.txt and Notice.txt.

@@ -14,7 +14,9 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 
+import dev.pocketllama.AiContentPolicy;
 import dev.pocketllama.ConfigStore;
+import dev.pocketllama.DistributionConfig;
 import dev.pocketllama.I18n;
 import dev.pocketllama.InferenceService;
 import dev.pocketllama.RuntimeState;
@@ -59,7 +61,7 @@ public final class SummaryService extends Service {
         }
         Notification notice = notice("Подготовка конспекта…");
         if (Build.VERSION.SDK_INT >= 34)
-            startForeground(NOTICE, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            startForeground(NOTICE, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST);
         else startForeground(NOTICE, notice);
         id = target;
         VoiceState.id = id;
@@ -147,6 +149,14 @@ public final class SummaryService extends Service {
         }
     }
 
+    // Both pipelines select cited material. Keep the transcript intact and check the
+    // assembled result, including resumed checkpoints, before changing published notes.
+    private void checkResult(String result) throws Exception {
+        if (DistributionConfig.isPlay(this) && AiContentPolicy.blocks(result))
+            throw new IOException(I18n.t(AiContentPolicy.BLOCKED));
+        check();
+    }
+
     private void extract(VoiceStore store, boolean restart) throws Exception {
         check();
         boolean video = store.videoForSummary(id);
@@ -157,7 +167,7 @@ public final class SummaryService extends Service {
         String result =
                 TranscriptHighlights.select(
                         new VoiceSummarySource(store, id), video, english, this::check);
-        check();
+        checkResult(result);
         String signature = TranscriptHighlights.signature(video, english);
         // A cancelled scan has no intermediate work. Keep the existing checkpoints
         // and result until the new text can be committed together.
@@ -195,7 +205,7 @@ public final class SummaryService extends Service {
                         english);
         check();
         String result = summary.summarize(text -> progress(store, text));
-        check();
+        checkResult(result);
         store.publishSummary(id, signature, result);
     }
 
@@ -252,6 +262,14 @@ public final class SummaryService extends Service {
                             + RuntimeState.status
                             + ". Завершённые части сохранены [SUMMARY_SERVER_LOST]";
         return "Конспект прерван: " + reason;
+    }
+
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        // Android 15+ dataSync budget is shared across local jobs. Leave checkpoints intact.
+        cancel();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
     }
 
     @Override

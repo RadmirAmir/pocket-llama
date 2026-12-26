@@ -54,7 +54,7 @@ public final class SpeechService extends Service {
                 VoiceNotifications.build(
                         this, "Подготовка распознавания…", SpeechService.class, CANCEL);
         if (Build.VERSION.SDK_INT >= 34)
-            startForeground(3, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            startForeground(3, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST);
         else startForeground(3, notification);
         submitted = true;
         executor.execute(this::run);
@@ -347,6 +347,14 @@ public final class SpeechService extends Service {
     private static String message(Throwable e) {
         String m = e.getMessage();
         return m == null ? e.getClass().getSimpleName() : m;
+    }
+
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        // Android 15+ dataSync budget is shared across local jobs. Leave checkpoints intact.
+        cancelWork();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
     }
 
     @Override

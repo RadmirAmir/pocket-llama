@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import play_profile
 from arm64_pages import check_native_pages
 from pokka_assets import packaged_name
 
@@ -41,7 +42,7 @@ def _equal(archive, name, source):
     raise ValueError('Stale asset: ' + name)
 
 
-def verify_static(root, archive, base=''):
+def verify_static(root, archive, base='', play=False):
     assets = root / 'app/src/main/assets'
     prefix = base + 'assets/'
     expected = {name for name in STATIC if '/' not in name} | {'distribution.json'}
@@ -49,19 +50,37 @@ def verify_static(root, archive, base=''):
               if name.startswith(prefix) and '/' not in name[len(prefix):]}
     if actual != expected:
         raise ValueError(f'Unexpected or missing top-level assets: {sorted(actual ^ expected)}')
-    for name in sorted(STATIC | {'video/launcher.py', 'search/server.py'}):
-        _equal(archive, prefix + name, (assets / name).read_bytes())
-    for notice in sorted((root / 'notices').glob('*.txt')):
+    files = STATIC | (play_profile.POLICIES if play else {'video/launcher.py', 'search/server.py'})
+    for name in sorted(files):
+        source = play_profile.source(root, name) if play else assets / name
+        _equal(archive, prefix + name, source.read_bytes())
+    notices = play_profile.notices(root) if play else sorted((root / 'notices').glob('*.txt'))
+    if play:
+        expected = {prefix + name for name in files | {'distribution.json'}}
+        expected.update(prefix + 'notices/' + n.name for n in notices)
+        actual = {n for n in archive.namelist() if n.startswith(prefix) and not n.endswith('/')
+                  and (base or n[len(prefix):].split('/')[0] not in PACK)}
+        if actual != expected:
+            raise ValueError('Unexpected Play assets: ' + str(actual ^ expected))
+        native = {n[len(base):] for n in archive.namelist()
+                  if n.startswith(base + 'lib/') and not n.endswith('/')}
+        if native != {'lib/arm64-v8a/' + name for name in play_profile.NATIVE}:
+            raise ValueError('Unexpected Play native libraries')
+        if json.loads(archive.read(prefix + 'distribution.json')) != play_profile.runtime(play_profile.config(root)):
+            raise ValueError('Stale Play publishing settings')
+    for notice in notices:
         _equal(archive, prefix + 'notices/' + notice.name, notice.read_bytes())
 
 
-def verify_models(root, archive, *, bundle=False):
+def verify_models(root, archive, *, bundle=False, play=False):
     files = 0
     for group, pack in PACK.items():
         module = pack + '/' if bundle else ''
         prefix = f'{module}assets/{group}/'
         source = root / (f'{group}.lock.json' if group in ('pokka', 'zonos')
                          else 'app/src/main/assets/' + group + '/manifest.json')
+        if play and group == 'streaming':
+            source = play_profile.source(root, 'streaming/manifest.json')
         manifest = source.read_bytes()
         _equal(archive, prefix + 'manifest.json', manifest)
         expected = {prefix + 'manifest.json'}
@@ -97,8 +116,9 @@ def verify(root, archive, channel, *, bundle=False):
         raise ValueError('Incorrect distribution channel')
     if any(map(retired_speech, names)):
         raise ValueError('Retired speech package')
-    verify_static(Path(root), archive, base)
-    models = verify_models(Path(root), archive, bundle=bundle)
-    native = check_native_pages(archive, base)
+    play = channel == 'play'
+    verify_static(Path(root), archive, base, play)
+    models = verify_models(Path(root), archive, bundle=bundle, play=play)
+    native = check_native_pages(archive, base, python=not play)
     print('Verified packaged screens and offline model files:', len(WEB), models)
     return {'modelsVerified': models, 'arm64Libraries': native, 'channel': channel}

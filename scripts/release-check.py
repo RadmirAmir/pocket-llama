@@ -62,7 +62,7 @@ def production(config, evidence, env):
     if not all(env.get(k) for k in ('POCKET_STORE_PASSWORD', 'POCKET_KEY_PASSWORD')):
         problems.append('Provide signing passwords via environment secrets')
     if not accepted(config, evidence):
-        problems.append('Complete real-device acceptance for this version in distribution/device-validation.json')
+        problems.append('Complete real-device acceptance for this version in distribution/play/device-validation.json')
     return problems
 
 
@@ -74,8 +74,9 @@ def main():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     files = list(module.selected())
-    config = json.loads((ROOT / 'distribution/release.json').read_text(encoding='utf8'))
-    manifest = (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf8')
+    import play_profile
+    config = play_profile.config(ROOT)
+    manifest = (ROOT / 'app/src/play/AndroidManifest.xml').read_text(encoding='utf8')
     gradle = (ROOT / 'app/build.gradle.kts').read_text(encoding='utf8')
     failures = []
     for pattern in ('compileSdk = 36', 'targetSdk = 36'):
@@ -84,7 +85,7 @@ def main():
     if 'FOREGROUND_SERVICE_DATA_SYNC' not in manifest:
         failures.append('Model transfer service declaration missing')
     if args.production:
-        record = ROOT / 'distribution/device-validation.json'
+        record = ROOT / 'distribution/play/device-validation.json'
         evidence = json.loads(record.read_text(encoding='utf8')) if record.is_file() else None
         failures.extend(production(config, evidence, os.environ))
     print('Source package reviewed:', len(files), 'files, signing keys and model weights excluded.')

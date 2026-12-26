@@ -1,28 +1,17 @@
-Source: https://raw.githubusercontent.com/libtom/libtomcrypt/develop/LICENSE
+LibTomCrypt in SQLCipher Android v4.19.1
+https://github.com/sqlcipher/sqlcipher-android/tree/v4.19.1/sqlcipher/src/main/jni/libtomcrypt
+Source: https://raw.githubusercontent.com/sqlcipher/libtomcrypt/476a9579ae94f32b9ea9e2747bfb04b302370259/LICENSE
 
-                          The LibTom license
+The public domain option was selected. The upstream text for this option follows.
 
-This is free and unencumbered software released into the public domain.
+LibTomCrypt is licensed under DUAL licensing terms.
 
-Anyone is free to copy, modify, publish, use, compile, sell, or
-distribute this software, either in source code form or as a compiled
-binary, for any purpose, commercial or non-commercial, and by any
-means.
+Choose and use the license of your needs.
 
-In jurisdictions that recognize copyright laws, the author or authors
-of this software dedicate any and all copyright interest in the
-software to the public domain. We make this dedication for the benefit
-of the public at large and to the detriment of our heirs and
-successors. We intend this dedication to be an overt act of
-relinquishment in perpetuity of all present and future rights to this
-software under copyright law.
+[LICENSE #1]
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
-OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
-ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
-OTHER DEALINGS IN THE SOFTWARE.
+LibTomCrypt is public domain.  As should all quality software be.
 
-For more information, please refer to <http://unlicense.org/>
+Tom St Denis
+
+[/LICENSE #1]

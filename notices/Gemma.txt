@@ -1,5 +1,11 @@
 EmbeddingGemma 300M — Google DeepMind
-Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms
+Gemma is provided under and subject to the Gemma Terms of Use found at gemma.ai/resources/terms
+
+By accepting, you agree to the Gemma Terms of Use, including the binding
+use restrictions in Section 3.2 and the Gemma Prohibited Use Policy. You
+must comply with those restrictions when using or distributing this model.
+If you redistribute it, pass on the terms, restrictions and Notice.txt
+as required by Section 3.1.
 
 Optional Q8_0 GGUF conversion by Unsloth; the conversion does not change the upstream license.
 Weights are downloaded directly from the pinned Unsloth Hugging Face repository after the user accepts the Gemma Terms of Use and Gemma Prohibited Use Policy.

@@ -3,6 +3,10 @@ ZONOS3-Mini by Zyphra
 Mobile speech synthesis, ZAC keep2 and MECT-B2.
 The packaged weights and Wyatt/Savannah preset speaker embeddings are from
 https://huggingface.co/Zyphra/ZONOS3-Mini/tree/8843977b1f3340c2bd8d7082692809ad5189e33c/gguf
+The GGUF files are backbone-ptq, zac-keep2 and spk-encoder.
+The two preset embedding files are from gguf/voices/English.
+These terms cover the model assets. They do not grant anyone's consent to
+imitate their voice or imply endorsement.
 Model weights are released under the Apache License 2.0 (reproduced below).
 The upstream source is distributed under MIT.
 https://github.com/Zyphra/ZONOS3-Mini/tree/9d9dfaae33f8b8303f22966e7b047fb976f261b2
