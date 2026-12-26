@@ -527,8 +527,13 @@
   }
   function webSourceCards(result, errorNote) {
     var details = node('details', 'rag-sources web-sources'),
-      sources = Array.isArray(result.sources) ? result.sources : [];
-    details.appendChild(node('summary', '', _t('Интернет') + ' · ' + sources.length + _t(' источников')));
+      sources = Array.isArray(result.sources) ? result.sources : [],
+      allDuckDuckGo = playEdition && sources.length > 0 &&
+        sources.every(function (source) { return source.engine === 'duckduckgo'; });
+    var summary = allDuckDuckGo
+      ? _t('Интернет') + ' · DuckDuckGo (' + sources.length + ')'
+      : _t('Интернет') + ' · ' + sources.length + _t(' источников');
+    details.appendChild(node('summary', '', summary));
     if (playEdition && sources.length) {
       var credits = node('div', 'web-credits');
       [
@@ -550,16 +555,6 @@
     }
     (result.queries || [result.query || '']).forEach(function (query) {
       details.appendChild(node('p', 'knowledge-hint', _t('Поисковый запрос: ') + query));
-      if (playEdition && typeof query === 'string' && query.trim()) {
-        var target = 'https://duckduckgo.com/?' + new URLSearchParams({ q: query });
-        if (target.length <= 2048) {
-          var search = node('button', 'source-open', _t('Искать в DuckDuckGo ↗'));
-          search.disabled = busy;
-          search.title = _t('Открыть запрос в браузере');
-          search.onclick = function () { bridge('openWebSource', target); };
-          details.appendChild(search);
-        }
-      }
     });
     if (playEdition && !sources.length && !busy) details.open = true;
     if (!sources.length && (!result.message || result.message !== errorNote))
@@ -577,6 +572,7 @@
       card.appendChild(node('small', '', source.url || ''));
       var date = source.published ? new Date(source.published) : null,
         metadata = [
+          playEdition && !allDuckDuckGo && source.engine === 'duckduckgo' ? 'DuckDuckGo' : '',
           source.publisher || '',
           date && !isNaN(date.getTime()) ? date.toLocaleString(document.documentElement.lang || 'ru') : ''
         ]
@@ -590,10 +586,16 @@
         );
       details.appendChild(card);
     });
-    if (sources.length && result.failedEngines && result.failedEngines.length)
+    if (sources.length && result.failedEngines && result.failedEngines.length) {
+      var unavailable = result.failedEngines.map(function (name) {
+        if (name === 'duckduckgo') return 'DuckDuckGo';
+        if (name === 'pocket exa') return 'Exa';
+        return name;
+      });
       details.appendChild(
-        node('p', 'knowledge-hint', _t('Часть поисковиков недоступна: ') + result.failedEngines.join(', '))
+        node('p', 'knowledge-hint', _t('Часть поисковиков недоступна: ') + unavailable.join(', '))
       );
+    }
     if (result.contextLimited)
       details.appendChild(
         node('p', 'knowledge-hint', _t('Часть источников не поместилась в контекст модели.'))
@@ -820,7 +822,7 @@
     }
     if (event.type === 'boot') {
       playEdition = data.isPlay === true;
-      if (playEdition) $('webDescription').textContent = _t('Сайты и новости ищет Exa. При сбое или пустом ответе поиск продолжат Wiby и Википедия, для новостей — GDELT, Hacker News через Algolia и лента Википедии без текста запроса. Сервисы видят IP-адрес. Exa может обучать модели на запросах. Не используйте поиск с личными данными. До трёх вызовов инструментов на ответ.');
+      if (playEdition) $('webDescription').textContent = _t('После включения поиска запрос сначала получает Exa. При сбое, исчерпании лимита или пустом ответе приложение автоматически отправляет тот же запрос в DuckDuckGo. Если нужно, поиск продолжают Wiby и Википедия, а для новостей — GDELT, Hacker News через Algolia и лента Википедии без текста запроса. Сервисы видят ваш IP-адрес. Exa может обучать модели на запросах. Не используйте поиск с личными данными. До трёх вызовов инструментов на ответ.');
       loaded = true;
       busy = false;
       currentId = null;

@@ -122,8 +122,11 @@ async function chat(browser, language, report) {
   const disclosure = page.locator('#webDescription');
   assert(await disclosure.isVisible());
   const providers = await disclosure.innerText();
-  for (const name of ['Exa', 'Wiby', 'GDELT', 'IP', 'Algolia', language === 'en' ? 'Wikipedia' : 'Википеди'])
+  for (const name of ['Exa', 'DuckDuckGo', 'Wiby', 'GDELT', 'IP', 'Algolia', language === 'en' ? 'Wikipedia' : 'Википеди'])
     assert(providers.includes(name), 'Missing disclosure for ' + name);
+  assert.match(providers, language === 'en'
+    ? /Exa first.*rate limit.*automatically sends the same query to DuckDuckGo.*Wiby.*train models.*personal data/
+    : /сначала получает Exa.*лимита.*автоматически отправляет тот же запрос в DuckDuckGo.*Wiby.*обучать модели.*личными данными/);
   assert.doesNotMatch(providers, /Bing|Google News|Google Новост/i);
   assert.match(await page.locator('#toolsPanel').innerText(), /SearXNG/i);
   assert.deepEqual(await page.evaluate(() => window.consent), []);
@@ -151,22 +154,48 @@ async function chat(browser, language, report) {
   assert(await webSwitch.isChecked());
   assert(await page.locator('#webBadge').isVisible());
   await page.locator('#closeTools').click();
-  await page.locator('#input').fill('Web QA');
-  await page.locator('#send').click();
-  assert.equal(await page.evaluate(() => window.actions.at(-1).web), true);
   const query = 'поиск & locale=en #test';
-  await page.evaluate((q) => {
-    const id = window.actions.at(-1).id;
-    window.PocketEvents({ type: 'webSources', data: { id, result: { queries: [q], sources: [] } } });
-    window.PocketEvents({ type: 'failed', data: { id, message: 'No results' } });
-  }, query);
-  const retry = page.getByRole('button', {name: /DuckDuckGo/});
-  assert(await retry.isVisible(), 'Empty search offers an explicit browser action');
+  async function search(sources, failedEngines) {
+    await page.locator('#input').fill('Web QA');
+    await page.locator('#send').click();
+    assert.equal(await page.evaluate(() => window.actions.at(-1).web), true);
+    await page.evaluate((result) => {
+      const id = window.actions.at(-1).id;
+      window.PocketEvents({ type: 'webSources', data: { id, result } });
+      if (result.sources.length) {
+        window.PocketEvents({ type: 'chunk', data: { id, content: 'Result [W1]' } });
+        window.PocketEvents({ type: 'complete', data: { id, reason: 'stop' } });
+      } else {
+        window.PocketEvents({ type: 'failed', data: { id, message: 'No results' } });
+      }
+    }, { queries: [query], sources, failedEngines });
+    assert.equal(await page.getByRole('button', { name: /DuckDuckGo/ }).count(), 0);
+    return page.locator('.web-sources').last();
+  }
+  const duck = { citation: 'W1', engine: 'duckduckgo', url: 'https://example.org/one', title: 'First' };
+  const other = { citation: 'W2', url: 'https://example.org/two', title: 'Second' };
+  const fallback = await search([duck], ['pocket exa']);
+  assert.match(await fallback.locator('summary').innerText(), /DuckDuckGo/);
+  await fallback.locator('summary').click();
+  assert((await fallback.innerText()).includes(query));
+  assert.doesNotMatch(await fallback.innerText(), /pocket exa/);
+  const mixed = await search([duck, other], []);
+  assert.doesNotMatch(await mixed.locator('summary').innerText(), /DuckDuckGo/);
+  await mixed.locator('summary').click();
+  assert.match(await mixed.locator('.rag-source').first().innerText(), /DuckDuckGo/);
+  assert.doesNotMatch(await mixed.locator('.rag-source').last().innerText(), /DuckDuckGo/);
+  const legacy = await search([other], ['duckduckgo']);
+  assert.doesNotMatch(await legacy.locator('summary').innerText(), /DuckDuckGo/);
+  await legacy.locator('summary').click();
+  assert.match(await legacy.innerText(), /DuckDuckGo/);
+  assert.doesNotMatch(await legacy.locator('.rag-source').innerText(), /DuckDuckGo/);
+  const empty = await search([], []);
+  assert.equal(await empty.locator('button, a').count(), 0, 'An empty search never offers a browser retry');
   assert(!await page.evaluate(() => window.actions.some(a => a.url)));
-  await retry.click();
-  const target = new URL(await page.evaluate(() => window.actions.at(-1).url));
-  assert.equal(target.origin, 'https://duckduckgo.com');
-  assert.deepEqual([...target.searchParams], [['q', query]]);
+  const first = page.locator('.web-sources').first();
+  if (!await first.locator('.rag-source button').isVisible()) await first.locator('summary').click();
+  await first.locator('.rag-source button').click();
+  assert.deepEqual(await page.evaluate(() => window.actions.filter(a => a.url)), [{ url: duck.url }]);
   await page.evaluate(() => window.PocketEvents({ type: 'lock' }));
   assert(!(await webSwitch.isChecked()), 'Lock clears search consent');
   assert(await page.locator('#webBadge').isHidden());

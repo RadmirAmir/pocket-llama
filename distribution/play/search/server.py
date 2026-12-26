@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Modified by Pocket contributors for Google Play, 2026-12-26.
-# Use documented JSON APIs only. All queries are user-initiated.
+# Use fixed search origins only. All queries are user-initiated.
 """Private, short-lived Android SearXNG server. No web UI or disk query cache.
 
 The Android host passes an ephemeral capability on stdin, then calls POST
@@ -20,11 +20,13 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 MAX_QUERY = 1000
 MAX_BODY = 8192
-PRIMARY_ENGINES = ("wikipedia",)
+DDG = "duckduckgo"
+DDG_URL = "https://html.duckduckgo.com/html/"
+PRIMARY_ENGINES = ("wikipedia", DDG)
 EXA = "pocket exa"
 EXA_URL = "https://mcp.exa.ai/mcp?tools=web_search_exa"
 APIS = {
@@ -83,21 +85,28 @@ def exa_message(response):
     raise ValueError("missing search response")
 
 
+def exa_error(message):
+    from searx.exceptions import SearxEngineTooManyRequestsException
+    if re.search(r"rate[ _-]?limit|quota|too many requests|429", message, re.I):
+        raise SearxEngineTooManyRequestsException(suspended_time=60)
+    raise ValueError("search unavailable")
+
+
 def exa_response(response):
     obj = exa_message(response)
     if (not isinstance(obj, dict) or obj.get("jsonrpc") != "2.0" or type(obj.get("id")) is not int
-            or obj["id"] != 1 or "method" in obj or "error" in obj):
+            or obj["id"] != 1 or "method" in obj):
         raise ValueError("invalid search result")
+    if "error" in obj:
+        error = obj["error"]
+        if isinstance(error, dict):
+            exa_error(str(error.get("code", ""))[:12] + " " + str(error.get("message", ""))[:500])
+        raise ValueError("invalid search error")
     result = obj.get("result")
     if not isinstance(result, dict) or not isinstance(result.get("content"), list):
         raise ValueError("invalid result")
     if result.get("isError"):
-        from searx.exceptions import SearxEngineTooManyRequestsException
-        if any(isinstance(r, dict) and re.search(r"rate.limit|quota|too many requests|429",
-                                                 str(r.get("text", ""))[:500], re.I)
-               for r in result["content"][:3]):
-            raise SearxEngineTooManyRequestsException(suspended_time=60)
-        raise ValueError("search unavailable")
+        exa_error(" ".join(str(r.get("text", ""))[:500] for r in result["content"][:3] if isinstance(r, dict)))
     rows = []
     for item in result["content"][:8]:
         if not isinstance(item, dict) or item.get("type") != "text" or not isinstance(item.get("text"), str):
@@ -133,6 +142,91 @@ def exa_response(response):
             rows.append(row)
             if len(rows) >= 6:
                 return rows
+    return rows
+
+
+def duckduckgo_request(query, params):
+    # Only the first static result page. Use ordinary form fields, identify as
+    # Pocket, never copy a referer, provider cookies or browser state.
+    if len(query) >= 500:
+        params["url"] = None
+        return params
+    data = {"q": query, "b": "", "kl": "ru-ru" if params.get("language", "").startswith("ru") else "us-en"}
+    if params.get("engine_data", {}).get("mode") == "news":
+        data["df"] = "d" if re.search(r"сегодня|сутки|\btoday\b", query, re.I) else "w"
+    params.update(url=DDG_URL, method="POST", allow_redirects=False, data=data, cookies={})
+    params["headers"].update({"User-Agent": APP_AGENT, "Accept": "text/html",
+                              "Content-Type": "application/x-www-form-urlencoded"})
+    return params
+
+
+def duckduckgo_target(href):
+    # Decode DDG's standard outgoing link locally. Never request a tracker,
+    # follow a redirect or treat the search service itself as a source.
+    if not isinstance(href, str) or len(href) > 8192 or "\\" in href:
+        return None
+    if href.startswith("/l/"):
+        href = "https://duckduckgo.com" + href
+    elif href.startswith("//"):
+        href = "https:" + href
+    try:
+        parts = urlsplit(href)
+        if parts.netloc in ("duckduckgo.com", "html.duckduckgo.com") and parts.path == "/l/":
+            if parts.scheme != "https":
+                return None
+            values = parse_qs(parts.query, max_num_fields=12).get("uddg", [])
+            if len(values) != 1:
+                return None
+            href = values[0]
+        url = public_url(href)
+        if not url:
+            return None
+        host = urlsplit(url).hostname.lower().rstrip(".")
+        if host in ("duckduckgo.com", "duck.com") or host.endswith((".duckduckgo.com", ".duck.com")):
+            return None
+        return url
+    except (TypeError, ValueError):
+        return None
+
+
+def duckduckgo_response(response):
+    from lxml import etree, html
+    from searx.exceptions import SearxEngineCaptchaException
+    from searx.network import raise_for_httperror
+    raise_for_httperror(response)
+    if str(response.url) != DDG_URL or not 0 < len(response.content) <= MAX_RESPONSE:
+        raise ValueError("invalid DuckDuckGo response")
+    if response.status_code == 202:
+        raise SearxEngineCaptchaException(suspended_time=60)
+    mime = response.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if response.status_code != 200 or mime != "text/html":
+        raise ValueError("unexpected DuckDuckGo response")
+    try:
+        doc = html.fromstring(response.content, parser=html.HTMLParser(encoding="utf-8", no_network=True))
+    except (etree.ParserError, etree.XMLSyntaxError) as exc:
+        raise ValueError("invalid DuckDuckGo HTML") from exc
+    if doc.xpath('//form[@id="challenge-form" or contains(@action,"anomaly.js")]'):
+        raise SearxEngineCaptchaException(suspended_time=60)
+    for untrusted in doc.xpath("//script|//style|//noscript|//iframe|//object|//template"):
+        untrusted.drop_tree()
+    rows = []
+    for block in doc.xpath('//div[@id="links"]/div[contains(@class,"web-result")]')[:24]:
+        classes = block.get("class", "").split()
+        if "web-result" not in classes or any(c.startswith("result--ad") for c in classes):
+            continue
+        anchors = block.xpath('.//h2/a[@href]')
+        if not anchors:
+            continue
+        url = duckduckgo_target(anchors[0].get("href"))
+        title = clean_text(anchors[0].text_content()[:1024], 240)
+        if not url or not title:
+            continue
+        snippets = block.xpath('.//a[contains(@class,"result__snippet")]')
+        text = clean_text(snippets[0].text_content()[:4096], 1200) if snippets else ""
+        rows.append({"url": url, "title": title, "content": text or title,
+                     "pocket_headline_only": not text, "pocket_publisher": urlsplit(url).hostname})
+    if not rows and not doc.xpath('//*[@id="links" or contains(@class,"no-results")]'):
+        raise ValueError("missing DuckDuckGo results")
     return rows
 
 
@@ -444,6 +538,8 @@ def initialize():
     for name in APIS:
         PROCESSORS[name].engine.request = exa_request if name == EXA else api_request(name)
         PROCESSORS[name].engine.response = exa_response if name == EXA else api_response(name)
+    PROCESSORS[DDG].engine.request = duckduckgo_request
+    PROCESSORS[DDG].engine.response = duckduckgo_response
     PROCESSORS["wikipedia"].engine.request = wiki_request
     PROCESSORS["wikipedia"].engine.response = wiki_response
     install_diagnostics()
@@ -470,26 +566,32 @@ def search(app, query, language, mode="auto"):
     from searx.search.models import SearchQuery, EngineRef
     # A user cannot select engines, invoke bangs or turn a result into a fetch.
     sources, seen, failed, diagnostics, attempted = [], set(), set(), {}, []
-    # Public feeds/APIs only. Search never loads a browser SERP or opens UI.
+    # Include pacing and every stage in the Android loopback read budget (24 seconds).
+    deadline = time.monotonic() + 21.0
+    from searx.search.processors import PROCESSORS
     news = mode == "news" or (mode == "auto" and news_query(query))
     fallback = (("pocket gdelt",), ("pocket hn", "pocket wikifeeds")) if news else (("pocket wiby", "wikipedia"),)
-    stages = ((EXA,),) + fallback
+    stages = ((EXA,), (DDG,)) if len(query) < 500 else ((EXA,),)
+    stages += fallback
     if re.search(r"[а-яё]", query, re.I):
         language = "ru"
     with app.test_request_context("/search", method="POST"):
         for engines in stages:
             # A second model decision can arrive almost immediately. Space
             # refinements before starting the upstream timeout, never retry a 429.
-            if EXA in engines:
+            if EXA in engines and not PROCESSORS[EXA].suspended_status.is_suspended:
                 wait = _last_exa + EXA_INTERVAL - time.monotonic()
                 if wait > 0:
                     time.sleep(wait)
                 _last_exa = time.monotonic()
+            remaining = deadline - time.monotonic()
+            if remaining < 0.25:
+                break
             attempted.extend(engines)
             request = SearchQuery(query, [EngineRef(name, "general") for name in engines],
                                   lang="ru-RU" if language == "ru" else "en-US",
-                                  engine_data={EXA: {"mode": "news" if news else "general"}},
-                                  safesearch=0, pageno=1, timeout_limit=ENGINE_TIMEOUT + 1)
+                                  engine_data={e: {"mode": "news" if news else "general"} for e in (EXA, DDG)},
+                                  safesearch=0, pageno=1, timeout_limit=min(ENGINE_TIMEOUT, remaining))
             result = Search(request).search()
             hits = result.get_ordered_results()
             if news:
@@ -505,6 +607,8 @@ def search(app, query, language, mode="auto"):
                 seen.add(url)
                 source = {"citation": "W" + str(len(sources) + 1), "url": url,
                           "title": title, "text": text or title}
+                if DDG in engines:
+                    source["engine"] = DDG
                 if hit.get("pocket_headline_only") or not text:
                     source["headlineOnly"] = True
                 published = hit.get("publishedDate")

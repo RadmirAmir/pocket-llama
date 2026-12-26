@@ -25,11 +25,11 @@ SearXNG runs on your phone. For both general web searches and news, it first sen
 
 Exa’s terms (https://exa.ai/terms, section 1.2) allow it to use queries and results to provide and improve its services. Its privacy policy (https://exa.ai/privacy-policy) describes using queries to train models and estimating location from IP addresses.
 
-Only if Exa fails or returns no usable results does Pocket send the original query to other providers. For general searches it contacts Wiby and Wikipedia. For news it first contacts GDELT. If GDELT also fails or finds no suitable stories, Pocket queries Hacker News through Algolia and requests a Wikipedia news feed in parallel. The feed request includes the date and language without the query text. Pocket filters the feed on your phone.
+If Exa fails, reaches a limit or returns no usable results, SearXNG automatically tries DuckDuckGo for both general web searches and news. DuckDuckGo receives the query, search region and your IP address. News searches also include a time filter. Its privacy policy is available at https://duckduckgo.com/privacy. Pocket extracts titles, links and short excerpts from the first page of results on your phone without opening a browser.
+
+If DuckDuckGo is also unavailable, requests a CAPTCHA or returns no usable results, Pocket sends general queries to Wiby and Wikipedia and news queries to GDELT. If GDELT fails or finds no suitable stories, Pocket queries Hacker News through Algolia and requests a Wikipedia news feed in parallel. The feed request includes the date and language without the query text. Pocket filters the feed on your phone.
 
 Links and excerpts may be saved in chat. Pocket does not automatically load the pages listed in search results. Tapping a link opens the site through your chosen app.
-
-Review the query shown in the web sources list before tapping the DuckDuckGo button. Only that action opens an external browser with the query in the URL. DuckDuckGo receives the displayed query and your IP address. The browser may keep the URL in its history. See https://duckduckgo.com/privacy for details.
 
 Importing audio and video by link
 

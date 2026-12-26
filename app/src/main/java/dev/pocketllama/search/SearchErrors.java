@@ -117,6 +117,7 @@ public final class SearchErrors {
                 name = en ? "Google News RSS" : "Google Новости RSS";
             else if (name.equals("bing news rss")) name = en ? "Bing News RSS" : "Bing Новости RSS";
             else if (name.equals("pocket exa")) name = "Exa";
+            else if (name.equals("duckduckgo")) name = "DuckDuckGo";
             else if (name.equals("pocket wiby")) name = "Wiby";
             else if (name.equals("pocket gdelt")) name = "GDELT";
             else if (name.equals("pocket hn")) name = "Hacker News";
