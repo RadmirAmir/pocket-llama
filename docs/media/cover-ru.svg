@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 540" width="1280" height="540" role="img" aria-labelledby="title desc">
-<title id="title">Pocket Llama 4.0</title>
-<desc id="desc">Диктофон, итоги встречи и озвучка на телефоне. Пример с фотовыставкой.</desc>
+<title id="title">Pocket Llama 4.1</title>
+<desc id="desc">Расшифровка по ходу записи. Два участника обсуждают срок подготовки афиши для фотовыставки.</desc>
 <defs>
   <linearGradient id="ink" x2="1" y2=".75"><stop stop-color="#112e29"/><stop offset="1" stop-color="#17483d"/></linearGradient>
   <clipPath id="bounds"><rect width="1280" height="540" rx="34"/></clipPath>
@@ -24,12 +24,12 @@
   <g stroke-linecap="round" stroke-width="4.4"><path d="M79 85v12m10-20v28m22-25v22m10-17v12" stroke="#18362d"/><path d="M100 69v44" stroke="#c54b36"/></g>
   <text x="154" y="105" fill="#fff9ed" font-size="43" font-weight="700" letter-spacing="-1.8">Pocket Llama</text>
   <rect x="442" y="67" width="86" height="46" rx="23" fill="#fa9677"/>
-  <text x="485" y="100" font-size="29" font-weight="700" text-anchor="middle" fill="#142f28">4.0</text>
-  <g font-size="70" font-weight="700" letter-spacing="-3">
-    <text x="63" y="235" fill="#fff9ed">Запись встречи.</text>
+  <text x="485" y="100" font-size="29" font-weight="700" text-anchor="middle" fill="#142f28">4.1</text>
+  <g font-size="68" font-weight="700" letter-spacing="-2.5">
+    <text x="63" y="235" fill="#fff9ed">Текст при записи.</text>
     <text x="63" y="313" fill="#a6e8c0">Итоги вслух.</text>
   </g>
-  <text x="67" y="376" fill="#e1eee4" font-size="27">Распознавание, чат и сканер на телефоне.</text>
+  <text x="67" y="376" fill="#e1eee4" font-size="27">Диктофон, сканер и чат на телефоне.</text>
   <g fill="#b9d4c7" font-size="21" letter-spacing="1.5" font-weight="700">
     <text x="68" y="468">ANDROID 10+</text>
     <circle cx="256" cy="461" r="3.5"/><text x="282" y="468">RU + EN</text>
@@ -38,23 +38,26 @@
   <g transform="translate(723 50) rotate(-3 245 220)">
     <rect x="5" y="15" width="488" height="440" rx="34" fill="#0b241f" opacity=".55"/>
     <rect width="488" height="440" rx="34" fill="#fbf7ee"/>
-    <circle cx="42" cy="39" r="6" fill="#c44733"/>
-    <text x="60" y="46" fill="#8a4537" font-size="18" font-weight="700" letter-spacing="2">ИТОГИ ВСТРЕЧИ</text>
+    <circle cx="39" cy="39" r="6" fill="#c44733"/>
+    <text x="56" y="46" fill="#8a4537" font-size="18" font-weight="700" letter-spacing="2">ИДЁТ ЗАПИСЬ</text>
+    <text x="454" y="46" fill="#8a4537" font-size="21" font-weight="700" text-anchor="end">00:41</text>
     <text x="33" y="94" fill="#192f28" font-size="37" font-weight="700" letter-spacing="-1">Фотовыставка</text>
-    <circle cx="43" cy="153" r="20" fill="#bd4630"/><path d="M38 144l14 9-14 9z" fill="#fffaf0"/>
-    <g stroke-width="4" stroke-linecap="round" fill="none"><path stroke="#bd4630" d="M72 150v6M79 147v12M86 138v30M94 130v46M101 125v56M109 125v56M116 127v52M123 131v44M131 138v30M138 147v12M146 138v30M153 138v30M160 145v16M168 141v24M175 135v36M183 132v42M190 133v40M197 138v30M205 144v18M212 133v40M220 128v50M227 129v48M234 134v38M242 140v26M249 148v10M257 141v24M264 142v22"/><path stroke="#ccbfb2" d="M271 144v18M279 133v40M286 127v52M294 125v56M301 125v56M308 128v50M316 132v42M323 139v28M331 147v12M338 148v10M345 141v24M353 134v38M360 129v48M368 125v56M375 123v60M382 125v56M390 131v44M397 142v22M405 144v18M412 142v22M419 147v12M427 141v24M434 133v40M442 128v50M449 127v52M456 131v44"/></g>
+    <circle cx="43" cy="153" r="20" fill="#bd4630"/>
+    <rect x="35" y="145" width="16" height="16" rx="3" fill="#fffaf0"/>
+    <g stroke-width="4" stroke-linecap="round" fill="none"><path stroke="#bd4630" d="M72 150v6M79 147v12M86 138v30M94 130v46M101 125v56M109 125v56M116 127v52M123 131v44M131 138v30M138 147v12M146 138v30M153 138v30M160 145v16M168 141v24M175 135v36M183 132v42M190 133v40M197 138v30M205 144v18M212 133v40M220 128v50M227 129v48M234 134v38M242 140v26M249 148v10M257 141v24M264 142v22"/><path stroke="#bd4630" d="M271 144v18M279 133v40M286 127v52M294 125v56M301 125v56M308 128v50M316 132v42M323 139v28M331 147v12M338 148v10M345 141v24M353 134v38M360 129v48M368 125v56M375 123v60M382 125v56M390 131v44M397 142v22M405 144v18M412 142v22M419 147v12M427 141v24M434 133v40M442 128v50M449 127v52M456 131v44"/></g>
     <path d="M32 210h424" stroke="#dad6cc" stroke-width="1.5"/>
-    <text x="33" y="249" font-size="18" font-weight="700" fill="#456356" letter-spacing="2">ЗАДАЧА</text>
-    <rect x="381" y="223" width="73" height="34" rx="17" fill="#f7dfd4"/>
-    <text x="417" y="247" text-anchor="middle" fill="#973626" font-size="21" font-weight="700">#4</text>
-    <g fill="#192f28" font-size="26" font-weight="600" letter-spacing="-.5">
-      <text x="33" y="295">«Я подготовлю афишу до</text>
-      <text x="33" y="328">среды и отправлю её</text>
-      <text x="33" y="361">в библиотеку».</text>
+    <g font-size="19" font-weight="700" letter-spacing="1">
+      <text x="33" y="249" fill="#426657">СПИКЕР 1</text>
+      <text x="33" y="334" fill="#973626">СПИКЕР 2</text>
     </g>
-    <g fill="#426657" font-size="21" font-weight="700">
-      <text x="34" y="409">Спикер 2</text>
-      <circle cx="161" cy="402" r="3"/><text x="181" y="409">до среды</text>
+    <g font-size="19" fill="#52695e" text-anchor="end">
+      <text x="454" y="249">00:29</text>
+      <text x="454" y="334">00:34</text>
+    </g>
+    <g fill="#192f28" font-size="25" font-weight="600" letter-spacing="-.5">
+      <text x="33" y="282">Кто возьмётся за афишу?</text>
+      <text x="33" y="367">Я подготовлю афишу до среды</text>
+      <text x="33" y="399">и отправлю её в библиотеку.</text>
     </g>
   </g>
 </g>

@@ -1,20 +1,24 @@
 <p align="center"><b>English</b> · <a href="README-RU.md">Русский</a></p>
 
-[![Pocket Llama 4.0 for Android. Record a meeting and hear the recap.](docs/media/cover-en.svg)](https://github.com/RadmirAmir/pocket-llama/releases/tag/v4.0.0)
+[![Pocket Llama 4.1 for Android. Read a live transcript and listen to the highlights offline.](docs/media/cover-en.svg)](https://github.com/RadmirAmir/pocket-llama/releases/tag/v4.1.0)
 
-<h1 align="center"><a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.0.0/PocketLlama-4.0.0-arm64.apk">↓ Download Pocket Llama 4.0</a></h1>
+<h1 align="center"><a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.0/PocketLlama-4.1.0-arm64.apk">↓ Download Pocket Llama 4.1</a></h1>
 
-<p align="center"><b>Android 10+ · ARM64 · APK · 607 MB</b><br>Free · No ads or account · English and Russian</p>
+<p align="center"><b>Android 10+ · ARM64 · APK · 2.04 GB</b><br>Free · No ads or account · English and Russian</p>
 
-<p align="center"><a href="docs/GETTING-STARTED.md">Get started</a> · <a href="https://github.com/RadmirAmir/pocket-llama/releases/tag/v4.0.0">Release notes</a> · <a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.0.0/SHA256SUMS.txt">SHA-256</a> · <a href="docs/SECURITY.md">Privacy</a></p>
+<p align="center"><a href="docs/GETTING-STARTED.md">Get started</a> · <a href="https://github.com/RadmirAmir/pocket-llama/releases/tag/v4.1.0">Release notes</a> · <a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.0/SHA256SUMS.txt">SHA-256</a> · <a href="docs/SECURITY.md">Privacy</a></p>
 
-**Record a meeting. Hear what everyone agreed to on your way home.** Pocket Llama transcribes speech, picks key quotes and reads them aloud. The recorder, voice reader, notes and scanner work in airplane mode. Choose a separate model for chat and detailed summaries.
+**Follow the conversation as you record it.** With automatic speaker detection, Pocket Llama shows the words under the waveform and numbers the speakers. Tap a line in the saved transcript to hear who agreed to what. On the way home, listen to the highlights.
 
-> **Already using Pocket Llama?** Keep your earlier app. Version 4.0 installs alongside it with its own PIN and encrypted storage. Your data stays with the original installation. [How to switch safely](docs/GETTING-STARTED.md#updates-and-existing-installations)
+Recording, transcription, read-aloud, notes and basic scanning work in airplane mode. The APK includes the models for these tools. Leave extra space for setup. Chat and detailed summaries need a separate model.
+
+> **Using the GitHub edition of 4.0?** Install 4.1 over it to keep your PIN and encrypted vault. Keep older apps and Local Preview installed if you need their data. [How updates work](docs/GETTING-STARTED.md#updates-and-existing-installations)
 
 ## Who promised what, and when?
 
-Take a conversation about a photo exhibition. The summary keeps the opening date, assigns deadlines to the right speakers and leaves the budget question open.
+[Live transcription](docs/STREAMING-ASR.md) uses GigaAM v4 for speech and FASTDIAR for speaker labels. Labels can lag or be wrong when people talk over one another. If your phone falls behind, recording continues. You can transcribe the saved audio later.
+
+Here’s how a discussion about a photo exhibition can turn into meeting notes.
 
 | From a sample transcript | In the meeting notes |
 | --- | --- |
@@ -22,13 +26,13 @@ Take a conversation about a photo exhibition. The summary keeps the opening date
 | “I will prepare the poster by Wednesday and send it to the library.” | **Task** · Speaker 2 · by Wednesday |
 | “I will check the lighting in the room by Thursday.” | **Task** · Speaker 1 · by Thursday |
 
-Open **Key excerpts** in a recording or video. GigaAM v4 transcribes the audio and Pocket picks quotes without a chat model. Tap a quote number to check its context. For detailed notes with tasks, choose a model in the catalog. Indirect commitments can be missed, especially in English.
+Open **Summary → Key excerpts** on a recording or video for quotes without a chat model. Tap a quote number to check its context. For decisions and tasks like those above, choose a chat model and tap **Create summary**. Check dates and names against the recording. The model can miss indirect commitments.
 
-### Listen in your own voice
+### Listen to the highlights
 
-Tap **Listen to summary** or open **Recordings → Read aloud** to paste any text. Pokka Mini handles English and Russian, including dates, prices and codes. Choose one of four voices and a speed between 0.8× and 1.5×.
+Tap **Listen to summary** or paste text into **Recordings → Read aloud**. **ZONOS3 · Auto** can start playing while the rest of a phrase is still being generated. It uses Pokka for standard voices when resources are limited. If playback stutters, stop it and choose **Pokka**.
 
-**My voice** can clone a voice locally from 3–5 seconds of clear speech. Listen before saving the profile. Use your own voice or get the speaker’s permission.
+Create [your own voice](docs/ZONOS.md) on the phone from 3–5 seconds of clear speech. Use your voice or get the speaker’s permission. Listen before saving. Your 4.0 profile still plays through Pokka.
 
 ## From a paper receipt to a chat answer
 
@@ -41,19 +45,19 @@ Tap **Listen to summary** or open **Recordings → Read aloud** to paste any tex
   </tr>
 </table>
 
-<sub>App screens with sample data. The table above uses quotes from a synthetic meeting with condensed results.</sub>
+<sub>Version 4.0 screens with sample data. The cover and table illustrate a fictional meeting.</sub>
 
-- **Scanner.** Photograph a page or import a PDF. Adjust the perspective, extract text and save a searchable PDF. Built-in PaddleOCR reads mixed English and Russian pages. Select English only for English receipts. For complex tables, optional Surya OCR 2 has a separate download and [terms](docs/LICENSING.md).
+- **Scanner.** Photograph a page or import a PDF, adjust the crop and export a searchable PDF. PaddleOCR reads English and Russian out of the box. [Optional scanner models](docs/OCR-UPDATE.md) add multilingual text recognition with OpenOCRv2 (39 MB) or page layout and tables with OvisOCR3 (735 MB). Export recognized tables to XLSX.
 - **[Notes](docs/NOTES.md).** Write offline, pin important notes, search the full text and recover accidental deletions from the trash.
 - **[Personal knowledge base](docs/RAG.md).** Enable it in a chat to find answers in notes, transcripts and scans with links to sources. EmbeddingGemma downloads separately. Search and the encrypted index stay on your phone.
 
 ## On your phone
 
-<a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.0.0/PocketLlama-4.0.0-arm64.apk"><img align="right" width="162" src="docs/media/download-4.svg" alt="QR code to download the 4.0.0 APK"></a>
+<a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.0/PocketLlama-4.1.0-arm64.apk"><img align="right" width="162" src="docs/media/download-4.svg" alt="QR code to download the 4.1.0 APK"></a>
 
-1. [Download the APK](https://github.com/RadmirAmir/pocket-llama/releases/download/v4.0.0/PocketLlama-4.0.0-arm64.apk) or scan the QR code. Install the file and set a six-digit PIN.
-2. Record a short phrase. Transcribe it and listen offline.
-3. For chat, open the model catalog in Settings. On an **8 GB Galaxy A**, try Qwen3.5 **2B** (1.57 GB) if recommended. Choose **0.8B** (646 MB) when free memory is limited. You can also import a compatible GGUF.
+1. [Download the APK](https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.0/PocketLlama-4.1.0-arm64.apk) or scan the QR code. Install it and set a six-digit PIN on first use.
+2. Record a short conversation. After you stop, open **Transcript** and tap a line to play it back.
+3. For chat, open the catalog in **Settings**. Try **Qwen 3.5 · 2B** (1.57 GB) if recommended, or **0.8B** (646 MB) when memory is tight. You can also choose **LFM3 · 1.7B** or **Gemma 4 · E2B** manually, or import a compatible GGUF.
 
 [Device and model guide](docs/COMPATIBILITY.md) · [Installation and tips](docs/GETTING-STARTED.md)
 
@@ -67,7 +71,7 @@ Recordings, documents and notes are encrypted on your phone. There is no cloud P
 
 ## Under the hood
 
-Portable ARM64 CPU inference can use DOTPROD and I8MM on compatible chips. Read the [model comparison](docs/MOBILE-MODELS-0.17.md), [quality measurements](docs/MOBILE-UPDATE-0.17.1.md) and [architecture review](docs/MOBILE-REVIEW-0.17.md). These are host and emulator tests. Galaxy A speed and thermals remain unmeasured. This release is available on GitHub. Google Play publication is pending.
+The ARM64 CPU engine can use DOTPROD and I8MM on compatible chips. See the [local preview report in Russian](docs/LOCAL-INFERENCE-RU.md) and [benchmark data](docs/LOCAL-INFERENCE-BENCHMARKS.json) for the chat models, transcription, speech playback and OCR. These tests ran on a Windows PC. We haven’t measured speed, battery use or heat on physical phones.
 
 Pocket Llama code is Apache-2.0. Components and model weights have [separate terms](docs/LICENSING.md).
 
