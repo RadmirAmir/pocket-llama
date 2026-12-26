@@ -20,20 +20,26 @@ search = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(search)
 
 
-DDG_PAGE = b"""<html><body><div id="links">
-<div class="result web-result"><h2><a href="https://developer.android.com/camera">Android</a></h2>
-<a class="result__snippet"><b>CameraX</b> documentation<script>UNTRUSTED</script></a></div>
-<div class="result web-result result--ad"><h2><a href="https://ads.example/">UNTRUSTED</a></h2></div>
-<div class="web-result"><h2><a href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fpage%3Fa%3D1%26b%3D2&amp;rut=x">Reference</a></h2></div>
-<div class="web-result"><h2><a href="/l/?uddg=http%3A%2F%2F127.0.0.1%2F">UNTRUSTED</a></h2></div>
-<div class="web-result"><h2><a href="/l/?uddg=https://a.example&amp;uddg=https://b.example">UNTRUSTED</a></h2></div>
-<div class="web-result"><h2><a href="javascript:void(0)">UNTRUSTED</a></h2></div>
-<div class="web-result"><h2><a href="https://duckduckgo.com/y.js">UNTRUSTED</a></h2></div>
-</div></body></html>"""
+PARALLEL_DATA = {'results': [
+    {'url': 'https://developer.android.com/camera', 'title': 'Android',
+     'excerpts': ['# CameraX', '[documentation](https://example.org/extra)'], 'publish_date': '2026-12-24'},
+    {'url': 'https://example.org/page?a=1&b=2', 'title': 'Reference', 'publish_date': '2026-99-99'},
+    {'url': 'https://developer.android.com/camera#second', 'title': 'UNTRUSTED'},
+    {'url': 'http://127.0.0.1/', 'title': 'UNTRUSTED'},
+    {'url': 'javascript:void(0)', 'title': 'UNTRUSTED'},
+    {'url': 'https://example.org/ignored', 'title': None},
+    None,
+]}
 
 
 def exa_result(text):
     return {'jsonrpc': '2.0', 'id': 1, 'result': {'content': [{'type': 'text', 'text': text}]}}
+
+
+def parallel_event():
+    envelope = exa_result(json.dumps(PARALLEL_DATA))
+    envelope['result']['structuredContent'] = PARALLEL_DATA
+    return ('event: message\r\ndata: ' + json.dumps(envelope) + '\r\n\r\n').encode()
 
 
 def digest_story(title, text, url):
@@ -83,6 +89,11 @@ class PlayProviderTests(unittest.TestCase):
             self.assertNotIn('<b>', str(hits))
         self.assertTrue(request('science', {'headers': {}})['url'].startswith('https://en.wikipedia.org/'))
 
+    def test_parallel_rejects_invalid_keys(self):
+        for key in ['x' * 513, 'x\r\nHost: proxy', 'non ascii', 'я', None, False, {}]:
+            with self.assertRaises(ValueError):
+                search.parallel_request(key)
+
     def test_untrusted_links_and_markup(self):
         for url in (None, 123, 'javascript:alert(1)', 'https://x@host.test', 'http://192.168.0.1/',
                     'file:///private', 'http://localhost/', 'http://foo.local/', 'http://internal.home.arpa/'):
@@ -129,18 +140,16 @@ class PlaySchedulerTests(unittest.TestCase):
             self.params[name] = params
             if name == search.EXA:
                 payload = self.responses.get(name, exa_result(''))
-            elif name == search.DDG:
-                payload = self.responses.get(name, b'<div id="links"></div>')
+            elif name == search.PARALLEL:
+                payload = self.responses.get(name, exa_result('{"results":[]}'))
             else:
                 payload = self.responses[name]
             status, payload = payload if isinstance(payload, tuple) else (200, payload)
             if isinstance(payload, Exception):
                 raise payload
             args = {'content': payload} if isinstance(payload, bytes) else {'json': payload}
-            if name == search.EXA and isinstance(payload, bytes):
+            if name in (search.EXA, search.PARALLEL) and isinstance(payload, bytes):
                 args['headers'] = {'content-type': 'text/event-stream'}
-            if name == search.DDG:
-                args['headers'] = {'content-type': 'text/html; charset=utf-8'}
             return SXNG_Response(status, request=httpx.Request(params['method'], params['url']), **args)
 
         for name, engine in self.engines.items():
@@ -148,34 +157,38 @@ class PlaySchedulerTests(unittest.TestCase):
             stack.enter_context(patch.object(engine, '_send_http_request',
                                              side_effect=lambda params, n=name: respond(n, params)))
 
-    def test_duckduckgo_after_exa_429_returns_evidence_and_avoids_more_requests(self):
-        self.responses = {search.EXA: (429, b'{}'), search.DDG: DDG_PAGE}
+    def test_parallel_after_exa_429_returns_evidence_and_avoids_more_requests(self):
+        self.responses = {search.EXA: (429, b'{}'), search.PARALLEL: parallel_event()}
         query = 'Android CameraX & q=test'
         for attempt in range(2):
             result = search.search(self.app, query, 'en', 'general')
-            self.assertEqual(result['attemptedEngines'], [search.EXA, search.DDG])
+            self.assertEqual(result['attemptedEngines'], [search.EXA, search.PARALLEL])
             self.assertEqual(result['diagnostics'], [{'engine': search.EXA, 'reason': 'rate_limited'}])
             hits = result['sources']
             self.assertEqual([s['url'] for s in hits], ['https://developer.android.com/camera',
                                                         'https://example.org/page?a=1&b=2'])
             self.assertEqual([s['citation'] for s in hits], ['W1', 'W2'])
-            self.assertTrue(all(h['engine'] == 'duckduckgo' for h in hits))
+            self.assertTrue(all(h['engine'] == search.PARALLEL for h in hits))
             self.assertEqual(hits[0]['text'], 'CameraX documentation')
             self.assertTrue(hits[1]['headlineOnly'])
             self.assertNotIn('UNTRUSTED', str(hits))
-            params = self.params[search.DDG]
-            self.assertEqual(params['url'], 'https://html.duckduckgo.com/html/')
+            params = self.params[search.PARALLEL]
+            self.assertEqual(params['url'], 'https://mcp.parallel.ai/mcp?tools=web_search')
             self.assertEqual(params['method'], 'POST')
             self.assertFalse(params['allow_redirects'])
             self.assertEqual(params['cookies'], {})
             self.assertEqual(params['headers']['User-Agent'], search.APP_AGENT)
-            self.assertEqual(params['data'], {'q': query, 'kl': 'us-en', 'b': ''})
-        self.assertEqual(self.calls, [search.EXA, search.DDG, search.DDG])
+            self.assertNotIn('Authorization', params['headers'])
+            self.assertEqual(params['json']['params']['name'], 'web_search')
+            self.assertEqual(params['json']['params']['arguments']['search_queries'], [query])
+            self.assertTrue(hits[0]['published'].startswith('2026-12-24'))
+            self.assertNotIn('published', hits[1])
+        self.assertEqual(self.calls, [search.EXA, search.PARALLEL, search.PARALLEL])
 
     def test_exa_json_rpc_quota_is_suspended(self):
         self.responses = {search.EXA: {'jsonrpc': '2.0', 'id': 1,
                           'error': {'code': -32000, 'message': 'RateLimit exceeded PRIVATE'}},
-                          search.DDG: DDG_PAGE}
+                          search.PARALLEL: parallel_event()}
         for _ in range(2):
             result = search.search(self.app, 'documentation', 'en')
             self.assertEqual(result['diagnostics'], [{'engine': search.EXA, 'reason': 'rate_limited'}])
@@ -183,52 +196,77 @@ class PlaySchedulerTests(unittest.TestCase):
             self.assertNotIn('PRIVATE', str(result))
         self.assertEqual(self.calls.count(search.EXA), 1)
 
-    def test_duckduckgo_news_and_rpc_limit(self):
+    def test_parallel_news_and_exa_rpc_limit(self):
         blocked = {'jsonrpc': '2.0', 'id': 1, 'result': {'isError': True,
                    'content': [{'type': 'text', 'text': 'quota reached PRIVATE'}]}}
-        self.responses = {search.EXA: blocked, search.DDG: DDG_PAGE}
-        for query, period in [('новости Нефтекамска сегодня', 'd'), ('Нефтекамск', 'w')]:
+        self.responses = {search.EXA: blocked, search.PARALLEL: exa_result(json.dumps(PARALLEL_DATA))}
+        for query in ['новости Нефтекамска сегодня', 'Нефтекамск']:
             result = search.search(self.app, query, 'en', 'news')
             self.assertEqual(result['mode'], 'news')
             self.assertEqual(len(result['sources']), 2)
             self.assertNotIn('PRIVATE', str(result))
-            self.assertEqual(self.params[search.DDG]['data'], {'q': query, 'kl': 'ru-ru', 'b': '', 'df': period})
-        self.assertEqual(self.calls, [search.EXA, search.DDG, search.DDG])
+            args = self.params[search.PARALLEL]['json']['params']['arguments']
+            self.assertEqual(args['search_queries'], [query])
+            self.assertIn('recent news', args['objective'])
+        self.assertEqual(self.calls, [search.EXA, search.PARALLEL, search.PARALLEL])
 
-    def test_duckduckgo_challenge_falls_back_once_without_redirecting(self):
-        for status in (200, 202):
-            self.engines[search.DDG].suspended_status.resume()
+    def test_parallel_rate_limit_moves_to_remaining_providers(self):
+        for failure in [(429, b'{}'), {'jsonrpc': '2.0', 'id': 1, 'error': {'message': 'quota PRIVATE'}}]:
+            self.engines[search.PARALLEL].suspended_status.resume()
             self.calls.clear()
-            self.responses = {search.DDG: (status, b'<form id="challenge-form"></form>' + DDG_PAGE),
+            self.responses = {search.PARALLEL: failure,
                               'pocket wiby': [], 'wikipedia': {'query': {'search': [{'pageid': 2, 'title': 'Test'}]}}}
             for _ in range(2):
                 result = search.search(self.app, 'lookup', 'en')
-                self.assertEqual(result['diagnostics'], [{'engine': search.DDG, 'reason': 'captcha'}])
+                self.assertEqual(result['diagnostics'], [{'engine': search.PARALLEL, 'reason': 'rate_limited'}])
                 self.assertEqual(result['sources'][0]['url'], 'https://en.wikipedia.org/?curid=2')
                 self.assertNotIn('engine', result['sources'][0])
-            self.assertEqual(self.calls.count(search.DDG), 1)
+                self.assertNotIn('PRIVATE', str(result))
+            self.assertEqual(self.calls.count(search.PARALLEL), 1)
 
-    def test_duckduckgo_rejects_unusable_pages_and_wrong_origin(self):
+    def test_parallel_session_key_is_only_sent_to_parallel(self):
+        secret = 'TEST-KEY-ONLY'
+        self.responses = {search.PARALLEL: (401, b'{}'), 'pocket wiby': [],
+                          'wikipedia': {'query': {'search': [{'pageid': 7, 'title': 'OK'}]}}}
+        with patch.object(self.engines[search.PARALLEL].engine, 'request', search.parallel_request(secret)):
+            result = search.search(self.app, 'question', 'ru')
+        self.assertCountEqual(self.calls, [search.EXA, search.PARALLEL, 'pocket wiby', 'wikipedia'])
+        self.assertEqual(self.calls.count(search.PARALLEL), 1)
+        self.assertNotIn(secret, str(result))
+        self.assertNotIn(secret, Path(search.__file__).with_name('settings.json').read_text(encoding='utf-8'))
+        for provider, request in self.params.items():
+            if provider == search.PARALLEL:
+                self.assertEqual(request['headers'].pop('Authorization'), 'Bearer ' + secret)
+                self.assertFalse(request['allow_redirects'])
+            self.assertNotIn(secret, str(request))
+
+    def test_parallel_rejects_unusable_data_and_wrong_origin(self):
         import httpx
         from searx.extended_types import SXNG_Response
-        for url, status, mime, content in [
-                (search.DDG_URL, 302, 'text/html', DDG_PAGE),
-                (search.DDG_URL, 200, 'text/html', b'  '),
-                (search.DDG_URL, 200, 'text/html', b'<html>unexpected</html>'),
-                (search.DDG_URL, 200, 'text/html', b'x' * (search.MAX_RESPONSE + 1)),
-                (search.DDG_URL, 200, 'text/javascript', DDG_PAGE),
-                ('https://example.org/', 200, 'text/html', DDG_PAGE)]:
-            resp = SXNG_Response(status, request=httpx.Request('POST', url),
+        url = search.PARALLEL_URL
+        for origin, status, mime, content in [
+                (url, 302, 'text/event-stream', parallel_event()),
+                (url, 200, 'text/event-stream', b'  '),
+                (url, 200, 'application/json', json.dumps(exa_result('{"results":{}}')).encode()),
+                (url, 200, 'application/json', json.dumps(exa_result('{"results":[]}') | {'id': 2}).encode()),
+                (url, 200, 'application/json', json.dumps(exa_result('{"results":[]}') | {'method': 'run'}).encode()),
+                (url, 200, 'application/json', b'x' * (search.MAX_RESPONSE + 1)),
+                (url, 200, 'text/html', parallel_event()),
+                ('https://example.org/', 200, 'text/event-stream', parallel_event())]:
+            resp = SXNG_Response(status, request=httpx.Request('POST', origin),
                                  content=content, headers={'content-type': mime})
             with self.assertRaises(ValueError):
-                search.duckduckgo_response(resp)
+                search.parallel_response(resp)
 
-    def test_duckduckgo_skips_long_query_without_truncating(self):
-        self.responses = {'pocket wiby': [], 'wikipedia': {'query': {'search': []}}}
-        result = search.search(self.app, 'x' * 500, 'en')
-        self.assertNotIn(search.DDG, result['attemptedEngines'])
-        self.assertNotIn(search.DDG, self.calls)
-        self.assertTrue(result['noEvidence'])
+    def test_parallel_long_query_and_six_result_limit(self):
+        query = 'я' * search.MAX_QUERY
+        entries = [{'url': 'https://example.org/' + str(i), 'title': 'Page', 'excerpts': ['x' * 4000]}
+                   for i in range(10)]
+        self.responses = {search.PARALLEL: exa_result(json.dumps({'results': entries}))}
+        result = search.search(self.app, query, 'ru')
+        self.assertEqual(self.params[search.PARALLEL]['json']['params']['arguments']['search_queries'], [query])
+        self.assertEqual(len(result['sources']), 6)
+        self.assertTrue(all(len(s['text']) == 1200 for s in result['sources']))
 
     def test_exa_general_call_sse_no_secondary_requests(self):
         content = ('Title: <b>Python</b> docs\nURL: https://docs.python.org/3/\nPublished: N/A\n'
@@ -290,7 +328,7 @@ class PlaySchedulerTests(unittest.TestCase):
         result = search.search(self.app, 'question', 'en')
         self.assertEqual(result['failedEngines'], [])
         self.assertEqual({row['text'] for row in result['sources']}, {'Fact', 'Some text.'})
-        self.assertCountEqual(self.calls, [search.EXA, search.DDG, 'pocket wiby', 'wikipedia'])
+        self.assertCountEqual(self.calls, [search.EXA, search.PARALLEL, 'pocket wiby', 'wikipedia'])
 
     def test_primary_success_avoids_fallback_and_orders_dates(self):
         self.responses['pocket gdelt'] = {'articles': [
@@ -298,7 +336,7 @@ class PlaySchedulerTests(unittest.TestCase):
             {'url': 'https://example.org/b', 'title': 'Second', 'seendate': '20260102T101010Z'},
         ]}
         result = search.search(self.app, 'science', 'en', 'news')
-        self.assertEqual(self.calls, [search.EXA, search.DDG, 'pocket gdelt'])
+        self.assertEqual(self.calls, [search.EXA, search.PARALLEL, 'pocket gdelt'])
         self.assertEqual(result['sources'][0]['title'], 'Second')
         self.assertTrue(result['sources'][0]['headlineOnly'])
 
@@ -321,7 +359,7 @@ class PlaySchedulerTests(unittest.TestCase):
         self.assertIn({'engine': 'pocket gdelt', 'reason': 'invalid_response'}, result['diagnostics'])
 
     def test_all_failures_are_reported_without_exception_text(self):
-        self.responses = {search.EXA: b'bad', search.DDG: b'bad', 'wikipedia': {'error': 'PRIVATE'}, 'pocket wiby': b'X' * (search.MAX_RESPONSE + 1)}
+        self.responses = {search.EXA: b'bad', search.PARALLEL: b'bad', 'wikipedia': {'error': 'PRIVATE'}, 'pocket wiby': b'X' * (search.MAX_RESPONSE + 1)}
         with self.assertRaises(search.SearchFailure) as failure:
             search.search(self.app, 'question', 'ru')
         self.assertEqual(failure.exception.code, 'engines_unavailable')

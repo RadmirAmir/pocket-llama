@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class WebSearch implements AutoCloseable {
     private final Context context;
     private final WebPrompt.Check access;
+    private final ParallelKey parallelKey;
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private volatile Process process;
     private volatile HttpURLConnection connection;
@@ -41,8 +42,48 @@ public final class WebSearch implements AutoCloseable {
                     });
 
     public WebSearch(Context context, WebPrompt.Check access) {
+        this(context, access, null);
+    }
+
+    public WebSearch(Context context, WebPrompt.Check access, ParallelKey parallelKey) {
         this.context = context.getApplicationContext();
         this.access = access;
+        this.parallelKey = parallelKey;
+    }
+
+    /** Owned by one consent grant. Never convert the password field to an immutable String. */
+    public static final class ParallelKey implements AutoCloseable {
+        private byte[] escaped;
+
+        public ParallelKey(CharSequence text) {
+            int length = text.length();
+            if (length < 1 || length > 512) throw new IllegalArgumentException();
+            int size = length;
+            for (int i = 0; i < length; i++) {
+                char c = text.charAt(i);
+                if (c < 0x21 || c > 0x7e) throw new IllegalArgumentException();
+                if (c == '"' || c == '\\') size++;
+            }
+            // Printable ASCII excludes all other JSON control characters.
+            escaped = new byte[size];
+            int pos = 0;
+            for (int i = 0; i < length; i++) {
+                char c = text.charAt(i);
+                if (c == '"' || c == '\\') escaped[pos++] = '\\';
+                escaped[pos++] = (byte) c;
+            }
+        }
+
+        private synchronized byte[] copy() throws InterruptedException {
+            if (escaped == null) throw new InterruptedException();
+            return escaped.clone();
+        }
+
+        @Override
+        public synchronized void close() {
+            if (escaped != null) Arrays.fill(escaped, (byte) 0);
+            escaped = null;
+        }
     }
 
     private void check() throws Exception {
@@ -197,9 +238,21 @@ public final class WebSearch implements AutoCloseable {
         token = Digests.hex(bytes);
         Arrays.fill(bytes, (byte) 0);
         try (OutputStream stdin = child.getOutputStream()) {
-            stdin.write(
-                    (new JSONObject().put("token", token).toString() + "\n")
-                            .getBytes(StandardCharsets.UTF_8));
+            check();
+            // token is hex. The only other field is pre-escaped and goes solely to stdin.
+            stdin.write(("{\"token\":\"" + token + "\"").getBytes(StandardCharsets.US_ASCII));
+            if (parallelKey != null) {
+                byte[] key = parallelKey.copy();
+                try {
+                    check();
+                    stdin.write(",\"parallelKey\":\"".getBytes(StandardCharsets.US_ASCII));
+                    stdin.write(key);
+                    stdin.write('"');
+                } finally {
+                    Arrays.fill(key, (byte) 0);
+                }
+            }
+            stdin.write("}\n".getBytes(StandardCharsets.US_ASCII));
         }
         port = awaitPort(ready);
     }

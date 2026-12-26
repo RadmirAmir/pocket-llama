@@ -20,17 +20,18 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 MAX_QUERY = 1000
 MAX_BODY = 8192
-DDG = "duckduckgo"
-DDG_URL = "https://html.duckduckgo.com/html/"
-PRIMARY_ENGINES = ("wikipedia", DDG)
+PRIMARY_ENGINES = ("wikipedia",)
+PARALLEL = "pocket parallel"
+PARALLEL_URL = "https://mcp.parallel.ai/mcp?tools=web_search"
 EXA = "pocket exa"
 EXA_URL = "https://mcp.exa.ai/mcp?tools=web_search_exa"
 APIS = {
     EXA: ("https://mcp.exa.ai/mcp", "pexa"),
+    PARALLEL: ("https://mcp.parallel.ai/mcp", "pprl"),
     "pocket wiby": ("https://wiby.me/json/", "pwby"),
     "pocket gdelt": ("https://api.gdeltproject.org/api/v2/doc/doc", "pgdt"),
     "pocket hn": ("https://hn.algolia.com/api/v1/search_by_date", "phna"),
@@ -45,27 +46,51 @@ MAX_RESPONSE = 1024 * 1024
 APP_AGENT = "PocketLlama/4.1.3 (+https://github.com/RadmirAmir/pocket-llama)"
 
 
-def exa_request(query, params):
+def mcp_request(params, url, tool, arguments):
     # Only this tool on this origin. No dynamic endpoint, tool discovery, credentials
     # or chat history. A server reply is untrusted search data, never a command.
-    news = params.get("engine_data", {}).get("mode") == "news"
-    objective = ("Find recent reporting on the requested topic, prioritizing local sources and publication dates. "
-                 "Today (UTC): " + datetime.now(timezone.utc).date().isoformat()
-                 if news else "Find relevant web pages, prioritizing primary sources, official websites and current facts.")
-    params.update(url=EXA_URL, method="POST", allow_redirects=False, json={
+    params.update(url=url, method="POST", allow_redirects=False, cookies={}, json={
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": {"name": "web_search_exa", "arguments": {
-            "query": query, "numResults": 6, "objective": objective}}
+        "params": {"name": tool, "arguments": arguments}
     })
     params["headers"].update({"User-Agent": APP_AGENT, "Accept": "application/json, text/event-stream",
                               "Content-Type": "application/json", "MCP-Protocol-Version": "2025-06-18"})
     return params
 
 
-def exa_message(response):
+def exa_request(query, params):
+    news = params.get("engine_data", {}).get("mode") == "news"
+    objective = ("Find recent reporting on the requested topic, prioritizing local sources and publication dates. "
+                 "Today (UTC): " + datetime.now(timezone.utc).date().isoformat()
+                 if news else "Find relevant web pages, prioritizing primary sources, official websites and current facts.")
+    return mcp_request(params, EXA_URL, "web_search_exa",
+                       {"query": query, "numResults": 6, "objective": objective})
+
+
+def parallel_request(api_key):
+    # Only the native host can supply this optional, session-only key via stdin.
+    # Keep it off the command line, disk, loopback protocol and other providers.
+    if not isinstance(api_key, str) or not re.fullmatch(r"[!-~]{0,512}", api_key):
+        raise ValueError("invalid search credentials")
+
+    def request(query, params):
+        news = params.get("engine_data", {}).get("mode") == "news"
+        objective = ("Find recent news on this topic, prioritizing local reporting with publication dates "
+                     "from the last week." if news else
+                     "Find relevant web pages, prioritizing primary sources, official websites and current facts.")
+        objective += " Prefer sources in the query language. Today (UTC): " + datetime.now(timezone.utc).date().isoformat()
+        mcp_request(params, PARALLEL_URL, "web_search", {"search_queries": [query], "objective": objective})
+        if api_key:
+            params["headers"]["Authorization"] = "Bearer " + api_key
+        return params
+
+    return request
+
+
+def mcp_message(response, expected_url):
     from searx.network import raise_for_httperror
     raise_for_httperror(response)
-    if (str(response.url) != EXA_URL or response.status_code != 200
+    if (str(response.url) != expected_url or response.status_code != 200
             or not 0 < len(response.content) <= MAX_RESPONSE):
         raise ValueError("unexpected search response")
     mime = response.headers.get("content-type", "").partition(";")[0].strip().lower()
@@ -85,28 +110,33 @@ def exa_message(response):
     raise ValueError("missing search response")
 
 
-def exa_error(message):
+def mcp_error(message):
     from searx.exceptions import SearxEngineTooManyRequestsException
     if re.search(r"rate[ _-]?limit|quota|too many requests|429", message, re.I):
         raise SearxEngineTooManyRequestsException(suspended_time=60)
     raise ValueError("search unavailable")
 
 
-def exa_response(response):
-    obj = exa_message(response)
+def mcp_result(response, expected_url):
+    obj = mcp_message(response, expected_url)
     if (not isinstance(obj, dict) or obj.get("jsonrpc") != "2.0" or type(obj.get("id")) is not int
             or obj["id"] != 1 or "method" in obj):
         raise ValueError("invalid search result")
     if "error" in obj:
         error = obj["error"]
         if isinstance(error, dict):
-            exa_error(str(error.get("code", ""))[:12] + " " + str(error.get("message", ""))[:500])
+            mcp_error(str(error.get("code", ""))[:12] + " " + str(error.get("message", ""))[:500])
         raise ValueError("invalid search error")
     result = obj.get("result")
     if not isinstance(result, dict) or not isinstance(result.get("content"), list):
         raise ValueError("invalid result")
     if result.get("isError"):
-        exa_error(" ".join(str(r.get("text", ""))[:500] for r in result["content"][:3] if isinstance(r, dict)))
+        mcp_error(" ".join(str(r.get("text", ""))[:500] for r in result["content"][:3] if isinstance(r, dict)))
+    return result
+
+
+def exa_response(response):
+    result = mcp_result(response, EXA_URL)
     rows = []
     for item in result["content"][:8]:
         if not isinstance(item, dict) or item.get("type") != "text" or not isinstance(item.get("text"), str):
@@ -145,88 +175,47 @@ def exa_response(response):
     return rows
 
 
-def duckduckgo_request(query, params):
-    # Only the first static result page. Use ordinary form fields, identify as
-    # Pocket, never copy a referer, provider cookies or browser state.
-    if len(query) >= 500:
-        params["url"] = None
-        return params
-    data = {"q": query, "b": "", "kl": "ru-ru" if params.get("language", "").startswith("ru") else "us-en"}
-    if params.get("engine_data", {}).get("mode") == "news":
-        data["df"] = "d" if re.search(r"сегодня|сутки|\btoday\b", query, re.I) else "w"
-    params.update(url=DDG_URL, method="POST", allow_redirects=False, data=data, cookies={})
-    params["headers"].update({"User-Agent": APP_AGENT, "Accept": "text/html",
-                              "Content-Type": "application/x-www-form-urlencoded"})
-    return params
-
-
-def duckduckgo_target(href):
-    # Decode DDG's standard outgoing link locally. Never request a tracker,
-    # follow a redirect or treat the search service itself as a source.
-    if not isinstance(href, str) or len(href) > 8192 or "\\" in href:
-        return None
-    if href.startswith("/l/"):
-        href = "https://duckduckgo.com" + href
-    elif href.startswith("//"):
-        href = "https:" + href
-    try:
-        parts = urlsplit(href)
-        if parts.netloc in ("duckduckgo.com", "html.duckduckgo.com") and parts.path == "/l/":
-            if parts.scheme != "https":
-                return None
-            values = parse_qs(parts.query, max_num_fields=12).get("uddg", [])
-            if len(values) != 1:
-                return None
-            href = values[0]
-        url = public_url(href)
-        if not url:
-            return None
-        host = urlsplit(url).hostname.lower().rstrip(".")
-        if host in ("duckduckgo.com", "duck.com") or host.endswith((".duckduckgo.com", ".duck.com")):
-            return None
-        return url
-    except (TypeError, ValueError):
-        return None
-
-
-def duckduckgo_response(response):
-    from lxml import etree, html
-    from searx.exceptions import SearxEngineCaptchaException
-    from searx.network import raise_for_httperror
-    raise_for_httperror(response)
-    if str(response.url) != DDG_URL or not 0 < len(response.content) <= MAX_RESPONSE:
-        raise ValueError("invalid DuckDuckGo response")
-    if response.status_code == 202:
-        raise SearxEngineCaptchaException(suspended_time=60)
-    mime = response.headers.get("content-type", "").partition(";")[0].strip().lower()
-    if response.status_code != 200 or mime != "text/html":
-        raise ValueError("unexpected DuckDuckGo response")
-    try:
-        doc = html.fromstring(response.content, parser=html.HTMLParser(encoding="utf-8", no_network=True))
-    except (etree.ParserError, etree.XMLSyntaxError) as exc:
-        raise ValueError("invalid DuckDuckGo HTML") from exc
-    if doc.xpath('//form[@id="challenge-form" or contains(@action,"anomaly.js")]'):
-        raise SearxEngineCaptchaException(suspended_time=60)
-    for untrusted in doc.xpath("//script|//style|//noscript|//iframe|//object|//template"):
-        untrusted.drop_tree()
-    rows = []
-    for block in doc.xpath('//div[@id="links"]/div[contains(@class,"web-result")]')[:24]:
-        classes = block.get("class", "").split()
-        if "web-result" not in classes or any(c.startswith("result--ad") for c in classes):
+def parallel_response(response):
+    result = mcp_result(response, PARALLEL_URL)
+    # Parallel returns the same results as structured data and JSON in a
+    # text block. Never extract URLs or tool calls from the excerpts.
+    if "structuredContent" in result:
+        data = result["structuredContent"]
+    else:
+        blocks = result["content"]
+        if (len(blocks) != 1 or not isinstance(blocks[0], dict) or blocks[0].get("type") != "text"
+                or not isinstance(blocks[0].get("text"), str)):
+            raise ValueError("missing search data")
+        data = json.loads(blocks[0]["text"])
+    if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+        raise ValueError("invalid search data")
+    rows, seen = [], set()
+    for item in data["results"][:20]:
+        if not isinstance(item, dict):
             continue
-        anchors = block.xpath('.//h2/a[@href]')
-        if not anchors:
+        url = public_url(item.get("url"))
+        title = clean_text(item.get("title"), 240)
+        if not url or not title or url in seen:
             continue
-        url = duckduckgo_target(anchors[0].get("href"))
-        title = clean_text(anchors[0].text_content()[:1024], 240)
-        if not url or not title:
-            continue
-        snippets = block.xpath('.//a[contains(@class,"result__snippet")]')
-        text = clean_text(snippets[0].text_content()[:4096], 1200) if snippets else ""
-        rows.append({"url": url, "title": title, "content": text or title,
-                     "pocket_headline_only": not text, "pocket_publisher": urlsplit(url).hostname})
-    if not rows and not doc.xpath('//*[@id="links" or contains(@class,"no-results")]'):
-        raise ValueError("missing DuckDuckGo results")
+        seen.add(url)
+        excerpts = item.get("excerpts")
+        snippet = ""
+        if isinstance(excerpts, list):
+            snippet = "\n".join(x[:4096] for x in excerpts[:6] if isinstance(x, str))[:4096]
+            snippet = re.sub(r"\[([^\]\n]{1,240})\]\(https?://[^\s()]{1,2048}\)", r"\1", snippet)
+            snippet = re.sub(r"(?m)^#{1,6} +", "", snippet)
+        text = clean_text(snippet, 1200)
+        row = {"url": url, "title": title, "content": text or title,
+               "pocket_publisher": urlsplit(url).hostname, "pocket_headline_only": not text}
+        stamp = item.get("publish_date")
+        if isinstance(stamp, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", stamp):
+            try:
+                row["publishedDate"] = datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc)
+            except ValueError:
+                pass
+        rows.append(row)
+        if len(rows) >= 6:
+            break
     return rows
 
 
@@ -491,7 +480,7 @@ def install_diagnostics():
 
         processor.handle_exception = capture
 
-def initialize():
+def initialize(parallel_key=""):
     # No general SearXNG webapp, network probe, plugins or unrelated engines.
     # JSON is also valid YAML; no secret or personal data is stored in settings.
     # The embedded engine omits SearXNG's unused browser UI. Its settings schema
@@ -536,10 +525,13 @@ def initialize():
     searx.search.initialize(check_network=False, enable_metrics=False)
     from searx.search.processors import PROCESSORS
     for name in APIS:
-        PROCESSORS[name].engine.request = exa_request if name == EXA else api_request(name)
-        PROCESSORS[name].engine.response = exa_response if name == EXA else api_response(name)
-    PROCESSORS[DDG].engine.request = duckduckgo_request
-    PROCESSORS[DDG].engine.response = duckduckgo_response
+        engine = PROCESSORS[name].engine
+        if name == EXA:
+            engine.request, engine.response = exa_request, exa_response
+        elif name == PARALLEL:
+            engine.request, engine.response = parallel_request(parallel_key), parallel_response
+        else:
+            engine.request, engine.response = api_request(name), api_response(name)
     PROCESSORS["wikipedia"].engine.request = wiki_request
     PROCESSORS["wikipedia"].engine.response = wiki_response
     install_diagnostics()
@@ -571,8 +563,7 @@ def search(app, query, language, mode="auto"):
     from searx.search.processors import PROCESSORS
     news = mode == "news" or (mode == "auto" and news_query(query))
     fallback = (("pocket gdelt",), ("pocket hn", "pocket wikifeeds")) if news else (("pocket wiby", "wikipedia"),)
-    stages = ((EXA,), (DDG,)) if len(query) < 500 else ((EXA,),)
-    stages += fallback
+    stages = ((EXA,), (PARALLEL,)) + fallback
     if re.search(r"[а-яё]", query, re.I):
         language = "ru"
     with app.test_request_context("/search", method="POST"):
@@ -590,7 +581,7 @@ def search(app, query, language, mode="auto"):
             attempted.extend(engines)
             request = SearchQuery(query, [EngineRef(name, "general") for name in engines],
                                   lang="ru-RU" if language == "ru" else "en-US",
-                                  engine_data={e: {"mode": "news" if news else "general"} for e in (EXA, DDG)},
+                                  engine_data={e: {"mode": "news" if news else "general"} for e in (EXA, PARALLEL)},
                                   safesearch=0, pageno=1, timeout_limit=min(ENGINE_TIMEOUT, remaining))
             result = Search(request).search()
             hits = result.get_ordered_results()
@@ -607,8 +598,8 @@ def search(app, query, language, mode="auto"):
                 seen.add(url)
                 source = {"citation": "W" + str(len(sources) + 1), "url": url,
                           "title": title, "text": text or title}
-                if DDG in engines:
-                    source["engine"] = DDG
+                if PARALLEL in engines:
+                    source["engine"] = PARALLEL
                 if hit.get("pocket_headline_only") or not text:
                     source["headlineOnly"] = True
                 published = hit.get("publishedDate")
@@ -704,7 +695,9 @@ def main():
     token = control.get("token", "")
     if not isinstance(token, str) or not re.fullmatch("[a-f0-9]{64}", token):
         raise ValueError("invalid capability")
-    serve(initialize(), token)
+    if "parallelKey" in control and not control["parallelKey"]:
+        raise ValueError("missing search credentials")
+    serve(initialize(control.get("parallelKey", "")), token)
 
 
 if __name__ == "__main__":

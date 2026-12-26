@@ -122,12 +122,18 @@ async function chat(browser, language, report) {
   const disclosure = page.locator('#webDescription');
   assert(await disclosure.isVisible());
   const providers = await disclosure.innerText();
-  for (const name of ['Exa', 'DuckDuckGo', 'Wiby', 'GDELT', 'IP', 'Algolia', language === 'en' ? 'Wikipedia' : 'Википеди'])
+  for (const name of ['Exa', 'Parallel', 'Wiby', 'GDELT', 'IP', 'Algolia', language === 'en' ? 'Wikipedia' : 'Википеди'])
     assert(providers.includes(name), 'Missing disclosure for ' + name);
   assert.match(providers, language === 'en'
-    ? /Exa first.*rate limit.*automatically sends the same query to DuckDuckGo.*Wiby.*train models.*personal data/
-    : /сначала получает Exa.*лимита.*автоматически отправляет тот же запрос в DuckDuckGo.*Wiby.*обучать модели.*личными данными/);
-  assert.doesNotMatch(providers, /Bing|Google News|Google Новост/i);
+    ? /Web and news.*Exa first.*fails.*rate limit.*no results.*automatically sends the same query to Parallel \(MCP\).*Wiby/
+    : /сайтам и новостям сначала получает Exa.*сбое.*лимита.*пустом ответе.*автоматически отправляет тот же запрос в Parallel \(MCP\).*Wiby/);
+  assert.match(providers, language === 'en'
+    ? /Exa and Parallel.*train models.*personal data/
+    : /Exa и Parallel.*обучения моделей.*личными данными/);
+  assert.match(providers, language === 'en'
+    ? /free testing without a key.*limits.*paid agreement with Parallel.*only for this session/
+    : /Без ключа Parallel.*бесплатного тестирования с лимитами.*платный договор с Parallel.*только до конца сеанса/);
+  assert.doesNotMatch(providers, /DuckDuckGo|Bing|Google News|Google Новост/i);
   assert.match(await page.locator('#toolsPanel').innerText(), /SearXNG/i);
   assert.deepEqual(await page.evaluate(() => window.consent), []);
   await page.locator('#closeTools').click();
@@ -172,30 +178,38 @@ async function chat(browser, language, report) {
     assert.equal(await page.getByRole('button', { name: /DuckDuckGo/ }).count(), 0);
     return page.locator('.web-sources').last();
   }
-  const duck = { citation: 'W1', engine: 'duckduckgo', url: 'https://example.org/one', title: 'First' };
+  const parallel = { citation: 'W1', engine: 'pocket parallel', url: 'https://example.org/one', title: 'First' };
   const other = { citation: 'W2', url: 'https://example.org/two', title: 'Second' };
-  const fallback = await search([duck], ['pocket exa']);
-  assert.match(await fallback.locator('summary').innerText(), /DuckDuckGo/);
+  const fallback = await search([parallel], ['pocket exa']);
+  assert.match(await fallback.locator('summary').innerText(), /Parallel \(1\)/);
   await fallback.locator('summary').click();
   assert((await fallback.innerText()).includes(query));
-  assert.doesNotMatch(await fallback.innerText(), /pocket exa/);
-  const mixed = await search([duck, other], []);
-  assert.doesNotMatch(await mixed.locator('summary').innerText(), /DuckDuckGo/);
+  assert.match(await fallback.locator('.knowledge-hint').last().innerText(), /Exa/);
+  assert.doesNotMatch(await fallback.innerText(), /pocket exa|pocket parallel|DuckDuckGo/);
+  const mixed = await search([parallel, other], []);
+  assert.doesNotMatch(await mixed.locator('summary').innerText(), /Parallel/);
   await mixed.locator('summary').click();
-  assert.match(await mixed.locator('.rag-source').first().innerText(), /DuckDuckGo/);
-  assert.doesNotMatch(await mixed.locator('.rag-source').last().innerText(), /DuckDuckGo/);
-  const legacy = await search([other], ['duckduckgo']);
-  assert.doesNotMatch(await legacy.locator('summary').innerText(), /DuckDuckGo/);
+  assert.match(await mixed.locator('.rag-source').first().innerText(), /Parallel/);
+  assert.doesNotMatch(await mixed.locator('.rag-source').last().innerText(), /Parallel/);
+  const unavailable = await search([other], ['pocket exa', 'pocket parallel']);
+  assert.doesNotMatch(await unavailable.locator('summary').innerText(), /Parallel/);
+  await unavailable.locator('summary').click();
+  assert.match(await unavailable.locator('.knowledge-hint').last().innerText(), /Exa, Parallel/);
+  assert.doesNotMatch(await unavailable.locator('.rag-source').innerText(), /Parallel/);
+  const legacy = await search([{ ...parallel, engine: 'duckduckgo' }], []);
+  assert.match(await legacy.locator('summary').innerText(), /DuckDuckGo/);
   await legacy.locator('summary').click();
-  assert.match(await legacy.innerText(), /DuckDuckGo/);
-  assert.doesNotMatch(await legacy.locator('.rag-source').innerText(), /DuckDuckGo/);
+  assert.equal(await legacy.getByRole('button', { name: /DuckDuckGo/ }).count(), 0);
   const empty = await search([], []);
   assert.equal(await empty.locator('button, a').count(), 0, 'An empty search never offers a browser retry');
   assert(!await page.evaluate(() => window.actions.some(a => a.url)));
   const first = page.locator('.web-sources').first();
   if (!await first.locator('.rag-source button').isVisible()) await first.locator('summary').click();
   await first.locator('.rag-source button').click();
-  assert.deepEqual(await page.evaluate(() => window.actions.filter(a => a.url)), [{ url: duck.url }]);
+  await first.getByRole('button', { name: 'Parallel', exact: true }).click();
+  assert.deepEqual(await page.evaluate(() => window.actions.filter(a => a.url)), [
+    { url: parallel.url }, { url: 'https://parallel.ai/mcp' }
+  ]);
   await page.evaluate(() => window.PocketEvents({ type: 'lock' }));
   assert(!(await webSwitch.isChecked()), 'Lock clears search consent');
   assert(await page.locator('#webBadge').isHidden());

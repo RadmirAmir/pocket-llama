@@ -32,6 +32,7 @@ final class ChatTurn implements ChatAgent.Host, ChatApi.Listener {
     private final String id;
     private final BooleanSupplier unlocked, consent;
     private final BiConsumer<String, JSONObject> events;
+    private final WebSearch.ParallelKey parallelKey;
 
     private volatile boolean stopped;
     private volatile ChatApi client;
@@ -49,12 +50,24 @@ final class ChatTurn implements ChatAgent.Host, ChatApi.Listener {
             BooleanSupplier unlocked,
             BooleanSupplier consent,
             BiConsumer<String, JSONObject> events) {
+        this(context, store, id, unlocked, consent, events, null);
+    }
+
+    ChatTurn(
+            Context context,
+            ConfigStore store,
+            String id,
+            BooleanSupplier unlocked,
+            BooleanSupplier consent,
+            BiConsumer<String, JSONObject> events,
+            WebSearch.ParallelKey parallelKey) {
         this.context = context.getApplicationContext();
         this.store = store;
         this.id = id;
         this.unlocked = unlocked;
         this.consent = consent;
         this.events = events;
+        this.parallelKey = parallelKey;
     }
 
     void cancel() {
@@ -94,7 +107,7 @@ final class ChatTurn implements ChatAgent.Host, ChatApi.Listener {
         check();
         if (ChatAgent.KNOWLEDGE.equals(tool) && personal) return localSources(query);
         if (ChatAgent.WEB.equals(tool) && online) {
-            if (web == null) web = new WebSearch(context, this::check);
+            if (web == null) web = new WebSearch(context, this::check, play ? parallelKey : null);
             check();
             return web.search(query, language(), news ? "news" : "general");
         }

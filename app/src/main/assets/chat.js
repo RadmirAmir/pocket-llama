@@ -525,19 +525,26 @@
       );
     return details;
   }
+  function fallbackName(engine) {
+    if (engine === 'pocket parallel') return 'Parallel';
+    if (engine === 'duckduckgo') return 'DuckDuckGo'; // Older chats.
+    return '';
+  }
   function webSourceCards(result, errorNote) {
     var details = node('details', 'rag-sources web-sources'),
       sources = Array.isArray(result.sources) ? result.sources : [],
-      allDuckDuckGo = playEdition && sources.length > 0 &&
-        sources.every(function (source) { return source.engine === 'duckduckgo'; });
-    var summary = allDuckDuckGo
-      ? _t('Интернет') + ' · DuckDuckGo (' + sources.length + ')'
+      commonProvider = playEdition && sources.length > 0 &&
+        sources.every(function (source) { return source.engine === sources[0].engine; }) &&
+        fallbackName(sources[0].engine);
+    var summary = commonProvider
+      ? _t('Интернет') + ' · ' + commonProvider + ' (' + sources.length + ')'
       : _t('Интернет') + ' · ' + sources.length + _t(' источников');
     details.appendChild(node('summary', '', summary));
     if (playEdition && sources.length) {
       var credits = node('div', 'web-credits');
       [
         ['Exa', 'https://exa.ai/mcp'],
+        ['Parallel', 'https://parallel.ai/mcp'],
         ['Wiby', 'https://wiby.me/'],
         [_t('Википедия'), 'https://www.wikipedia.org/'],
         ['CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'],
@@ -572,7 +579,7 @@
       card.appendChild(node('small', '', source.url || ''));
       var date = source.published ? new Date(source.published) : null,
         metadata = [
-          playEdition && !allDuckDuckGo && source.engine === 'duckduckgo' ? 'DuckDuckGo' : '',
+          playEdition && !commonProvider ? fallbackName(source.engine) : '',
           source.publisher || '',
           date && !isNaN(date.getTime()) ? date.toLocaleString(document.documentElement.lang || 'ru') : ''
         ]
@@ -588,9 +595,8 @@
     });
     if (sources.length && result.failedEngines && result.failedEngines.length) {
       var unavailable = result.failedEngines.map(function (name) {
-        if (name === 'duckduckgo') return 'DuckDuckGo';
         if (name === 'pocket exa') return 'Exa';
-        return name;
+        return fallbackName(name) || name;
       });
       details.appendChild(
         node('p', 'knowledge-hint', _t('Часть поисковиков недоступна: ') + unavailable.join(', '))
@@ -822,7 +828,7 @@
     }
     if (event.type === 'boot') {
       playEdition = data.isPlay === true;
-      if (playEdition) $('webDescription').textContent = _t('После включения поиска запрос сначала получает Exa. При сбое, исчерпании лимита или пустом ответе приложение автоматически отправляет тот же запрос в DuckDuckGo. Если нужно, поиск продолжают Wiby и Википедия, а для новостей — GDELT, Hacker News через Algolia и лента Википедии без текста запроса. Сервисы видят ваш IP-адрес. Exa может обучать модели на запросах. Не используйте поиск с личными данными. До трёх вызовов инструментов на ответ.');
+      if (playEdition) $('webDescription').textContent = _t('Запросы по сайтам и новостям сначала получает Exa. При сбое, исчерпании лимита или пустом ответе приложение автоматически отправляет тот же запрос в Parallel (MCP). Далее для сайтов доступны Wiby и Википедия, для новостей — GDELT, Hacker News через Algolia и лента Википедии без текста запроса. Сервисы видят ваш IP-адрес. Exa и Parallel могут использовать запросы для улучшения сервисов и обучения моделей. Не включайте поиск при работе с личными данными. Без ключа Parallel доступен для бесплатного тестирования с лимитами. Для коммерческого использования нужен платный договор с Parallel. Ключ можно ввести при включении поиска. Приложение хранит его только до конца сеанса. До трёх вызовов инструментов на ответ.');
       loaded = true;
       busy = false;
       currentId = null;

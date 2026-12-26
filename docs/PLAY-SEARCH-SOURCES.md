@@ -102,30 +102,37 @@ python3 tests/test_play_search_sources.py
 
 For a separate live test, run `python3 scripts/test-play-search.py`. Add
 `--broad-web` to test ordinary websites and local news and require a
-non-Wikipedia source for each query. Use public test queries only. Inspect
-the attempted providers, diagnostics and returned domains for both modes.
-A successful fallback can mask an unavailable provider.
+non-Wikipedia source for each query. Use `--exa-rate-limit` to simulate an
+Exa limit and exercise the live fallback without exhausting an actual quota.
+Use public test queries only. Inspect the attempted providers, diagnostics
+and returned domains for both modes. A successful fallback can mask an
+unavailable provider.
 
-For either mode, SearXNG first calls only `web_search_exa` over HTTPS at
+For general web searches and news, SearXNG first calls `web_search_exa` at
 `https://mcp.exa.ai/mcp?tools=web_search_exa`. Each lookup sends one text
 query and a fixed search instruction, including the date for news. Exa sees
-the IP address and app version. The adapter never executes other MCP tools,
-renders provider pages or fetches result URLs separately. [Exa MCP](https://exa.ai/mcp)
+the IP address and app version. [Exa MCP](https://exa.ai/mcp)
 offers limited free access without a key. The adapter embeds no key.
 See [connection limits](https://exa.ai/docs/get-started/exa-mcp),
 [terms §1.2](https://exa.ai/terms) and [query privacy](https://exa.ai/privacy-policy).
 Exa may use queries and results to provide and improve its services.
 Keep personal information out of queries.
 
-If Exa fails, reaches a limit or returns no usable sources, SearXNG tries
-[DuckDuckGo HTML](https://html.duckduckgo.com/html/) in either mode. It
-requests only the first page over HTTPS, sending the query, search region
-and a time filter when applicable. It extracts titles, target URLs and short
-excerpts on the device. It never executes scripts, follows result links or
-embeds the page. A CAPTCHA ends DuckDuckGo requests for the rest of the
-current answer. The adapter never attempts to solve or bypass it.
+If Exa fails, reaches a limit or returns no usable sources, SearXNG next
+calls `web_search` at `https://mcp.parallel.ai/mcp?tools=web_search` in
+either mode. Parallel receives the original query, a standard instruction,
+the current UTC date, IP address and app version. Both MCP calls use HTTPS
+POST. The adapter never invokes other MCP tools, opens a browser or fetches
+the result URLs separately.
 
-If DuckDuckGo also fails or returns no usable results, the remaining
+[Parallel MCP](https://parallel.ai/mcp) offers limited free access without
+a key. The Android app accepts an optional user key in its native dialog,
+keeps it in memory for the search session and clears it when search is
+disabled or the app locks. Only Parallel receives this key. Authenticated
+calls [may incur charges](https://docs.parallel.ai/integrations/mcp).
+Run host tests without credentials.
+
+If Parallel also fails or returns no usable results, the remaining
 providers depend on the mode.
 
 * General web search queries Wiby and Wikipedia in parallel.
@@ -135,11 +142,13 @@ providers depend on the mode.
   parallel. The feed request specifies date and language only. The adapter
   filters the selected stories by topic on the device.
 
-Before distribution, review automated access and rights to display excerpts
-under the [DuckDuckGo terms](https://duckduckgo.com/terms) and
-[acceptable use policy](https://duckduckgo.com/acceptable-use). Access can
-be restricted. Availability of the HTML interface does not establish a
-right to republish results commercially.
+Review [Parallel privacy](https://parallel.ai/privacy-policy) and the
+[Customer Terms §§2 and 4](https://parallel.ai/customer-terms). Parallel
+may use inputs and outputs to improve services and train models. Free trial
+access alone does not establish commercial integration rights. Before
+release, verify that the agreement covers the intended use, end-user terms,
+output storage and redistribution. Disable any access the agreement does
+not cover.
 
 ## Maintaining a Play build
 

@@ -25,9 +25,13 @@ SearXNG runs on your phone. For both general web searches and news, it first sen
 
 Exa’s terms (https://exa.ai/terms, section 1.2) allow it to use queries and results to provide and improve its services. Its privacy policy (https://exa.ai/privacy-policy) describes using queries to train models and estimating location from IP addresses.
 
-If Exa fails, reaches a limit or returns no usable results, SearXNG automatically tries DuckDuckGo for both general web searches and news. DuckDuckGo receives the query, search region and your IP address. News searches also include a time filter. Its privacy policy is available at https://duckduckgo.com/privacy. Pocket extracts titles, links and short excerpts from the first page of results on your phone without opening a browser.
+If Exa fails, reaches a limit or returns no usable results, SearXNG automatically tries Parallel for both general web searches and news. Parallel receives the original query, a standard search instruction, the current UTC date, your IP address and the app version. Pocket uses only the web search tool on Parallel’s remote MCP server.
 
-If DuckDuckGo is also unavailable, requests a CAPTCHA or returns no usable results, Pocket sends general queries to Wiby and Wikipedia and news queries to GDELT. If GDELT fails or finds no suitable stories, Pocket queries Hacker News through Algolia and requests a Wikipedia news feed in parallel. The feed request includes the date and language without the query text. Pocket filters the feed on your phone.
+Parallel’s customer terms (https://parallel.ai/customer-terms, section 4) allow it to use queries and results to improve its services and train AI models. Its privacy policy is available at https://parallel.ai/privacy-policy.
+
+Parallel offers limited free access without a key. Pocket includes no Parallel key. If you enter your own API key when enabling web search, Pocket sends it only to Parallel when searching there. Parallel may charge your account for these requests. Pocket keeps the key in memory only for the search session and clears it when you turn off web search, close the chat or lock the app. Never paste a key into chat.
+
+If Parallel is also unavailable or finds no usable results, Pocket sends general queries to Wiby and Wikipedia and news queries to GDELT. If GDELT fails or finds no suitable stories, Pocket queries Hacker News through Algolia and requests a Wikipedia news feed in parallel. The feed request includes the date and language without the query text. Pocket filters the feed on your phone.
 
 Links and excerpts may be saved in chat. Pocket does not automatically load the pages listed in search results. Tapping a link opens the site through your chosen app.
 

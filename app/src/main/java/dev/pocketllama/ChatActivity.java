@@ -10,9 +10,15 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.PersistableBundle;
+import android.text.Editable;
+import android.text.InputType;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -21,6 +27,7 @@ import dev.pocketllama.photo.PhotoStore;
 import dev.pocketllama.rag.RagAssets;
 import dev.pocketllama.rag.RagManager;
 import dev.pocketllama.search.WebQuery;
+import dev.pocketllama.search.WebSearch;
 import dev.pocketllama.security.GateSession;
 import dev.pocketllama.security.SecureActivity;
 import dev.pocketllama.voice.VoiceActivity;
@@ -53,7 +60,7 @@ public final class ChatActivity extends SecureActivity {
     private volatile RagManager indexing;
     private volatile boolean destroyed, pageReady, chatBooted, vision;
     // Never persist web search consent, even when unlocking within the grace period.
-    private volatile long webConsentEpoch = -1;
+    private volatile WebConsent webConsent;
     private boolean interruptedByLock;
     private int systemBack, pageReplies;
     private boolean backRegistered;
@@ -61,6 +68,16 @@ public final class ChatActivity extends SecureActivity {
     private WebView web;
     private FrameLayout root;
     private ConfigStore store;
+
+    private static final class WebConsent {
+        final long epoch;
+        final WebSearch.ParallelKey parallelKey;
+
+        WebConsent(long epoch, WebSearch.ParallelKey parallelKey) {
+            this.epoch = epoch;
+            this.parallelKey = parallelKey;
+        }
+    }
 
     @Override
     protected void onSecureCreate(Bundle state) {
@@ -341,37 +358,125 @@ public final class ChatActivity extends SecureActivity {
             disconnectWeb();
             return;
         }
-        if (working()) return;
-        showSecureDialog(
+        if (working() || webConsent != null) return;
+        AlertDialog.Builder builder =
                 new AlertDialog.Builder(this)
                         .setTitle(I18n.t("Включить интернет-поиск?"))
-                        .setMessage(
-                                DistributionConfig.isPlay(this)
-                                    ? I18n.t("После включения поиска приложение сначала отправляет запрос в Exa. При сбое, исчерпании лимита или пустом ответе тот же запрос автоматически получает DuckDuckGo. Если и там нет результатов, обычные запросы получают Wiby и Википедия, а новостные — GDELT и при необходимости Hacker News через Algolia. Ленту Википедии запрашиваем по дате без текста запроса.\n\nСервисы видят ваш IP-адрес. Exa может использовать запросы для обучения моделей. Модель может включить в запрос сведения из чата, вложений и базы знаний. Не включайте поиск при работе с личными данными.")
-                                    : I18n.t(
+                        .setNegativeButton(
+                                I18n.t("Отмена"),
+                                (d, w) -> emit(epoch, "webState", object("enabled", false)))
+                        .setOnCancelListener(d -> emit(epoch, "webState", object("enabled", false)));
+        // isPlay() defaults to true on missing metadata. Require an explicit channel
+        // before offering credentials or disclosing which providers receive queries.
+        final String channel;
+        try {
+            channel = DistributionConfig.get(this).getString("channel");
+        } catch (Exception missing) {
+            emit(epoch, "webState", object("enabled", false));
+            fail(epoch, missing);
+            return;
+        }
+        if ("play".equals(channel)) {
+            showPlayWebConsent(epoch, builder);
+            return;
+        }
+        showSecureDialog(
+                builder.setMessage(
+                                I18n.t(
                                         "Поиск выполняется в фоне. Bing и Википедия получают"
                                             + " обычные запросы, Google Новости и Bing News —"
                                             + " запросы о новостях. Эти сервисы видят ваш IP-адрес."
                                             + " Модель может включить в запросы личные сведения из"
                                             + " переписки, вложений и базы знаний. Включайте поиск"
                                             + " только для данных, которыми готовы поделиться."))
-                        .setNegativeButton(
-                                I18n.t("Отмена"),
-                                (d, w) -> emit(epoch, "webState", object("enabled", false)))
-                        .setOnCancelListener(d -> emit(epoch, "webState", object("enabled", false)))
                         .setPositiveButton(
-                                I18n.t("Включить поиск"),
-                                (d, w) -> {
-                                    if (!accepts(epoch)) return;
-                                    webConsentEpoch = epoch;
-                                    emit(epoch, "webState", object("enabled", true));
-                                })
+                                I18n.t("Включить поиск"), (d, w) -> enableWeb(epoch, null))
                         .create());
     }
 
+    private void showPlayWebConsent(long epoch, AlertDialog.Builder builder) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFocusableInTouchMode(true);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        layout.setPadding(pad, pad / 2, pad, pad / 2);
+        scroll.addView(layout);
+        TextView disclosure = new TextView(this);
+        disclosure.setText(I18n.t("Обычные и новостные запросы сначала получает Exa. При сбое, исчерпании лимита или пустом ответе приложение автоматически отправляет тот же запрос в Parallel. Если и там нет результатов, обычные запросы получают Wiby и Википедия, а новостные — GDELT и при необходимости Hacker News через Algolia. Для ленты Википедии передаются только дата и язык.\n\nСервисы видят ваш IP-адрес. Exa и Parallel могут обучать модели на запросах. Модель может включить в запрос сведения из чата, вложений и базы знаний. Не включайте поиск при работе с личными данными."));
+        disclosure.append("\n\n" + I18n.t("Без ключа доступен пробный поиск в Parallel с лимитом запросов. Если указать свой ключ, Parallel может взимать плату только за запросы, которые получит после Exa. Для коммерческой интеграции нужен соответствующий платный договор с Parallel.\n\nКлюч хранится в памяти до отключения поиска, блокировки или закрытия чата."));
+        layout.addView(disclosure);
+
+        EditText input =
+                new EditText(this) {
+                    @Override
+                    protected void onDetachedFromWindow() {
+                        // SecureActivity also dismisses the dialog when locking or replacing it.
+                        getText().clear();
+                        super.onDetachedFromWindow();
+                    }
+                };
+        input.setHint(I18n.t("Ключ API Parallel (необязательно)"));
+        input.setSingleLine(true);
+        input.setInputType(
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setImeOptions(
+                EditorInfo.IME_ACTION_DONE
+                        | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                        | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        input.setSaveEnabled(false);
+        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (android.os.Build.VERSION.SDK_INT >= 30)
+            input.setImportantForContentCapture(
+                    View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        layout.addView(input);
+        scroll.requestFocus();
+        AlertDialog dialog =
+                builder.setView(scroll).setPositiveButton(I18n.t("Включить поиск"), null).create();
+        dialog.setOnShowListener(
+                ignored ->
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                                .setOnClickListener(
+                                        view -> {
+                                            if (!dialog.isShowing() || !accepts(epoch)) return;
+                                            Editable text = input.getText();
+                                            WebSearch.ParallelKey key;
+                                            try {
+                                                key = text.length() == 0
+                                                        ? null
+                                                        : new WebSearch.ParallelKey(text);
+                                            } catch (IllegalArgumentException invalid) {
+                                                input.requestFocus();
+                                                input.setError(I18n.t("Введите от 1 до 512 печатных символов ASCII без пробелов."));
+                                                return;
+                                            }
+                                            text.clear();
+                                            enableWeb(epoch, key);
+                                            dialog.dismiss();
+                                        }));
+        showSecureDialog(dialog);
+    }
+
+    private void enableWeb(long epoch, WebSearch.ParallelKey key) {
+        if (!accepts(epoch) || webConsent != null) {
+            if (key != null) key.close();
+            return;
+        }
+        webConsent = new WebConsent(epoch, key);
+        emit(epoch, "webState", object("enabled", true));
+    }
+
+    private void revokeWebConsent() {
+        WebConsent previous = webConsent;
+        webConsent = null;
+        if (previous != null && previous.parallelKey != null) previous.parallelKey.close();
+    }
+
     private void disconnectWeb() {
-        boolean enabled = webConsentEpoch != -1;
-        webConsentEpoch = -1;
+        boolean enabled = webConsent != null;
+        revokeWebConsent();
         if (enabled) stopAnswer();
         emit(GateSession.epoch(), "webState", object("enabled", false));
     }
@@ -387,14 +492,16 @@ public final class ChatActivity extends SecureActivity {
                         object("id", id, "message", I18n.t("Предыдущий ответ ещё завершается")));
                 return;
             }
+            WebConsent consent = webConsent;
             next =
                     new ChatTurn(
                             this,
                             store,
                             id,
                             () -> accepts(epoch),
-                            () -> webConsentEpoch == epoch,
-                            (type, data) -> emit(epoch, type, data));
+                            () -> consent != null && consent.epoch == epoch && webConsent == consent,
+                            (type, data) -> emit(epoch, type, data),
+                            consent == null ? null : consent.parallelKey);
             turn = next;
         }
         execute(
@@ -678,7 +785,7 @@ public final class ChatActivity extends SecureActivity {
         if (!accepts(epoch) || loadingEpoch == epoch) return;
         loadingEpoch = epoch;
         chatBooted = false;
-        webConsentEpoch = -1;
+        revokeWebConsent();
         ChatStore.read(
                 () -> {
                     if (!accepts(epoch)) return;
@@ -815,7 +922,7 @@ public final class ChatActivity extends SecureActivity {
     @Override
     protected void onVaultLocked() {
         interruptedByLock = true;
-        webConsentEpoch = -1;
+        revokeWebConsent();
         stopAnswer();
         cancelIndex();
         if (web != null && pageReady) web.evaluateJavascript(CHAT.lock(), null);
@@ -825,7 +932,7 @@ public final class ChatActivity extends SecureActivity {
     protected void onDestroy() {
         destroyed = true;
         RuntimeState.stopObserving(runtimeChange);
-        webConsentEpoch = -1;
+        revokeWebConsent();
         stopAnswer();
         cancelIndex();
         waitingResults.clear();

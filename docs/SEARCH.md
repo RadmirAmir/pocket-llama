@@ -10,24 +10,21 @@ edition. Search runs in the background without opening a browser.
 ### Google Play 4.1.3 test APK
 
 The [Play worker](../distribution/play/search/server.py) tries [Exa MCP](https://exa.ai/mcp)
-first for **both general web questions and news**. It calls only
+first for **both general web questions and news**. It calls
 `web_search_exa` at `https://mcp.exa.ai/mcp?tools=web_search_exa`. A general
 query asks for relevant pages with an emphasis on primary sources and
 official sites. A news query asks for recent reporting and includes the
-current UTC date. The worker treats results as untrusted text. It does not
-execute any other MCP tool or make a separate request to a result URL.
+current UTC date.
 
 If Exa fails, reaches a limit or returns no usable sources, SearXNG
-automatically tries [DuckDuckGo HTML](https://html.duckduckgo.com/html/)
-in either mode. The request includes the query and a search region
-(`ru-ru` or `us-en`). News searches use a one-day filter for requests about
-today and a one-week filter otherwise. The worker reads only the first
-page and extracts titles, target links and short excerpts on the phone.
-It never renders the page, runs scripts or follows the links. A CAPTCHA
-stops further DuckDuckGo requests for the rest of that answer. Pocket
-never tries to bypass the challenge.
+automatically tries [Parallel MCP](https://parallel.ai/mcp) in either mode.
+It calls `web_search` at `https://mcp.parallel.ai/mcp?tools=web_search`
+with the original query, a fixed search instruction and the current UTC
+date. Both MCP requests use HTTPS POST. The worker treats replies as
+untrusted data. It invokes no other MCP tools and never follows result
+links automatically.
 
-If DuckDuckGo is unavailable or has no usable results, the remaining
+If Parallel also fails or has no usable results, the remaining
 providers depend on the mode.
 
 - General search queries Wiby and Wikipedia in parallel.
@@ -38,8 +35,18 @@ providers depend on the mode.
 
 The first stage with usable sources ends the lookup. Exa's free access has
 [network and rate limits](https://exa.ai/docs/get-started/exa-mcp). The APK
-contains no Exa API key. On IPv6 or proxied connections the fallback
+contains no provider API key. On IPv6 or proxied connections the fallback
 providers may handle every lookup.
+
+#### Optional Parallel key
+
+When enabling web search, leave the key field empty for Parallel's limited
+free trial or enter your own Parallel API key in the Android dialog. Only
+Parallel receives the key, and only if the lookup reaches that provider.
+Parallel [may charge your account](https://docs.parallel.ai/integrations/mcp)
+for each authenticated search. One answer can involve several searches.
+The app keeps the key in memory for the session and clears it when you
+turn off search, close the chat or lock the app. Keep credentials out of chat.
 
 ### Community edition
 
@@ -75,8 +82,7 @@ checks run throughout. Restored chat history cannot grant native web consent.
 ## Privacy
 
 The agent limits a query to 320 Unicode code points. The worker accepts up to
-1,000 characters. The Play worker skips DuckDuckGo for queries of 500 or
-more characters. Providers see the public IP address and, in Play, the app
+1,000 characters. Providers see the public IP address and, in Play, the app
 version. A query can contain private details selected by the model from
 conversation, attachments or personal knowledge. Full files, embeddings and
 whole chat objects are not attached. Background search creates no browser
@@ -93,13 +99,14 @@ a standard instruction for the selected mode. [Exa's terms §1.2](https://exa.ai
 allow it to use queries and results to provide and improve services. Its
 [privacy policy](https://exa.ai/privacy-policy) describes training on query
 data and asks users to keep personal information out of searches.
-When SearXNG falls back to [DuckDuckGo](https://duckduckgo.com/privacy),
-the service receives the query, search region and an optional time filter.
-Clearing local history cannot erase a provider's records.
+[Parallel's Customer Terms §4](https://parallel.ai/customer-terms) permit
+use of inputs and outputs to improve services and train models. See
+[Parallel's privacy policy](https://parallel.ai/privacy-policy). Clearing
+local history cannot erase a provider's records.
 
-Before distributing the Play build, review the [DuckDuckGo terms](https://duckduckgo.com/terms)
-and [acceptable use policy](https://duckduckgo.com/acceptable-use) for the
-intended access and display of excerpts. See the [Play runtime checklist](PLAY-RUNTIMES.md).
+The free trial alone does not establish rights for commercial distribution.
+Before release, meet the [Parallel integration requirements](PLAY-RUNTIMES.md#parallel-release-requirements)
+or disable access that the applicable agreement does not cover.
 
 ## Runtime and verification
 

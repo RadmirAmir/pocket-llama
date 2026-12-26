@@ -18,6 +18,8 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'build/play-search-live.json')
     parser.add_argument('--broad-web', action='store_true',
                         help='Also require ordinary non-encyclopedia results and local news')
+    parser.add_argument('--exa-rate-limit', action='store_true',
+                        help='Simulate only Exa HTTP 429, require real Parallel results over HTTPS')
     args = parser.parse_args()
     source = args.source or Path((ROOT / 'build/search-host-source.txt').read_text().strip())
     sys.path.insert(0, str(source))
@@ -28,6 +30,15 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         search.__file__ = str(Path(work) / 'server.py')
         app = search.initialize()
+        if args.exa_rate_limit:
+            import httpx
+            from searx.extended_types import SXNG_Response
+            from searx.search.processors import PROCESSORS
+
+            def limited(params):
+                return SXNG_Response(429, request=httpx.Request('POST', params['url']), json={})
+
+            PROCESSORS[search.EXA]._send_http_request = limited
         cases = [('Linux', 'en', 'general'), ('Москва', 'ru', 'general'),
                  ('новости сегодня', 'ru', 'news'), ('Python', 'en', 'news')]
         if args.broad_web:
@@ -40,10 +51,13 @@ def main():
                 time.sleep(10)  # independent probes should not burst on a shared public service
             start = time.monotonic()
             row = {'query': query, 'mode': mode, 'sources': 0}
+            if args.exa_rate_limit:
+                row['simulatedExa429'] = True
             try:
                 result = search.search(app, query, language, mode)
                 row.update(sources=len(result['sources']), providers=result['attemptedEngines'],
                            diagnostics=result['diagnostics'],
+                           parallelSources=sum(hit.get('engine') == search.PARALLEL for hit in result['sources']),
                            domains=sorted({urlsplit(entry['url']).hostname for entry in result['sources']}))
             except search.SearchFailure as error:
                 row.update(error=error.code, diagnostics=error.diagnostics)
@@ -52,6 +66,12 @@ def main():
             report.append(row)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    if args.exa_rate_limit and any(
+            not row['sources'] or row.get('parallelSources') != row['sources']
+            or row.get('providers') != [search.EXA, search.PARALLEL]
+            or {'engine': search.EXA, 'reason': 'rate_limited'} not in row.get('diagnostics', [])
+            for row in report):
+        raise SystemExit('Missing real Parallel evidence after Exa HTTP 429. See ' + str(args.output))
     if args.broad_web and any(not any(d and not d.endswith('.wikipedia.org')
                                       for d in row.get('domains', [])) for row in report):
         raise SystemExit('Missing independent web results. See ' + str(args.output))
