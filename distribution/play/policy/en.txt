@@ -1,9 +1,9 @@
 Pocket Llama for Android · Google Play
-Privacy policy · December 26, 2026 edition
+Privacy policy · version 4.1.2, December 26, 2026
 
 On your device
 
-No account is required. Chat, speech recognition, speaker grouping, image text recognition, personal knowledge search, summaries and speech synthesis run locally. We do not receive your prompts, notes, photos, files, recordings, transcripts or voice samples for these operations. There are no advertising SDKs, automatic analytics or crash uploads.
+No account is required. Chat, speech recognition, speaker grouping, image text recognition, personal knowledge search, summaries and speech synthesis run locally. These operations alone do not send your content to the developer. When you enable web search, the model can send details from your content to search providers. There are no advertising SDKs, automatic analytics or crash uploads.
 
 The microphone is used for recording and voice enrollment. The camera is used for scanning. You select files through Android. Recording, model downloads and processing can continue while locked. Monitor or stop them in the app or via notifications. Obtain consent from people you record. Speaker labels are estimates within each recording.
 
@@ -15,7 +15,23 @@ Storage and deletion
 
 Private content is protected using encryption, Android Keystore and a PIN. Check the lock delay in settings. Android backup is disabled. Local data is kept until deleted. The knowledge base includes copies of excerpts and a vector index. After removing an original, check earlier conversations, summaries and the index for copies. Clear app storage in Android settings or uninstall to remove all local app data. We cannot restore it remotely. Remove exported copies separately. Copying, sharing, exporting and choosing cloud files are subject to the policies of their destinations and providers.
 
-When you go online
+Web search in chat
+
+Search is off by default. After you confirm in chat, the on-device model can send one or more search queries in the background to help answer your question. While search is enabled, you will not be asked to approve each query separately. Turn it off in chat to stop these requests.
+
+SearXNG runs on your phone. It sends general queries over HTTPS to Wiby and Wikipedia and news queries to GDELT. If GDELT returns no suitable results, SearXNG may send the query to Hacker News through Algolia and fetch a Wikipedia news feed in parallel. The feed request includes the date and language without the query text. Pocket filters the feed on your phone. Regular Wikipedia searches include the query text. Providers see your IP address and technical details including the app version.
+
+The app does not automatically upload your full chat history or files. Generated queries can contain your own words, names and other personal details from conversations, attachments and personal knowledge. Only enable search for information you are willing to share. Links and excerpts may be saved in chat. Opening a link takes you to the site through your chosen app.
+
+Importing audio and video by link
+
+After you confirm your rights to the material and the service's permission for automated downloads, Pocket checks the source and requests media for transcription over HTTPS. The site, its APIs, redirect servers and delivery providers receive your IP address, the URL requested from each of them including its parameters, and technical headers. Multiple requests may be needed, including on retry. Avoid links containing secrets or personal details. You can stop a transfer, which may continue while the screen is locked.
+
+Pocket stores the source link, authorization, audio and transcript on your phone. Pocket deletes the encrypted temporary file after successful audio extraction. An interruption may leave it available for a retry. For services requiring a file, you can associate a permitted local copy with the link without downloading from that site. Timestamp links and exports may include the original URL.
+
+Search providers and websites set their own retention periods. Deleting local data does not erase their logs. Contact the relevant provider for deletion requests.
+
+Other online features
 
 When you choose to download a model or visit its source, Hugging Face and its delivery network receive your network address and the requested file details under their own policies (https://huggingface.co/privacy). The optional EmbeddingGemma search model requires separate acceptance of its terms. Your content is still processed on the device.
 

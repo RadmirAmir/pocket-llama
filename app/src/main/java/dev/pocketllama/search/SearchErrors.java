@@ -23,7 +23,7 @@ public final class SearchErrors {
                                     "bing rss",
                                     "google news rss",
                                     "bing news rss",
-                                    "wikipedia")
+                                    "pocket wiby", "pocket gdelt", "pocket hn", "pocket wikifeeds", "wikipedia")
                             .contains(item.optString("engine"))) continue;
             String reason = item.optString("reason");
             if (!java.util.Arrays.asList(
@@ -116,6 +116,11 @@ public final class SearchErrors {
             if (name.equals("google news rss"))
                 name = en ? "Google News RSS" : "Google Новости RSS";
             else if (name.equals("bing news rss")) name = en ? "Bing News RSS" : "Bing Новости RSS";
+            else if (name.equals("pocket wiby")) name = "Wiby";
+            else if (name.equals("pocket gdelt")) name = "GDELT";
+            else if (name.equals("pocket hn")) name = "Hacker News";
+            else if (name.equals("pocket wikifeeds"))
+                name = en ? "Wikipedia events" : "События Википедии";
             if (detail.length() > 0) detail.append("; ");
             detail.append(name).append(": ").append(label);
         }

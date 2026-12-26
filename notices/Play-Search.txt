@@ -1,0 +1,32 @@
+Pocket Llama for Google Play • Web search • Source and redistribution
+
+SearXNG and the Pocket search server adapter are free software under the
+GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later).
+Copyright the SearXNG authors and contributors. Pocket adapter and changes
+copyright 2026 Pocket contributors. You may copy, modify and redistribute
+the covered work under that license. It comes without any warranty, to
+the extent permitted by law. See notices/SearXNG-AGPL-3.0.txt for the terms.
+
+Export search-source.zip from the app to obtain the corresponding source
+at no charge, including the adapter, all locked search dependencies, build
+scripts and license notices. This works offline, even with web search off.
+The same file is assets/search/search-source.zip in the base APK.
+Read docs/PLAY-SEARCH-SOURCES.md in the archive for build instructions.
+
+Upstream SearXNG revision 15b0c8ef3ab02a86131040e5eabc0d5b82bb9470
+https://github.com/searxng/searxng
+Pocket changes as of 2026-12-26 include a headless build, frozen version,
+private loopback adapter, in-memory caches, provider request and response
+handlers and error reporting. The Java client controls the separate local
+process via stdin and authenticated HTTP. It is included for reference.
+
+Other components retain their own terms. See search-runtime.lock.json
+and each source archive under sources/ for versions, origins and licenses.
+Pure Python wheels are ZIP archives of editable source. The unmodified
+certifi package and certificate bundle are included under MPL-2.0
+(https://www.mozilla.org/MPL/2.0/). The fastText language identification
+model lid.176.ftz by the fastText team is reproduced unchanged from SearXNG
+under CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/).
+Source and attribution https://fasttext.cc/docs/en/language-identification.html
+Joulin et al., Bag of Tricks for Efficient Text Classification (2016) and
+FastText.zip: Compressing text classification models (2016).

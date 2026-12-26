@@ -1,6 +1,7 @@
 [
   "AndroidX-sqlite.txt",
   "CAMplusplus.txt",
+  "CPython-LICENSE.txt",
   "Gemma-prohibited-uses.txt",
   "Gemma-terms.txt",
   "Gemma.txt",
@@ -16,13 +17,19 @@
   "OpenCV-third-party.txt",
   "OpenCV.txt",
   "OpenOCRv2.txt",
+  "OpenSSL-LICENSE.txt",
   "PaddleOCR.txt",
+  "Play-Python.txt",
+  "Play-Search.txt",
+  "Play-Video.txt",
   "Pocket.txt",
   "Pokka.txt",
   "SPIRV-Headers.txt",
   "SQLCipher-core.txt",
   "SQLCipher.txt",
   "SQLite.txt",
+  "SearXNG-AGPL-3.0.txt",
+  "SearXNG.txt",
   "Silero-VAD.txt",
   "Vulkan-Headers.txt",
   "Vulkan-Hpp.txt",
@@ -32,5 +39,7 @@
   "llvm-libcxx.txt",
   "onnxruntime-third-party.txt",
   "onnxruntime.txt",
-  "third-party.txt"
+  "third-party.txt",
+  "yt-dlp-LICENSE.txt",
+  "yt-dlp-ejs-LICENSE.txt"
 ]

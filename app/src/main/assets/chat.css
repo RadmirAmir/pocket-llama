@@ -1006,3 +1006,6 @@ textarea::placeholder {
     padding-block: 0;
   }
 }
+
+.web-credits { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .5rem; }
+.web-credits .source-open { min-height: 36px; width: auto; font-size: .8rem; }

@@ -657,7 +657,11 @@
       if (data.isPlay) footer.append(
         button(_t('Политика конфиденциальности'), 'text-button', function () {
           call('privacy').catch(fail);
-        }, 'lock')
+        }, 'lock'),
+        el('small', '', _t('Поиск работает на SearXNG под лицензией AGPLv3, без гарантий.')),
+        button(_t('Исходники SearXNG (ZIP)'), 'text-button', function () {
+          call('searchSources').catch(fail);
+        }, 'info')
       );
       footer.append(
         button(

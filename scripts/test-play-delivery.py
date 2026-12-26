@@ -4,6 +4,7 @@ import argparse
 from contextlib import ExitStack
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import subprocess
@@ -88,8 +89,18 @@ def verify_base(aapt, paths, config, sdk):
         raise ValueError('Unexpected Play identity, SDK or debuggable base APK')
     manifest = subprocess.check_output([str(aapt), 'dump', 'xmltree', str(master),
                                         '--file', 'AndroidManifest.xml']).decode('utf8')
-    if ('VideoImportService' in manifest or 'android.intent.action.SEND' in manifest or
-            'VoiceActivity' not in manifest or 'android.permission.MANAGE_EXTERNAL_STORAGE' in manifest):
+    components = re.split(r'(?m)^\s*E: (?:activity|service|receiver|provider)\s', manifest)
+    def component(name, exported):
+        entry, = (s for s in components if '.' + name + '"' in s)
+        if not re.search(r'android:exported\([^)]*\)=' + ('true' if exported else 'false'), entry):
+            raise ValueError('Unexpected export policy for ' + name)
+        return entry
+    component('VoiceActivity', False)
+    shared = component('ShareVideoActivity', True)
+    service = component('VideoImportService', False)
+    if ('android.intent.action.SEND' not in shared or 'text/plain' not in shared or
+            not re.search(r'android:foregroundServiceType\([^)]*\)=0x0*1\b', service) or
+            'android.permission.MANAGE_EXTERNAL_STORAGE' in manifest):
         raise ValueError('Unexpected components or external access')
     print('Verified release package, targetSdk 36, selected base minSdk', minimum)
     align = aapt.with_name('zipalign.exe' if os.name == 'nt' else 'zipalign')

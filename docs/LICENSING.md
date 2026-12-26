@@ -1,8 +1,8 @@
 # Distribution licenses
 
-Pocket's own code is [Apache-2.0](../LICENSE). Preserve the applicable notices for each distribution. Each model has its own terms.
+Pocket code uses [Apache-2.0](../LICENSE) except where a component specifies different terms, including the AGPL search adapter. Preserve the applicable notices for each distribution. Each model has its own terms.
 
-For **Google Play 4.1.1 (48)**, use the [Play review and release checks](PLAY-MODEL-LICENSES.md), [Play notice list](../notices/play-inventory.json), [signed model catalog](../distribution/play/model-catalog/catalog.signed.json) and [streaming manifest](../distribution/play/streaming.json). This profile excludes FASTDIAR, LFM3, Surya, URL video import and the SearXNG worker. The table below also covers other editions and historical packages.
+For **Google Play 4.1.2 (49)**, use the [Play review and release checks](PLAY-MODEL-LICENSES.md), [Play notice list](../notices/play-inventory.json), [signed model catalog](../distribution/play/model-catalog/catalog.signed.json) and [streaming manifest](../distribution/play/streaming.json). This profile excludes FASTDIAR, LFM3, Surya and QuickJS. It includes [authorized link import](PLAY-VIDEO.md), [filtered CPython](PLAY-PYTHON.md) and the SearXNG worker. Settings offers license texts and an offline [ZIP of search source](PLAY-SEARCH-SOURCES.md). The table below also covers other editions and historical packages.
 
 | Component | Declared license / treatment |
 | --- | --- |
@@ -21,9 +21,9 @@ For **Google Play 4.1.1 (48)**, use the [Play review and release checks](PLAY-MO
 | Nemotron 3 Diarization Q8 | OpenMDW-1.1, with the complete agreement and NVIDIA origin notice in `notices/Nemotron-3-Diarization.txt`; model bytes/revision pinned in `diarization.lock.json` |
 | NeMo-Speech.cpp diarization runtime | Apache-2.0 with derived MIT portions; the upstream license/notice inventory and ggml license are bundled in `notices/NeMo-Speech.txt` and `notices/NeMo-ggml.txt` |
 | [PP-OCRv6 tiny detection](https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx), [PP-OCRv5 mobile English recognition](https://huggingface.co/PaddlePaddle/en_PP-OCRv5_mobile_rec_onnx/tree/3fafbc3b5dcf93dd72add9f48368be8a3a2cd33b), [PP-OCRv5 mobile Cyrillic recognition](https://huggingface.co/PaddlePaddle/cyrillic_PP-OCRv5_mobile_rec_onnx), [PP-OCRv6 small Cyrillic recognition](https://huggingface.co/metrika-labs/PP-OCRv6_small_rec_cyrillic_onnx), OpenCV | Apache-2.0. Retain the [PaddleOCR](../notices/PaddleOCR.txt), OpenCV and [Metrika Labs and vladlinv](../notices/Metrika-Labs-OCR.txt) notices. The [OCR lock](../ocr-models.lock.json) pins all three recognizers and their shared detector. The English-only mode uses the matching English alphabet. |
-| [SearXNG](../notices/SearXNG.txt) and the adapted search worker | AGPL-3.0-or-later. Retain the license and corresponding source for the shipped version. See [search](SEARCH.md). |
+| [SearXNG](../notices/SearXNG.txt) and the adapted search worker | AGPL-3.0-or-later. Retain the license and corresponding source for the shipped version. Follow [Play redistribution instructions](../notices/Play-Search.txt) for Play and [search notes](SEARCH.md) for other editions. |
 | SQLCipher, AndroidX, Kotlin, jsoup | Keep [SQLCipher Android](../notices/SQLCipher.txt) and [core](../notices/SQLCipher-core.txt) BSD notices accessible, including SQLite and the bundled LibTomCrypt option. AndroidX and Kotlin are Apache-2.0. jsoup is MIT. |
-| Video runtime | Mixed upstream licenses, including the GPL-3.0 notice supplied by the runtime project. Preserve source links, build recipes and modifications; distribution review must cover corresponding-source obligations. Pocket does not relicense this runtime. |
+| Video runtime | For Play preserve the [yt-dlp, EJS and embedded library notices](../notices/Play-Video.txt) and [Python credits](../notices/Play-Python.txt). Other editions can include GNU libraries, Mutagen and QuickJS. Check the exact inventory and corresponding-source obligations for each distribution. |
 | Surya OCR 2 weights | Modified AI Pubs OpenRAIL-M; optional direct upstream download in free community, after displaying and accepting the full terms |
 
 ## Community and historical releases
@@ -40,7 +40,7 @@ The speech sources and conversion notices are listed in [GigaAM](../notices/Giga
 
 The [benchmark datasets and candidates](MOBILE-MODELS-0.17.md) and [additional meeting datasets and weights](../tests/bench/README.md#meeting-data) have their own terms. Neither the optional comparison weights nor the external test corpora belong in a release archive. The reader uses Pocket's own numeric expansion code and the pinned Pokka normalizer. It has no dependency on ruNorm, WeText or their runtime assets.
 
-The [community streaming manifest](../app/src/main/assets/streaming/manifest.json) identifies additional GigaAM and FASTDIAR files. See [video and web search runtimes](PLAY-RUNTIMES.md) for the exclusions and obligations that remain for earlier distributions.
+The [community streaming manifest](../app/src/main/assets/streaming/manifest.json) identifies additional GigaAM and FASTDIAR files. See [video and web search runtimes](PLAY-RUNTIMES.md) for current and earlier distribution obligations.
 
 ## Optional EmbeddingGemma search model
 

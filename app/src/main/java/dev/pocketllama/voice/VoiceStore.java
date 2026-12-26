@@ -119,14 +119,17 @@ public final class VoiceStore extends SQLiteOpenHelper {
         // 0.13.4 helper can still open the encrypted database after a rollback.
         d.beginTransaction();
         try {
-            boolean present = false, hasAsrEngine = false;
+            boolean present = false, hasAsrEngine = false, hasAuthorization = false;
             try (Cursor c = d.rawQuery("PRAGMA table_info(meetings)", null)) {
                 while (c.moveToNext()) {
                     String name = c.getString(1);
                     if ("diarization_engine".equals(name)) present = true;
                     if ("asr_engine".equals(name)) hasAsrEngine = true;
+                    if ("video_authorized".equals(name)) hasAuthorization = true;
                 }
             }
+            if (!hasAuthorization)
+                d.execSQL("ALTER TABLE meetings ADD COLUMN video_authorized INTEGER NOT NULL DEFAULT 0");
             if (!hasAsrEngine) {
                 d.execSQL(
                         "ALTER TABLE meetings ADD COLUMN asr_engine TEXT NOT NULL DEFAULT"
@@ -303,7 +306,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
     }
 
     public JSONObject videoJob(String id) throws JSONException {
-        return meeting(id, "SELECT video_url,video_stage,video_duration FROM meetings WHERE id=?");
+        return meeting(id, "SELECT video_url,video_stage,video_duration,video_authorized FROM meetings WHERE id=?");
     }
 
     /** SRT needs the existence check, but never a potentially large summary or source URI. */

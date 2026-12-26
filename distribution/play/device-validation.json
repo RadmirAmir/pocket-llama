@@ -1,5 +1,5 @@
 {
-  "release": "4.1.1",
+  "release": "4.1.2",
   "approved": false,
   "devices": [],
   "requiredCases": [
@@ -24,7 +24,11 @@
     "three-report-surfaces-check-receipts-offline-retry",
     "ai-guardrails-ru-en-including-voice-and-knowledge-index",
     "llm-idle-rag-and-stop",
-    "fgs-declaration-videos"
+    "fgs-declaration-videos",
+    "search-explicit-consent-revoke-on-lock-news-links",
+    "play-video-https-redirect-rights-cancel-and-resume",
+    "incoming-link-locked-no-autostart-linked-local-file",
+    "agpl-export-without-internet"
   ],
   "note": "Physical device acceptance pending. Record the model, chipset, physical RAM, Android version, exact tested build, observed cases, limits and regressions in devices. Host and emulator results are separate."
 }

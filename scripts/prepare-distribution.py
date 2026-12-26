@@ -68,6 +68,8 @@ def prepare(channel,with_surya=None,bundle_surya=None):
   source=play_profile.source(ROOT,name) if play else assets/name
   if not source.is_file() or source.resolve()!=source.absolute():raise SystemExit('Missing or linked app asset: '+name)
   copy(source,common/name)
+ if play:
+  for name,path in play_profile.prepare_tools(ROOT).items():copy(path,common/name)
  for group,names in allowed.items():
   if channel=='play' and group in ('speech','ocr','diarization','streaming'):continue
   for name in sorted(names):

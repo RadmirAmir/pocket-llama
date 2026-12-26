@@ -815,7 +815,7 @@
     input.maxLength = 4096;
     input.id = 'videoUrl';
     label.htmlFor = input.id;
-    input.placeholder = 'https://youtu.be/…';
+    input.placeholder = isPlay ? 'https://…' : 'https://youtu.be/…';
     input.value = shared || '';
     box.append(
       el(
@@ -837,6 +837,11 @@
       box.append(row);
       return check;
     }
+    var rights = isPlay && option(
+      'videoRights',
+      _t('У меня есть право на импорт'),
+      _t('Для загрузки нужно разрешение автора и сервиса. Сайт и его CDN увидят запрос и IP-адрес.')
+    );
     var automatic = option(
         'videoAutoSummary',
         _t('Создать конспект после распознавания'),
@@ -854,51 +859,82 @@
     issue.setAttribute('role', 'alert');
     issue.hidden = true;
     var working = false;
-    var submit = button(
-      _t('Добавить видео'),
-      'primary full',
-      async function () {
-        if (working) return;
-        if (!input.value.trim()) {
-          input.focus();
-          return;
-        }
-        working = true;
-        submit.disabled = true;
+    var blocked = false;
+    var submit = button(_t('Добавить видео'), 'primary full', () => sendVideo(false), 'link');
+    submit.id = 'downloadVideo';
+    var local = button(_t('Привязать свой файл'), 'secondary full', () => sendVideo(true));
+    local.id = 'linkVideoFile';
+    function updateButtons() {
+      submit.disabled = local.disabled = blocked || working || (isPlay && !rights.checked);
+      if (isPlay) rights.disabled = working;
+      input.disabled = working;
+    }
+    if (isPlay) {
+      rights.onchange = updateButtons;
+      input.oninput = function () {
+        rights.checked = false;
         issue.hidden = true;
-        try {
-          var result = await call('importVideo', {
-            url: input.value.trim(),
-            summarize: automatic.checked,
-            highlights: automatic.checked && highlights,
-            diarize: diarize.checked
-          });
-          closeSheet();
-          await openMeeting(result.id);
-          refresh.follow(500);
-          toast(_t('Загружаем аудиодорожку'));
-        } catch (e) {
-          issue.textContent = e.message || String(e);
-          issue.hidden = false;
-        } finally {
-          working = false;
-          submit.disabled = false;
+        updateButtons();
+      };
+      updateButtons();
+    }
+    async function sendVideo(useFile) {
+      if (working || blocked || (isPlay && !rights.checked)) return;
+      if (!input.value.trim()) {
+        input.focus();
+        return;
+      }
+      working = true;
+      updateButtons();
+      issue.hidden = true;
+      var args = {
+        url: input.value.trim(),
+        summarize: automatic.checked,
+        highlights: automatic.checked && highlights,
+        diarize: diarize.checked
+      };
+      try {
+        if (isPlay) {
+          args.authorized = true;
+          if (useFile) {
+            await call('linkVideoFile', args);
+            closeSheet();
+            return;
+          }
+          var route = await call('videoRoute', { url: args.url });
+          if (!route.download) {
+            issue.textContent = _t('По этой ссылке автозагрузка недоступна. Привяжите свой файл, чтобы сохранить ссылку и таймкоды.');
+            issue.hidden = false;
+            local.focus();
+            return;
+          }
         }
-      },
-      'link'
-    );
+        var result = await call('importVideo', args);
+        closeSheet();
+        await openMeeting(result.id);
+        refresh.follow(500);
+        toast(_t('Загружаем аудиодорожку'));
+      } catch (e) {
+        issue.textContent = e.message || String(e);
+        issue.hidden = false;
+      } finally {
+        working = false;
+        updateButtons();
+      }
+    }
     box.append(
       hint,
       el(
         'p',
         'video-limit',
-        _t(
+        isPlay ? _t('Прямые ссылки HTTPS, открытый HLS, разрешённые загрузки на сайтах, PeerTube и Wikimedia Commons. До 6 ч и 512 МБ. Можно привязать файл без обращения к сайту.') : _t(
           'Публичный ролик до 6 часов · аудиодорожка до 512 МБ. Для загрузки нужен интернет. Кадры и слайды не анализируются.'
         )
       ),
       issue,
       submit
     );
+    if (isPlay) box.append(local);
     openSheet(_t('Видео по ссылке'), box);
     try {
       var config = await call('config');
@@ -919,7 +955,8 @@
       }
       automatic.onchange = describe;
       describe();
-      submit.disabled = !!config.busy || !!config.importing;
+      blocked = !!config.busy || !!config.importing;
+      updateButtons();
       if (config.busy) hint.textContent = _t('Сначала завершите текущую задачу.');
     } catch (e) {
       hint.textContent = _t('Можно добавить расшифровку, а конспект создать позже.');
@@ -1364,9 +1401,8 @@
         booted = true;
         isPlay = d.isPlay === true;
         document.body.classList.toggle('google-play', isPlay);
-        $('importVideo').hidden = isPlay;
+        $('importVideo').hidden = false;
         $('syntheticSpeech').hidden = !isPlay;
-        $('openSpeech').classList.toggle('single-action', isPlay);
         reporting = d.reporting === true;
         if (reporting && !$('speechReport'))
           document.querySelector('#speechScreen .reader-note').append(reportButton('speech'));
@@ -1383,7 +1419,6 @@
         if (d.imported) refresh.follow(500);
         break;
       case 'videoLink':
-        if (isPlay) break;
         videoSheet(d.url);
         break;
       case 'navigate':
@@ -1498,7 +1533,6 @@
     call('importAudio').catch(fail);
   };
   $('importVideo').onclick = function () {
-    if (isPlay) return;
     videoSheet('');
   };
   $('newRecording').onclick = newRecording;

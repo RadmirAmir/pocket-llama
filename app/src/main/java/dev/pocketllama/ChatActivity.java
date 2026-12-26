@@ -250,7 +250,6 @@ public final class ChatActivity extends SecureActivity {
 
         @JavascriptInterface
         public void setWebSearch(boolean enable) {
-            if (DistributionConfig.isPlay(ChatActivity.this)) return;
             long epoch = GateSession.epoch();
             ui(epoch, () -> changeWebConsent(epoch, enable));
         }
@@ -347,7 +346,9 @@ public final class ChatActivity extends SecureActivity {
                 new AlertDialog.Builder(this)
                         .setTitle(I18n.t("Включить интернет-поиск?"))
                         .setMessage(
-                                I18n.t(
+                                DistributionConfig.isPlay(this)
+                                    ? I18n.t("Обычные запросы отправляются в Wiby и Википедию, новости — в GDELT, а при отсутствии результатов — в Hacker News через Algolia. Ленту Википедии запрашиваем по дате, без текста запроса. Сервисы видят ваш IP-адрес. Модель может включить в запрос личные сведения из переписки, вложений и базы знаний. Включайте поиск только для данных, которыми готовы поделиться.")
+                                    : I18n.t(
                                         "Поиск выполняется в фоне. Bing и Википедия получают"
                                             + " обычные запросы, Google Новости и Bing News —"
                                             + " запросы о новостях. Эти сервисы видят ваш IP-адрес."
@@ -392,7 +393,7 @@ public final class ChatActivity extends SecureActivity {
                             store,
                             id,
                             () -> accepts(epoch),
-                            () -> !DistributionConfig.isPlay(this) && webConsentEpoch == epoch,
+                            () -> webConsentEpoch == epoch,
                             (type, data) -> emit(epoch, type, data));
             turn = next;
         }

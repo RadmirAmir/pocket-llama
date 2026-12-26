@@ -5,6 +5,7 @@ import android.content.*;
 import android.content.pm.ServiceInfo;
 import android.os.*;
 
+import dev.pocketllama.DistributionConfig;
 import dev.pocketllama.InferenceService;
 import dev.pocketllama.photo.PhotoStore;
 import dev.pocketllama.security.Vault;
@@ -50,7 +51,9 @@ public final class VideoImportService extends Service {
         Notification notice =
                 VoiceNotifications.build(
                         this, "Подготовка импорта видео…", VideoImportService.class, CANCEL);
-        if (Build.VERSION.SDK_INT >= 34)
+        if (DistributionConfig.isPlay(this))
+            startForeground(6, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        else if (Build.VERSION.SDK_INT >= 34)
             startForeground(6, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(6, notice);
         submitted = true;
@@ -118,6 +121,9 @@ public final class VideoImportService extends Service {
             began = true;
             JSONObject job = store.videoJob(id);
             String url = VideoUrl.parse(job.optString("video_url"));
+            if (DistributionConfig.isPlay(this)
+                    && (job.optInt("video_authorized") != 1 || !PlayVideoPolicy.canDownload(url)))
+                throw new IOException(VideoDownloader.FILE_REQUIRED);
             prepareAudio(url, job);
             if (!cancelled) startRecognition();
         } catch (Throwable e) {
@@ -240,6 +246,14 @@ public final class VideoImportService extends Service {
             store.state(
                     id, "interrupted", "Аудио сохранено. Нажмите «Продолжить распознавание».", 0);
         }
+    }
+
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        // Android 15+ gives us only seconds. VoiceStore.recover handles an interrupted job.
+        cancel();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
     }
 
     @Override

@@ -62,7 +62,8 @@ android {
     if (channel == "play") {
         require(!withSurya)
         sourceSets.getByName("main").manifest.srcFile("src/play/AndroidManifest.xml")
-        packaging.jniLibs.excludes += setOf("**/libpython.so", "**/libqjs.so")
+        packaging.jniLibs.excludes += setOf("**/libqjs.so")
+        packaging.jniLibs.keepDebugSymbols += "**/libpython.so"
         assetPacks += listOf(":speech_pack", ":ocr_pack", ":zonos_pack")
     }
 }

@@ -13,6 +13,8 @@ import javax.crypto.SecretKey;
 /** stdout is media bytes, stderr stays bounded in RAM. Never combine the streams. */
 public final class VideoDownloader {
     public static final long MAX_BYTES = 512L * 1024 * 1024, MAX_SECONDS = 6 * 3600;
+    static final String FILE_REQUIRED =
+            "Нужна разрешённая прямая ссылка на медиа. Можно выбрать свой файл.";
 
     public interface Check {
         void check(long bytes, long total) throws Exception;
@@ -273,6 +275,9 @@ public final class VideoDownloader {
                 raw = text.toString();
             }
             String value = raw.toLowerCase(Locale.ROOT);
+            if (value.contains("pocket_video_file_required")) return new IOException(FILE_REQUIRED);
+            if (value.contains("pocket_video_limit"))
+                return new IOException("Импорт ограничен шестью часами и 512 МБ");
             if (value.contains("pocket_nonpublic_destination"))
                 return new IOException(VideoUrl.PUBLIC_LINK);
             String message = reason(value);

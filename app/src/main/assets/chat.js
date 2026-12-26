@@ -25,7 +25,7 @@
     hour: '2-digit',
     minute: '2-digit'
   });
-  var webConnected = false;
+  var webConnected = false, playEdition = false;
   const localLookup = $('ragDescription').textContent;
   const sharedLookup = _t(
     'Интернет-поиск включён. Помощник может отправить поисковым сервисам сведения из вашей базы. Для локальной работы выключите интернет-поиск.'
@@ -528,6 +528,24 @@
     var details = node('details', 'rag-sources web-sources'),
       sources = Array.isArray(result.sources) ? result.sources : [];
     details.appendChild(node('summary', '', _t('Интернет') + ' · ' + sources.length + _t(' источников')));
+    if (playEdition && sources.length) {
+      var credits = node('div', 'web-credits');
+      [
+        ['Wiby', 'https://wiby.me/'],
+        [_t('Википедия'), 'https://www.wikipedia.org/'],
+        ['CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'],
+        ['GDELT', 'https://www.gdeltproject.org/'],
+        ['Hacker News / Algolia', 'https://hn.algolia.com/']
+      ].forEach(function (provider) {
+        var link = node('button', 'source-open', provider[0]);
+        link.disabled = busy;
+        link.onclick = function () { bridge('openWebSource', provider[1]); };
+        credits.appendChild(link);
+      });
+      details.appendChild(credits);
+      if (sources.some(function (s) { return s.published; }))
+        details.appendChild(node('small', 'knowledge-hint', _t('Дата означает обнаружение новости в GDELT или размещение ссылки в Hacker News.')));
+    }
     (result.queries || [result.query || '']).forEach(function (query) {
       details.appendChild(node('p', 'knowledge-hint', _t('Поисковый запрос: ') + query));
     });
@@ -788,9 +806,8 @@
       return;
     }
     if (event.type === 'boot') {
-      $('webEnabled').closest('.knowledge-card').hidden = data.isPlay === true;
-      if (data.isPlay) document.querySelector('.intro').textContent =
-        _t('Обсудите идею, документ или фотографию. Модель работает на телефоне.');
+      playEdition = data.isPlay === true;
+      if (playEdition) $('webDescription').textContent = _t('Обычные запросы получают Wiby и Википедия, новости — GDELT и при необходимости Hacker News через Algolia. Ленту Википедии запрашиваем по дате, без текста запроса. Они видят IP-адрес и запросы, которые могут содержать личные данные из переписки, вложений и базы знаний. До трёх вызовов инструментов на ответ.');
       loaded = true;
       busy = false;
       currentId = null;

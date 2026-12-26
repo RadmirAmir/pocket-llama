@@ -1703,5 +1703,20 @@
   "Синтез речи": "AI voice",
   "Модель остановлена после 3 минут бездействия.": "Model stopped after 3 minutes of inactivity.",
   "Жалоба принята": "Report received",
-  "Обсудите идею, документ или фотографию. Модель работает на телефоне.": "Discuss an idea, a document or a photo. The model runs on your phone."
+  "Обсудите идею, документ или фотографию. Модель работает на телефоне.": "Discuss an idea, a document or a photo. The model runs on your phone.",
+  "Обычные запросы отправляются в Wiby и Википедию, новости — в GDELT, а при отсутствии результатов — в Hacker News через Algolia. Ленту Википедии запрашиваем по дате, без текста запроса. Сервисы видят ваш IP-адрес. Модель может включить в запрос личные сведения из переписки, вложений и базы знаний. Включайте поиск только для данных, которыми готовы поделиться.": "General queries go to Wiby and Wikipedia. News queries go to GDELT and, if no results are found, to Hacker News via Algolia. Wikipedia’s news feed is requested by date without the search terms. The services see your IP address. The model may include personal information from messages, attachments and your knowledge base in a query. Enable search only for data you are willing to share.",
+  "Выберите ссылку и файл ещё раз": "Select the link and file again",
+  "Нужна разрешённая прямая ссылка на медиа. Можно выбрать свой файл.": "A permitted direct media link is required. You can choose your own file.",
+  "Импорт ограничен шестью часами и 512 МБ": "Import is limited to six hours and 512 MB",
+  "Подтвердите право на импорт": "Confirm your right to import",
+  "Обычные запросы получают Wiby и Википедия, новости — GDELT и при необходимости Hacker News через Algolia. Ленту Википедии запрашиваем по дате, без текста запроса. Они видят IP-адрес и запросы, которые могут содержать личные данные из переписки, вложений и базы знаний. До трёх вызовов инструментов на ответ.": "General queries go to Wiby and Wikipedia. News queries go to GDELT and, if needed, Hacker News via Algolia. Wikipedia’s news feed is requested by date without the search terms. They see your IP address and queries that may include personal data from messages, attachments and your knowledge base. Up to three tool calls per reply.",
+  "Википедия": "Wikipedia",
+  "У меня есть право на импорт": "I have permission to import this media",
+  "Для загрузки нужно разрешение автора и сервиса. Сайт и его CDN увидят запрос и IP-адрес.": "Downloads require permission from both the creator and the service. The site and its CDN will see the request and your IP address.",
+  "Привязать свой файл": "Link my own file",
+  "По этой ссылке автозагрузка недоступна. Привяжите свой файл, чтобы сохранить ссылку и таймкоды.": "Automatic download is unavailable for this link. Link your own file to preserve the URL and timestamps.",
+  "Прямые ссылки HTTPS, открытый HLS, разрешённые загрузки на сайтах, PeerTube и Wikimedia Commons. До 6 ч и 512 МБ. Можно привязать файл без обращения к сайту.": "Direct HTTPS links, unencrypted HLS and permitted downloads on websites, PeerTube and Wikimedia Commons. Up to 6 hours and 512 MB. Link your own file without contacting the website.",
+  "Поиск работает на SearXNG под лицензией AGPLv3, без гарантий.": "Search uses SearXNG under AGPLv3, without warranty.",
+  "Исходники SearXNG (ZIP)": "SearXNG source code (ZIP)",
+  "Дата означает обнаружение новости в GDELT или размещение ссылки в Hacker News.": "Dates indicate when GDELT found the story or when the link was posted on Hacker News."
 }

@@ -88,6 +88,8 @@ jobs:
         run: |
           python3 scripts/prepare-search-host.py
           python3 tests/test_search_server.py "$(cat build/search-host-source.txt)"
+          python3 tests/test_play_search.py "$(cat build/search-host-source.txt)"
+          python3 tests/test_play_search_sources.py
       - name: Live background SearXNG feeds/APIs (real public HTTPS)
         timeout-minutes: 5
         run: python3 scripts/test-search-live.py
@@ -271,6 +273,8 @@ jobs:
           rm -rf -- app/build build/distribution/community
           df -h .
           python3 scripts/prepare-build-tools.py
+          python3 tests/test_play_python.py
+          python3 tests/test_play_video.py
           bash ./gradlew --no-daemon --max-workers=2 -Ppocket.channel=play :app:buildReleasePreBundle :app:assetPackReleasePreBundleTask :app:lintVitalRelease
           python3 scripts/build-play-bundle.py --bundletool build/tools/bundletool.jar
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

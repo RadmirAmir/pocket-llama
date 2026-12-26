@@ -57,6 +57,7 @@ def verify_static(root, archive, base='', play=False):
     notices = play_profile.notices(root) if play else sorted((root / 'notices').glob('*.txt'))
     if play:
         expected = {prefix + name for name in files | {'distribution.json'}}
+        expected.update(prefix + name for name in play_profile.TOOLS)
         expected.update(prefix + 'notices/' + n.name for n in notices)
         actual = {n for n in archive.namelist() if n.startswith(prefix) and not n.endswith('/')
                   and (base or n[len(prefix):].split('/')[0] not in PACK)}
@@ -66,6 +67,7 @@ def verify_static(root, archive, base='', play=False):
                   if n.startswith(base + 'lib/') and not n.endswith('/')}
         if native != {'lib/arm64-v8a/' + name for name in play_profile.NATIVE}:
             raise ValueError('Unexpected Play native libraries')
+        play_profile.verify_tools(root, archive, base)
         if json.loads(archive.read(prefix + 'distribution.json')) != play_profile.runtime(play_profile.config(root)):
             raise ValueError('Stale Play publishing settings')
     for notice in notices:
@@ -119,6 +121,6 @@ def verify(root, archive, channel, *, bundle=False):
     play = channel == 'play'
     verify_static(Path(root), archive, base, play)
     models = verify_models(Path(root), archive, bundle=bundle, play=play)
-    native = check_native_pages(archive, base, python=not play)
+    native = check_native_pages(archive, base)
     print('Verified packaged screens and offline model files:', len(WEB), models)
     return {'modelsVerified': models, 'arm64Libraries': native, 'channel': channel}

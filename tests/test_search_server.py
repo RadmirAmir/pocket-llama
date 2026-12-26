@@ -87,7 +87,14 @@ class SearchServerTests(unittest.TestCase):
         cls.directory = tempfile.TemporaryDirectory()
         # The only generated configuration is public; put it in the test sandbox.
         search.__file__ = str(Path(cls.directory.name) / 'server.py')
-        with patch.object(socket.socket, 'connect', side_effect=AssertionError('startup attempted network access')):
+        connect = socket.socket.connect
+        def startup_guard(sock, address):
+            # Windows uses TCP loopback internally to implement asyncio's socketpair.
+            if sys.platform == 'win32' and address[0] in ('127.0.0.1', '::1'):
+                return connect(sock, address)
+            raise AssertionError('startup attempted network access')
+
+        with patch.object(socket.socket, 'connect', startup_guard):
             cls.app = search.initialize()
         from searx.search.processors import PROCESSORS
         from searx.extended_types import SXNG_Response

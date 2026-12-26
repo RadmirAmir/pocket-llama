@@ -1,4 +1,5 @@
 """Reviewed Play overrides. Community upgrade identity and assets are independent."""
+import hashlib
 import json
 from pathlib import Path
 
@@ -42,5 +43,53 @@ NATIVE = frozenset("""
     libc++_shared.so libllama_cpu_dot.so libllama_cpu_fast.so libllama_cpu_generic.so
     libllama_cpu.so libllama_vulkan.so libonnxruntime.so libonnxruntime4j_jni.so
     libopencv_java4.so libpocket_nemotron.so libpocket_pokka.so libpocket_vulkan.so
-    libpocket_zonos.so libsqlcipher.so
+    libpocket_zonos.so libsqlcipher.so libpython.so
 """.split())
+
+TOOLS = frozenset("""
+    video/launcher.py video/yt-dlp video/python.zip video/runtime-id.txt
+    search/server.py search/python.zip search/runtime-id.txt search/search-source.zip
+""".split())
+PYTHON_BIN = 'lib/arm64-v8a/libpython.so'
+PYTHON_SHA256 = '58ba29cfc5a6d88281c07b2b480fb1d8cce1b78f280b002347f792cfd9cf5901'
+
+
+def prepare_tools(root):
+    import play_python
+    import play_search_sources
+    import search_bundle
+    import video_bundle
+
+    video_bundle.inventory(root)
+    search_bundle.inventory(root)
+    directory = play_python.prepare(root)
+    assets = root / 'app/src/main/assets'
+    files = {name: assets / name for name in TOOLS}
+    for name in ('video/launcher.py', 'search/server.py'):
+        files[name] = root / 'distribution/play' / name
+    for name in ('python.zip', 'runtime-id.txt'):
+        files['video/' + name] = directory / name
+    files[play_search_sources.ASSET] = play_search_sources.build(root)
+    return files
+
+
+def verify_tools(root, archive, base):
+    import play_python
+    import play_search_sources
+
+    prefix = base + 'assets/'
+    for name in ('video/launcher.py', 'search/server.py'):
+        source = root / 'distribution/play' / name
+        if archive.read(prefix + name).replace(b'\r\n', b'\n') != source.read_bytes().replace(b'\r\n', b'\n'):
+            raise ValueError('Stale Play adapter: ' + name)
+    for path, sha in ((base + PYTHON_BIN, PYTHON_SHA256),
+                      (prefix + 'video/python.zip', play_python.PLAY_SHA256),
+                      (prefix + 'video/yt-dlp', play_python.TOOL_SHA256)):
+        if hashlib.sha256(archive.read(path)).hexdigest() != sha:
+            raise ValueError('Unexpected Play code: ' + path)
+    if archive.read(prefix + 'video/runtime-id.txt') != play_python.STAMP:
+        raise ValueError('Stale Play Python runtime ID')
+    search = hashlib.sha256(archive.read(prefix + 'search/python.zip')).hexdigest()
+    if archive.read(prefix + 'search/runtime-id.txt') != (search + '\n').encode('ascii'):
+        raise ValueError('Stale Play search runtime ID')
+    play_search_sources.validate_archive(archive, base, root)

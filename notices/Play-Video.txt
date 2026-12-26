@@ -1,0 +1,68 @@
+Pocket Llama for Google Play
+Video import libraries
+
+Pocket includes the unmodified platform-independent yt-dlp zipimport
+archive. The Play launcher uses its HTTPS transport and M3U8 attribute
+parser. The archive includes JavaScript files which the Play importer
+does not execute. See Play-Python.txt for the Python runtime.
+
+yt-dlp 2026.08.19
+The Unlicense, reproduced in yt-dlp-LICENSE.txt
+https://github.com/yt-dlp/yt-dlp/tree/2026.08.19
+https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp
+SHA-256
+1fa6733c37ea6fb51c99ad8fe785e7b7e5f3246c9b980230329d4fb72ed8d4d6
+
+yt-dlp-ejs 0.8.0
+The Unlicense, reproduced in yt-dlp-ejs-LICENSE.txt
+https://github.com/yt-dlp/ejs/tree/0.8.0
+
+Third-party notices from yt_dlp_ejs/yt/solver/lib.min.js
+
+Name: meriyah
+Version: 6.1.4
+License: ISC
+Repository: git+https://github.com/meriyah/meriyah.git
+Author: Kenny F. (https://github.com/KFlash)
+
+ISC License
+
+Copyright (c) 2019 and later, KFlash and others.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+
+Name: astring
+Version: 1.9.0
+License: MIT
+Repository: https://github.com/davidbonnet/astring.git
+Author: David Bonnet <david@bonnet.cc>
+
+Copyright (c) 2015, David Bonnet <david@bonnet.cc>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

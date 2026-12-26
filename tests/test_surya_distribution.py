@@ -87,7 +87,9 @@ class SuryaDistributionTests(unittest.TestCase):
                 (root / '.cache/surya' / name).write_bytes(b'fixture')
                 models.append({'name': name, 'bytes': 7, 'sha256': 'unused fixture hash'})
             (root / 'scanner-runtime.lock.json').write_text(json.dumps({'surya': {'models': models}}))
-            with patch.object(delivery, 'ROOT', root), patch.object(delivery, 'checked'), patch.object(delivery.video_bundle, 'inventory', return_value=[]), patch.object(delivery.search_bundle, 'inventory', return_value=[]):
+            with patch.object(delivery, 'ROOT', root), patch.object(delivery, 'checked'), patch.object(delivery.video_bundle, 'inventory', return_value=[]), patch.object(delivery.search_bundle, 'inventory', return_value=[]), patch.object(
+                    delivery.play_profile, 'prepare_tools',
+                    return_value={name: assets / 'speech/manifest.json' for name in delivery.play_profile.TOOLS}):
                 for channel in ['community', 'play', 'personal']:
                     stage = delivery.prepare(channel)
                     names = [p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()]
@@ -98,7 +100,8 @@ class SuryaDistributionTests(unittest.TestCase):
                         self.assertFalse((root / 'speech_pack/src/main/assets' / extra).exists())
                     self.assertTrue(all('assets/' + name in names for name in delivery.STATIC))
                     if channel == 'play':
-                        self.assertFalse(any(n.startswith(('assets/video/', 'assets/search/')) for n in names))
+                        self.assertEqual({n for n in names if n.startswith(('assets/video/', 'assets/search/'))},
+                                         {'assets/' + name for name in delivery.play_profile.TOOLS})
                         self.assertIn('assets/notices/Play.txt', names)
                         self.assertNotIn('assets/notices/Surya-community.txt', names)
                         self.assertIn('assets/policy/en.txt', names)

@@ -13,6 +13,7 @@ import dev.pocketllama.InferenceService;
 import dev.pocketllama.models.ModelDownloadService;
 import dev.pocketllama.photo.PhotoStore;
 import dev.pocketllama.rag.RagManager;
+import dev.pocketllama.video.PlayVideoPolicy;
 import dev.pocketllama.video.VideoImportService;
 import dev.pocketllama.video.VideoUrl;
 
@@ -74,7 +75,7 @@ final class StudioJobs {
                                 : null,
                         args.optBoolean("restart"),
                         I18n.language());
-        if (!source.video.isEmpty() && !VoiceStore.audio(context, id).isFile()) {
+        if (!source.video.isEmpty() && source.uri.isEmpty() && !VoiceStore.audio(context, id).isFile()) {
             startVideo(id);
             return;
         }
@@ -106,9 +107,17 @@ final class StudioJobs {
     }
 
     JSONObject video(JSONObject a) throws Exception {
-        if (dev.pocketllama.DistributionConfig.isPlay(context)) throw new SecurityException();
+        return video(a, null);
+    }
+
+    JSONObject video(JSONObject a, Uri local) throws Exception {
         requireIdle();
         String url = VideoUrl.parse(a.optString("url"));
+        boolean play = dev.pocketllama.DistributionConfig.isPlay(context);
+        if (play && !Boolean.TRUE.equals(a.opt("authorized")))
+            throw new IOException(I18n.t("Подтвердите право на импорт"));
+        if (local == null && play && !PlayVideoPolicy.canDownload(url))
+            throw new IOException(I18n.t("Нужна разрешённая прямая ссылка на медиа. Можно выбрать свой файл."));
         boolean automatic = a.optBoolean("summarize", true);
         boolean highlights = a.optBoolean(SummaryService.HIGHLIGHTS);
         if (automatic && !highlights && config.load().modelName.isEmpty())
@@ -123,19 +132,25 @@ final class StudioJobs {
         ContentValues values = new ContentValues();
         values.put("video_url", url);
         values.put("video_platform", VideoUrl.host(url));
-        values.put("video_stage", "queued");
+        values.put("video_stage", local == null ? "queued" : "ready");
+        if (local == null) {
+            if (play) values.put("video_authorized", 1);
+        } else {
+            retainReadPermission(local);
+            values.put("source_uri", local.toString());
+        }
         values.put(
                 "auto_summary",
                 !automatic
                         ? 0
                         : highlights ? SummaryService.AUTO_HIGHLIGHTS : SummaryService.AUTO_MODEL);
         store.update(video, values);
-        startVideo(video);
+        if (local == null) startVideo(video);
+        else startTranscription(video, local.toString());
         return object("id", video);
     }
 
     private void startVideo(String id) throws Exception {
-        if (dev.pocketllama.DistributionConfig.isPlay(context)) throw new SecurityException();
         launch(
                 id,
                 new Intent(context, VideoImportService.class).setAction(VideoImportService.START),
@@ -198,13 +213,17 @@ final class StudioJobs {
         return I18n.t("Импортированная запись");
     }
 
-    String importAudio(Uri uri, String title) throws Exception {
-        requireIdle();
+    private void retainReadPermission(Uri uri) {
         try {
             context.getContentResolver()
                     .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch (SecurityException ignored) {
         }
+    }
+
+    String importAudio(Uri uri, String title) throws Exception {
+        requireIdle();
+        retainReadPermission(uri);
         String id = store.create(title, true, 0, I18n.language());
         ContentValues source = new ContentValues();
         source.put("source_uri", uri.toString());

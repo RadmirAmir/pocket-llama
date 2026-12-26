@@ -90,10 +90,14 @@ public final class VideoRuntime {
                                 "2",
                                 "--fragment-retries",
                                 "2",
-                                "--js-runtimes",
-                                "quickjs:" + quickjs.getAbsolutePath(),
                                 "--format",
                                 "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best"));
+        if (quickjs.isFile()) {
+            args.add("--js-runtimes");
+            args.add("quickjs:" + quickjs.getAbsolutePath());
+        } else {
+            args.add("--no-js-runtimes");
+        }
         args.addAll(options);
         return configure(new ProcessBuilder(args)).start();
     }

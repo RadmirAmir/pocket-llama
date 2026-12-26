@@ -50,6 +50,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private RecordingPlayer playback;
     private boolean pendingBoot, reporting, isPlay = true;
     private Exception bootFailure;
+    private JSONObject pendingLinkedVideo;
     private long audioVersion;
 
     // The recorder notifies us of transitions. Only sample the changing waveform or playback head.
@@ -431,8 +432,9 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 jobs.summarize(
                         id, a.optBoolean("restart"), a.optBoolean(SummaryService.HIGHLIGHTS));
                 break;
+            case "videoRoute":
+                return object("download", PlayVideoPolicy.canDownload(VideoUrl.parse(a.getString("url"))));
             case "importVideo":
-                if (isPlay) throw new SecurityException();
                 {
                     requireVisible();
                     JSONObject created = jobs.video(a);
@@ -470,6 +472,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                             "summarize",
                             "importAudio",
                             "importVideo",
+                            "linkVideoFile",
                             "startServer",
                             "lock"));
 
@@ -518,20 +521,25 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 playback.speed(a.optDouble("value", 1));
                 break;
             case "openVideo":
-                if (isPlay) throw new SecurityException();
                 prepare(
                         request,
                         () -> VideoUrl.at(store.videoUrl(id), a.optLong("position")),
                         this::openUrl);
                 return;
+            case "linkVideoFile":
             case "importAudio":
+                boolean linkFile = "linkVideoFile".equals(action);
+                if (linkFile && (!isPlay || !Boolean.TRUE.equals(a.opt("authorized"))))
+                    throw new SecurityException();
                 prepare(
                         request,
                         () -> {
                             jobs.requireIdle();
+                            if (linkFile) VideoUrl.parse(a.getString("url"));
                             return null;
                         },
                         unused -> {
+                            pendingLinkedVideo = linkFile ? a : null;
                             startActivityForResult(
                                     new Intent(Intent.ACTION_OPEN_DOCUMENT)
                                             .setType("*/*")
@@ -539,7 +547,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                                             .putExtra(
                                                     Intent.EXTRA_MIME_TYPES,
                                                     new String[] {"audio/*", "video/*"}),
-                                    10);
+                                    linkFile ? 14 : 10);
                         });
                 return;
             case "export":
@@ -547,6 +555,14 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         request,
                         () -> store.title(id),
                         title -> showExport(id, title, a.optString("format", "md")));
+                return;
+            case "searchSources":
+                if (!isPlay) throw new SecurityException();
+                prepare(request, () -> null, unused -> startActivityForResult(
+                        new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .setType("application/zip")
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .putExtra(Intent.EXTRA_TITLE, "PocketLlama-search-source.zip"), 15));
                 return;
             case "privacy":
                 if (!isPlay) throw new SecurityException();
@@ -925,7 +941,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 text.append("\n\n===== ").append(name).append(" =====\n");
                 while ((n = input.read(buffer)) != -1) {
                     text.append(buffer, 0, n);
-                    if (text.length() > 1000000)
+                    if (text.length() > 2_500_000)
                         throw new IOException(I18n.t("Слишком большой файл лицензий"));
                 }
             }
@@ -1017,19 +1033,28 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (deferResult(() -> onActivityResult(request, result, data))) return;
+        JSONObject linked = request == 14 ? pendingLinkedVideo : null;
+        if (request == 14) pendingLinkedVideo = null;
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         long epoch = GateSession.epoch();
         switch (request) {
+            case 15:
+                if (isPlay) files.execute(() -> exportSearchSources(epoch, uri));
+                break;
+            case 14:
             case 10:
                 io.execute(
                         () -> {
                             try {
                                 GateSession.requireOpen(epoch);
-                                String title = jobs.audioTitle(uri);
+                                if (request == 14 && linked == null)
+                                    throw new IOException(I18n.t("Выберите ссылку и файл ещё раз"));
+                                String title = linked == null ? jobs.audioTitle(uri) : "";
                                 GateSession.requireOpen(epoch);
                                 if (destroyed) return;
-                                selection = jobs.importAudio(uri, title);
+                                selection = linked == null ? jobs.importAudio(uri, title)
+                                        : jobs.video(linked, uri).getString("id");
                                 emit("open", object("id", selection, "imported", true));
                             } catch (Exception e) {
                                 error(e);
@@ -1062,6 +1087,24 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                             }
                         });
                 break;
+        }
+    }
+
+    private void exportSearchSources(long epoch, Uri uri) {
+        try {
+            GateSession.requireOpen(epoch);
+            try (InputStream input = getAssets().open("search/search-source.zip");
+                    OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+                if (output == null) throw new IOException(I18n.t("Не удалось открыть файл"));
+                byte[] buffer = new byte[65536];
+                for (int n; (n = input.read(buffer)) != -1; ) {
+                    GateSession.requireOpen(epoch);
+                    output.write(buffer, 0, n);
+                }
+            }
+            emit("toast", object("message", I18n.t("Файл сохранён")));
+        } catch (Exception e) {
+            error(e);
         }
     }
 
@@ -1152,7 +1195,6 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     }
 
     private void consumeSharedLink() {
-        if (isPlay) return;
         if (!ready || !GateSession.isOpen()) return;
         Intent intent = getIntent();
         if (!Intent.ACTION_SEND.equals(intent.getAction())) return;

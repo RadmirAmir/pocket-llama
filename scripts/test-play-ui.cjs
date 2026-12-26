@@ -34,6 +34,7 @@ async function open(browser, language, screen) {
       };
       window.actions = [];
       if (screen === 'chat') {
+        window.consent = [];
         window.Pocket = {
           ...common,
           ready() {
@@ -41,6 +42,9 @@ async function open(browser, language, screen) {
             window.PocketEvents({ type: 'state', data: { ready: true, model: 'Local.gguf' } });
           },
           save() {},
+          setWebSearch(enabled) {
+            window.consent.push(enabled);
+          },
           send(id, body) {
             window.actions.push({ id, web: JSON.parse(body).web });
           },
@@ -80,13 +84,15 @@ async function open(browser, language, screen) {
           if (action === 'snapshot')
             value = args.library ? { library: { items: [item] } } : args.id ? { meeting: item } : {};
           if (action === 'detail') value = item;
+          if (action === 'videoRoute') value = { download: new URL(args.url).hostname === 'media.example' };
+          if (action === 'importVideo') value = { id: item.id };
           if (action === 'turns') value = { id: item.id, turns: [], total: 0, offset: 0, query: '' };
           if (action === 'config' || action === 'saveConfig') {
             if (action === 'saveConfig') Object.assign(config, args);
             value = {
               isPlay: true, config: { ...config }, models: [{ name: config.modelName, bytes: 1e9 }],
               projectors: [], backends: ['cpu'], availableBytes: 3e9, totalBytes: 8e9,
-              appearance: common.appearance(), version: '4.1.1', status: 'Модель остановлена'
+              appearance: common.appearance(), version: '4.1.2', status: 'Модель остановлена'
             };
           }
           window.StudioEvents({ type: 'reply', data: { request, value } });
@@ -104,12 +110,20 @@ async function chat(browser, language, report) {
   const { page, errors } = await open(browser, language, 'chat');
   const intro = await page.locator('.intro').innerText();
   assert.match(intro, language === 'en' ? /model runs on your phone/i : /модель работает на телефоне/i);
-  assert.doesNotMatch(intro, /web search|интернет-поиск/i);
+  assert.match(intro, language === 'en' ? /web search is optional/i : /интернет-поиск включается отдельно/i);
   await page.locator('#tools').click();
   await page.locator('#ragEnabled').waitFor();
-  assert(await page.locator('#webEnabled').isHidden(), 'Play hides the web switch');
-  assert(await page.locator('#webDescription').isHidden());
-  assert.doesNotMatch(await page.locator('#toolsPanel').innerText(), /web search|интернет-поиск|Перед включением Pocket|SearXNG/i);
+  const webSwitch = page.locator('#webEnabled');
+  assert(await webSwitch.isVisible(), 'Play offers optional web search');
+  assert(!(await webSwitch.isChecked()), 'Play search defaults to off');
+  const disclosure = page.locator('#webDescription');
+  assert(await disclosure.isVisible());
+  const providers = await disclosure.innerText();
+  for (const name of ['Wiby', 'GDELT', 'IP', 'Algolia', language === 'en' ? 'Wikipedia' : 'Википеди'])
+    assert(providers.includes(name), 'Missing disclosure for ' + name);
+  assert.doesNotMatch(providers, /Bing|Google News|Google Новост/i);
+  assert.match(await page.locator('#toolsPanel').innerText(), /SearXNG/i);
+  assert.deepEqual(await page.evaluate(() => window.consent), []);
   await page.locator('#closeTools').click();
   assert(await page.locator('#webBadge').isHidden());
   await page.locator('#input').fill('Local QA');
@@ -122,6 +136,24 @@ async function chat(browser, language, report) {
   }, id);
   await page.getByRole('button', { name: report, exact: true }).click();
   assert.deepEqual(await page.evaluate(() => window.actions.at(-1)), { report: [id] });
+  await page.locator('#tools').click();
+  await webSwitch.click();
+  assert(!(await webSwitch.isChecked()), 'Wait for native consent before enabling web requests');
+  assert.deepEqual(await page.evaluate(() => window.consent), [true]);
+  await page.evaluate(() => window.PocketEvents({ type: 'webState', data: { enabled: false } }));
+  assert(!(await webSwitch.isChecked()), 'Declining leaves web search off');
+  await webSwitch.click();
+  assert.deepEqual(await page.evaluate(() => window.consent), [true, true]);
+  await page.evaluate(() => window.PocketEvents({ type: 'webState', data: { enabled: true } }));
+  assert(await webSwitch.isChecked());
+  assert(await page.locator('#webBadge').isVisible());
+  await page.locator('#closeTools').click();
+  await page.locator('#input').fill('Web QA');
+  await page.locator('#send').click();
+  assert.equal(await page.evaluate(() => window.actions.at(-1).web), true);
+  await page.evaluate(() => window.PocketEvents({ type: 'lock' }));
+  assert(!(await webSwitch.isChecked()), 'Lock clears search consent');
+  assert(await page.locator('#webBadge').isHidden());
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -129,7 +161,7 @@ async function chat(browser, language, report) {
 async function studio(browser, language, report) {
   const { page, errors } = await open(browser, language, 'studio');
   await page.locator('body.google-play #openSpeech').waitFor();
-  assert(await page.locator('#importVideo').isHidden(), 'Play hides video import');
+  assert(await page.locator('#importVideo').isVisible(), 'Play offers video import');
   await page.locator('#navSettings').click();
   await page.locator('.advanced-toggle').click();
   await page.locator('#advancedFields [data-key="threads"]').fill('3');
@@ -142,6 +174,9 @@ async function studio(browser, language, report) {
   const privacy = language === 'en' ? 'Privacy policy' : 'Политика конфиденциальности';
   await page.getByRole('button', { name: privacy, exact: true }).click();
   assert.deepEqual(await page.evaluate(() => window.actions.at(-1)), { action: 'privacy', args: {} });
+  const source = language === 'en' ? 'SearXNG source code (ZIP)' : 'Исходники SearXNG (ZIP)';
+  await page.getByRole('button', { name: source, exact: true }).click();
+  assert.deepEqual(await page.evaluate(() => window.actions.at(-1)), { action: 'searchSources', args: {} });
   await page.locator('#navLibrary').click();
   await page.locator('#openSpeech').click();
   const disclosure = page.locator('#syntheticSpeech');
@@ -160,6 +195,64 @@ async function studio(browser, language, report) {
   await page.close();
 }
 
+async function video(browser, language, shared) {
+  const { page, errors } = await open(browser, language, 'studio');
+  await page.locator('body.google-play #importVideo').waitFor();
+  const url = shared ? 'https://youtu.be/example?t=123' : 'https://media.example/lecture?part=2';
+  if (shared) {
+    await page.evaluate((url) => window.StudioEvents({ type: 'videoLink', data: { url } }), url);
+  } else {
+    await page.locator('#importVideo').click();
+  }
+  const input = page.locator('input#videoUrl');
+  const rights = page.locator('input#videoRights');
+  const download = page.locator('button#downloadVideo');
+  const file = page.locator('button#linkVideoFile');
+  await page.locator('#videoAutoSummary:not(:disabled)').waitFor();
+  assert.equal(await input.inputValue(), shared ? url : '');
+  assert(await rights.isVisible());
+  assert(!(await rights.isChecked()), 'Importing a link must not assume authorization');
+  const disclosure = await page.locator('label:has(#videoRights)').innerText();
+  assert.match(disclosure, language === 'en' ? /creator and the service/i : /автора и сервиса/i);
+  assert.match(disclosure, /CDN.*IP/);
+  if (!shared) {
+    await input.fill('https://media.example/lecture?part=1');
+    await rights.check();
+    await input.fill(url);
+    assert(!(await rights.isChecked()), 'Changing the URL resets the permission');
+  }
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Video form fits screen');
+  const videoActions = () => page.evaluate(() =>
+    window.actions.filter((a) => ['videoRoute', 'importVideo', 'linkVideoFile'].includes(a.action))
+  );
+  for (const button of [download, file]) {
+    assert(await button.isVisible());
+    assert(await button.isDisabled(), 'Both import methods require explicit permission');
+  }
+  assert.deepEqual(await videoActions(), [], 'Sharing a link alone triggers no action');
+  await rights.check();
+  await download.click();
+  if (shared) {
+    const issue = page.locator('.video-inline-error');
+    await issue.waitFor();
+    assert.match(await issue.innerText(), language === 'en' ? /file.*timestamps/i : /файл.*таймкоды/i);
+    assert.deepEqual(await videoActions(), [{ action: 'videoRoute', args: { url } }]);
+    await file.click();
+  }
+  await page.locator('#sheetOverlay').waitFor({ state: 'hidden' });
+  const calls = await videoActions();
+  assert.equal(calls.length, 2);
+  const [route, { action, args }] = calls;
+  assert.deepEqual(route, { action: 'videoRoute', args: { url } });
+  assert.equal(action, shared ? 'linkVideoFile' : 'importVideo');
+  assert.equal(args.url, url);
+  assert.equal(args.authorized, true);
+  assert.equal(args.summarize, true);
+  assert.equal(args.diarize, false);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch({
     headless: true,
@@ -171,7 +264,9 @@ async function studio(browser, language, report) {
       const report = language === 'ru' ? 'Сообщить о проблеме' : 'Report an issue';
       await chat(browser, language, report);
       await studio(browser, language, report);
-      console.log('PASS: Play ' + language + ' chat, settings, privacy, speech and summary report actions');
+      await video(browser, language, false);
+      await video(browser, language, true);
+      console.log('PASS: Play 4.1.2 ' + language + ' search consent, sources, video routes, settings, privacy and reports');
     }
   } finally {
     await browser.close();
