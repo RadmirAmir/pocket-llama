@@ -330,7 +330,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
         return meeting(
                 id,
                 "SELECT id,title,created,samples,state,detail,progress,summary,summary_key,"
-                    + "diarize,expected,vad_done,speakers_done,asr_done,asr_engine,asr_language,diarization_engine,video_platform,video_url<>''"
+                    + "diarize,expected,vad_done,speakers_done,asr_done,asr_engine,asr_language,diarization_engine,video_platform,video_stage,video_url<>''"
                     + " AS video,source_uri<>'' AS imported,(SELECT count(*) FROM turns WHERE"
                     + " mid=m.id) AS turnCount,asr_done=0 AND EXISTS(SELECT 1 FROM parts WHERE"
                     + " mid=m.id) AS hasParts,state='interrupted' AND EXISTS(SELECT 1 FROM notes"
@@ -499,9 +499,13 @@ public final class VoiceStore extends SQLiteOpenHelper {
     }
 
     public void videoReady(String id, long samples) {
+        videoReady(id, samples, "");
+    }
+
+    public void videoReady(String id, long samples, String mp4Status) {
         ContentValues values = new ContentValues();
         values.put("samples", samples);
-        values.put("video_stage", "ready");
+        values.put("video_stage", "ready" + mp4Status);
         values.put("state", "ready");
         values.put("detail", "Аудио сохранено. Переходим к распознаванию речи.");
         values.put("progress", 0);
@@ -1080,6 +1084,8 @@ public final class VoiceStore extends SQLiteOpenHelper {
         File media = dev.pocketllama.video.VideoImportService.media(c, id);
         media.delete();
         new File(media.getParentFile(), media.getName() + ".part").delete();
+        new File(media.getParentFile(), media.getName() + ".video").delete();
+        new File(media.getParentFile(), media.getName() + ".video.part").delete();
     }
 
     public void recover(Context c, boolean workerAlive) throws Exception {

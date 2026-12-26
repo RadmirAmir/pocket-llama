@@ -87,7 +87,10 @@ async function open(browser, language, screen) {
           if (action === 'snapshot')
             value = args.library ? { library: { items: [item] } } : args.id ? { meeting: item } : {};
           if (action === 'detail') value = item;
-          if (action === 'videoRoute') value = { download: new URL(args.url).hostname === 'media.example' };
+          if (action === 'videoRoute') {
+            const host = new URL(args.url).hostname;
+            value = { download: host === 'media.example' || (window.personalVideo === true && host === 'youtu.be') };
+          }
           if (action === 'importVideo') value = { id: item.id };
           if (action === 'turns') value = { id: item.id, turns: [], total: 0, offset: 0, query: '' };
           if (action === 'config' || action === 'saveConfig') {
@@ -122,18 +125,19 @@ async function chat(browser, language, report) {
   const disclosure = page.locator('#webDescription');
   assert(await disclosure.isVisible());
   const providers = await disclosure.innerText();
-  for (const name of ['Exa', 'Parallel', 'Wiby', 'GDELT', 'IP', 'Algolia', language === 'en' ? 'Wikipedia' : 'Википеди'])
+  for (const name of ['Exa', 'ReaderFunded', 'Wiby', 'GDELT', 'IP', 'Algolia', language === 'en' ? 'Wikipedia' : 'Википеди'])
     assert(providers.includes(name), 'Missing disclosure for ' + name);
   assert.match(providers, language === 'en'
-    ? /Web and news.*Exa first.*fails.*rate limit.*no results.*automatically sends the same query to Parallel \(MCP\).*Wiby/
-    : /сайтам и новостям сначала получает Exa.*сбое.*лимита.*пустом ответе.*автоматически отправляет тот же запрос в Parallel \(MCP\).*Wiby/);
+    ? /Web and news.*Exa first.*fails.*rate limit.*no usable results.*automatically sends a query to ReaderFunded/
+    : /сайтам и новостям сначала получает Exa.*сбое.*лимита.*отсутствии подходящих результатов.*автоматически отправляет запрос в ReaderFunded/);
   assert.match(providers, language === 'en'
-    ? /Exa and Parallel.*train models.*personal data/
-    : /Exa и Parallel.*обучения моделей.*личными данными/);
+    ? /only reader-supported sites.*Wiby.*Wikipedia.*GDELT.*Hacker News via Algolia.*Wikipedia feed.*only the date and language/
+    : /только на сайтах, которые финансируют читатели.*Wiby.*Википедия.*GDELT.*Hacker News через Algolia.*лента Википедии.*только дата и язык/);
   assert.match(providers, language === 'en'
-    ? /free testing without a key.*limits.*paid agreement with Parallel.*only for this session/
-    : /Без ключа Parallel.*бесплатного тестирования с лимитами.*платный договор с Parallel.*только до конца сеанса/);
-  assert.doesNotMatch(providers, /DuckDuckGo|Bing|Google News|Google Новост/i);
+    ? /Exa may use queries to train models.*ReaderFunded logs the query.*User-Agent.*personal data/
+    : /Exa может обучать модели на запросах.*ReaderFunded записывает запрос.*User-Agent.*личными данными/);
+  assert.doesNotMatch(providers, /Parallel|DuckDuckGo|Bing|Google News|Google Новост|API key|ключ API/i);
+  assert.equal(await page.locator('#toolsPanel input[type=password]').count(), 0);
   assert.match(await page.locator('#toolsPanel').innerText(), /SearXNG/i);
   assert.deepEqual(await page.evaluate(() => window.consent), []);
   await page.locator('#closeTools').click();
@@ -175,40 +179,53 @@ async function chat(browser, language, report) {
         window.PocketEvents({ type: 'failed', data: { id, message: 'No results' } });
       }
     }, { queries: [query], sources, failedEngines });
-    assert.equal(await page.getByRole('button', { name: /DuckDuckGo/ }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: /DuckDuckGo|Parallel/ }).count(), 0);
     return page.locator('.web-sources').last();
   }
-  const parallel = { citation: 'W1', engine: 'pocket parallel', url: 'https://example.org/one', title: 'First' };
+  const reader = { citation: 'W1', engine: 'pocket readerfunded', url: 'https://example.org/one', title: 'First' };
   const other = { citation: 'W2', url: 'https://example.org/two', title: 'Second' };
-  const fallback = await search([parallel], ['pocket exa']);
-  assert.match(await fallback.locator('summary').innerText(), /Parallel \(1\)/);
+  const fallback = await search([reader], ['pocket exa']);
+  const credit = { name: 'ReaderFunded', exact: true };
+  assert.match(await fallback.locator('summary').innerText(), /ReaderFunded \(1\)/);
+  assert(await page.getByRole('button', credit).isVisible(), 'Credit stays visible with sources collapsed');
+  assert(!await page.evaluate(() => window.actions.some(a => a.url)));
+  await page.getByRole('button', credit).click();
+  assert.deepEqual(await page.evaluate(() => window.actions.at(-1)), { url: 'https://readerfunded.com/' });
   await fallback.locator('summary').click();
+  await fallback.locator('.web-credits').getByRole('button', credit).waitFor();
+  assert.equal(await page.getByRole('button', credit).count(), 1);
   assert((await fallback.innerText()).includes(query));
   assert.match(await fallback.locator('.knowledge-hint').last().innerText(), /Exa/);
-  assert.doesNotMatch(await fallback.innerText(), /pocket exa|pocket parallel|DuckDuckGo/);
-  const mixed = await search([parallel, other], []);
-  assert.doesNotMatch(await mixed.locator('summary').innerText(), /Parallel/);
+  assert.doesNotMatch(await fallback.innerText(), /pocket exa|pocket readerfunded|Parallel|DuckDuckGo/);
+  await fallback.locator('summary').click();
+  await page.getByRole('button', credit).waitFor();
+  const mixed = await search([reader, other], []);
+  assert.doesNotMatch(await mixed.locator('summary').innerText(), /ReaderFunded/);
+  assert.equal(await page.getByRole('button', credit).count(), 2);
   await mixed.locator('summary').click();
-  assert.match(await mixed.locator('.rag-source').first().innerText(), /Parallel/);
-  assert.doesNotMatch(await mixed.locator('.rag-source').last().innerText(), /Parallel/);
-  const unavailable = await search([other], ['pocket exa', 'pocket parallel']);
-  assert.doesNotMatch(await unavailable.locator('summary').innerText(), /Parallel/);
+  await mixed.locator('.web-credits').getByRole('button', credit).waitFor();
+  assert.match(await mixed.locator('.rag-source').first().innerText(), /ReaderFunded/);
+  assert.doesNotMatch(await mixed.locator('.rag-source').last().innerText(), /ReaderFunded/);
+  const unavailable = await search([other], ['pocket exa', 'pocket readerfunded']);
+  assert.doesNotMatch(await unavailable.locator('summary').innerText(), /ReaderFunded/);
   await unavailable.locator('summary').click();
-  assert.match(await unavailable.locator('.knowledge-hint').last().innerText(), /Exa, Parallel/);
-  assert.doesNotMatch(await unavailable.locator('.rag-source').innerText(), /Parallel/);
-  const legacy = await search([{ ...parallel, engine: 'duckduckgo' }], []);
-  assert.match(await legacy.locator('summary').innerText(), /DuckDuckGo/);
-  await legacy.locator('summary').click();
-  assert.equal(await legacy.getByRole('button', { name: /DuckDuckGo/ }).count(), 0);
+  assert.match(await unavailable.locator('.knowledge-hint').last().innerText(), /Exa, ReaderFunded/);
+  assert.doesNotMatch(await unavailable.locator('.rag-source').innerText(), /ReaderFunded/);
+  for (const [engine, label] of [['duckduckgo', 'DuckDuckGo'], ['pocket parallel', 'Parallel']]) {
+    const legacy = await search([{ ...reader, engine }], []);
+    assert((await legacy.locator('summary').innerText()).includes(label));
+    await legacy.locator('summary').click();
+    assert.equal(await legacy.getByRole('button', { name: label }).count(), 0);
+  }
   const empty = await search([], []);
   assert.equal(await empty.locator('button, a').count(), 0, 'An empty search never offers a browser retry');
-  assert(!await page.evaluate(() => window.actions.some(a => a.url)));
+  assert.equal(await page.evaluate(() => window.actions.filter(a => a.url).length), 1);
   const first = page.locator('.web-sources').first();
   if (!await first.locator('.rag-source button').isVisible()) await first.locator('summary').click();
   await first.locator('.rag-source button').click();
-  await first.getByRole('button', { name: 'Parallel', exact: true }).click();
+  await first.getByRole('button', credit).click();
   assert.deepEqual(await page.evaluate(() => window.actions.filter(a => a.url)), [
-    { url: parallel.url }, { url: 'https://parallel.ai/mcp' }
+    { url: 'https://readerfunded.com/' }, { url: reader.url }, { url: 'https://readerfunded.com/' }
   ]);
   await page.evaluate(() => window.PocketEvents({ type: 'lock' }));
   assert(!(await webSwitch.isChecked()), 'Lock clears search consent');
@@ -254,10 +271,14 @@ async function studio(browser, language, report) {
   await page.close();
 }
 
-async function video(browser, language, shared) {
+async function video(browser, language, shared, personal = false) {
   const { page, errors } = await open(browser, language, 'studio');
   await page.locator('body.google-play #importVideo').waitFor();
-  const url = shared ? 'https://youtu.be/example?t=123' : 'https://media.example/lecture?part=2';
+  const url = shared ? 'https://youtu.be/aBc-3_dE456?t=123' : 'https://media.example/lecture?part=2';
+  if (personal) await page.evaluate(() => {
+    window.personalVideo = true;
+    window.StudioEvents({ type: 'boot', data: { isPlay: true, personalVideo: true, reporting: true } });
+  });
   if (shared) {
     await page.evaluate((url) => window.StudioEvents({ type: 'videoLink', data: { url } }), url);
   } else {
@@ -269,8 +290,21 @@ async function video(browser, language, shared) {
   const file = page.locator('button#linkVideoFile');
   await page.locator('#videoAutoSummary:not(:disabled)').waitFor();
   assert.equal(await input.inputValue(), shared ? url : '');
+  const instructions = await page.locator('.video-form').innerText();
+  assert.equal(instructions.includes('YouTube Studio'), personal);
+  if (personal) assert.match(instructions, language === 'en' ? /download the audio and transcribe/ : /скачает звук и расшифрует/);
   assert(await rights.isVisible());
   assert(!(await rights.isChecked()), 'Importing a link must not assume authorization');
+  const saveMp4 = page.locator('#videoSaveMp4');
+  if (personal) {
+    assert(await saveMp4.isVisible());
+    assert(!(await saveMp4.isChecked()), 'Public MP4 export must be opt-in');
+    await saveMp4.check();
+    await input.fill('https://media.example/lecture');
+    assert(!(await saveMp4.isVisible()) && !(await saveMp4.isChecked()));
+    await input.fill(url);
+    await saveMp4.check();
+  } else assert.equal(await saveMp4.count(), 0);
   const disclosure = await page.locator('label:has(#videoRights)').innerText();
   assert.match(disclosure, language === 'en' ? /creator and the service/i : /автора и сервиса/i);
   assert.match(disclosure, /CDN.*IP/);
@@ -291,7 +325,7 @@ async function video(browser, language, shared) {
   assert.deepEqual(await videoActions(), [], 'Sharing a link alone triggers no action');
   await rights.check();
   await download.click();
-  if (shared) {
+  if (shared && !personal) {
     const issue = page.locator('.video-inline-error');
     await issue.waitFor();
     assert.match(await issue.innerText(), language === 'en' ? /file.*timestamps/i : /файл.*таймкоды/i);
@@ -303,9 +337,10 @@ async function video(browser, language, shared) {
   assert.equal(calls.length, 2);
   const [route, { action, args }] = calls;
   assert.deepEqual(route, { action: 'videoRoute', args: { url } });
-  assert.equal(action, shared ? 'linkVideoFile' : 'importVideo');
+  assert.equal(action, shared && !personal ? 'linkVideoFile' : 'importVideo');
   assert.equal(args.url, url);
   assert.equal(args.authorized, true);
+  assert.equal(args.saveMp4, personal ? true : undefined);
   assert.equal(args.summarize, true);
   assert.equal(args.diarize, false);
   assert.deepEqual(errors, []);
@@ -325,6 +360,7 @@ async function video(browser, language, shared) {
       await studio(browser, language, report);
       await video(browser, language, false);
       await video(browser, language, true);
+      await video(browser, language, true, true);
       console.log('PASS: Play 4.1.3 ' + language + ' search consent, sources, video routes, settings, privacy and reports');
     }
   } finally {

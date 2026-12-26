@@ -11,14 +11,17 @@ import java.util.zip.*;
 
 /** Bundled CPython/QuickJS. No runtime code downloads, pip, shell, or external app. */
 public final class VideoRuntime {
+    static final String PERSONAL_ASSET = "video/personal.py";
     private final File python, script, home, temporary, quickjs, launcher;
+    private final String personalUrl;
 
-    private VideoRuntime(Context c, File base) {
+    private VideoRuntime(Context c, File base, String personalUrl) {
         File libs = new File(c.getApplicationInfo().nativeLibraryDir);
         python = new File(libs, "libpython.so");
         quickjs = new File(libs, "libqjs.so");
         script = new File(base, "yt-dlp");
-        launcher = new File(base, "launcher.py");
+        this.personalUrl = personalUrl;
+        launcher = new File(base, personalUrl == null ? "launcher.py" : "personal.py");
         home = new File(base, "python/usr");
         temporary = new File(base, "tmp");
     }
@@ -29,10 +32,18 @@ public final class VideoRuntime {
         return prepare(context, () -> {});
     }
 
-    public static synchronized VideoRuntime prepare(Context context, RuntimeFiles.Check check)
+    public static VideoRuntime prepare(Context context, RuntimeFiles.Check check)
             throws Exception {
+        return prepare(context, check, null);
+    }
+
+    static synchronized VideoRuntime prepare(Context context, RuntimeFiles.Check check, String personalUrl)
+            throws Exception {
+        if (personalUrl != null && !personalUrl.matches("https://www[.]youtube[.]com/watch[?]v=[a-zA-Z0-9_-]{11}"))
+            throw new IOException("Invalid video URL");
         check.run();
         File base = new File(context.getNoBackupFilesDir(), "video-runtime-v1");
+        VideoRuntime runtime = new VideoRuntime(context, base, personalUrl);
         RuntimeFiles.directory(base);
         try (RandomAccessFile file = new RandomAccessFile(new File(base, "runtime.lock"), "rw");
                 java.nio.channels.FileLock held = file.getChannel().lock()) {
@@ -60,14 +71,22 @@ public final class VideoRuntime {
                 RuntimeFiles.refresh(
                         new File(base, "launcher.py"), RuntimeFiles.read(in, 128 * 1024));
             }
+            // Never select a stale adapter left by another APK. Recheck the signed asset on every job.
+            if (personalUrl != null) {
+                try (InputStream in = asset(context, PERSONAL_ASSET)) {
+                    RuntimeFiles.refresh(runtime.launcher, RuntimeFiles.read(in, 128 * 1024));
+                }
+            }
         }
         check.run();
-        VideoRuntime runtime = new VideoRuntime(context, base);
         RuntimeFiles.directory(runtime.temporary);
         return runtime;
     }
 
     public Process start(List<String> options) throws IOException {
+        int count = options.size();
+        if (personalUrl != null && (count < 2 || !"--".equals(options.get(count - 2))
+                || !personalUrl.equals(options.get(count - 1)))) throw new IOException("Invalid video URL");
         ArrayList<String> args =
                 new ArrayList<>(
                         Arrays.asList(
@@ -92,7 +111,7 @@ public final class VideoRuntime {
                                 "2",
                                 "--format",
                                 "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best"));
-        if (quickjs.isFile()) {
+        if (personalUrl == null && quickjs.isFile()) {
             args.add("--js-runtimes");
             args.add("quickjs:" + quickjs.getAbsolutePath());
         } else {

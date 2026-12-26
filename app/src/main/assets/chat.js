@@ -526,8 +526,10 @@
     return details;
   }
   function fallbackName(engine) {
+    if (engine === 'pocket readerfunded') return 'ReaderFunded';
+    // Preserve the labels of sources saved by earlier versions.
     if (engine === 'pocket parallel') return 'Parallel';
-    if (engine === 'duckduckgo') return 'DuckDuckGo'; // Older chats.
+    if (engine === 'duckduckgo') return 'DuckDuckGo';
     return '';
   }
   function webSourceCards(result, errorNote) {
@@ -541,10 +543,11 @@
       : _t('Интернет') + ' · ' + sources.length + _t(' источников');
     details.appendChild(node('summary', '', summary));
     if (playEdition && sources.length) {
-      var credits = node('div', 'web-credits');
+      var credits = node('div', 'web-credits'),
+        readerCredit;
       [
         ['Exa', 'https://exa.ai/mcp'],
-        ['Parallel', 'https://parallel.ai/mcp'],
+        ['ReaderFunded', 'https://readerfunded.com/'],
         ['Wiby', 'https://wiby.me/'],
         [_t('Википедия'), 'https://www.wikipedia.org/'],
         ['CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'],
@@ -554,6 +557,7 @@
         var link = node('button', 'source-open', provider[0]);
         link.disabled = busy;
         link.onclick = function () { bridge('openWebSource', provider[1]); };
+        if (provider[0] === 'ReaderFunded') readerCredit = link;
         credits.appendChild(link);
       });
       details.appendChild(credits);
@@ -606,6 +610,19 @@
       details.appendChild(
         node('p', 'knowledge-hint', _t('Часть источников не поместилась в контекст модели.'))
       );
+    // Keep one clickable credit with the answer even while the sources are collapsed.
+    if (readerCredit && sources.some(function (source) { return source.engine === 'pocket readerfunded'; })) {
+      var group = document.createDocumentFragment(),
+        attribution = node('div', 'web-credits');
+      group.appendChild(details);
+      group.appendChild(attribution);
+      attribution.appendChild(readerCredit);
+      details.addEventListener('toggle', function () {
+        if (details.open) credits.prepend(readerCredit);
+        else attribution.appendChild(readerCredit);
+      });
+      return group;
+    }
     return details;
   }
   function agentCards(agent) {
@@ -828,7 +845,7 @@
     }
     if (event.type === 'boot') {
       playEdition = data.isPlay === true;
-      if (playEdition) $('webDescription').textContent = _t('Запросы по сайтам и новостям сначала получает Exa. При сбое, исчерпании лимита или пустом ответе приложение автоматически отправляет тот же запрос в Parallel (MCP). Далее для сайтов доступны Wiby и Википедия, для новостей — GDELT, Hacker News через Algolia и лента Википедии без текста запроса. Сервисы видят ваш IP-адрес. Exa и Parallel могут использовать запросы для улучшения сервисов и обучения моделей. Не включайте поиск при работе с личными данными. Без ключа Parallel доступен для бесплатного тестирования с лимитами. Для коммерческого использования нужен платный договор с Parallel. Ключ можно ввести при включении поиска. Приложение хранит его только до конца сеанса. До трёх вызовов инструментов на ответ.');
+      if (playEdition) $('webDescription').textContent = _t('Запросы по сайтам и новостям сначала получает Exa. При сбое, исчерпании лимита или отсутствии подходящих результатов приложение автоматически отправляет запрос в ReaderFunded. Он ищет только на сайтах, которые финансируют читатели. Если и там нет результатов, по сайтам ищут Wiby и Википедия, а по новостям — сначала GDELT, затем Hacker News через Algolia и лента Википедии. Для ленты передаются только дата и язык. Сервисы видят ваш IP-адрес. Exa может обучать модели на запросах. ReaderFunded записывает запрос и строку User-Agent. Не включайте поиск при работе с личными данными. До трёх вызовов инструментов на ответ.');
       loaded = true;
       busy = false;
       currentId = null;

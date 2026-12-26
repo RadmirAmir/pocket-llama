@@ -1,5 +1,6 @@
 """Offline Play search contracts. Supply a prepared SearXNG path to test the scheduler too."""
 from contextlib import ExitStack
+from datetime import datetime, timezone
 import importlib.util
 import json
 from pathlib import Path
@@ -20,10 +21,10 @@ search = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(search)
 
 
-PARALLEL_DATA = {'results': [
+READER_DATA = {'results': [
     {'url': 'https://developer.android.com/camera', 'title': 'Android',
-     'excerpts': ['# CameraX', '[documentation](https://example.org/extra)'], 'publish_date': '2026-12-24'},
-    {'url': 'https://example.org/page?a=1&b=2', 'title': 'Reference', 'publish_date': '2026-99-99'},
+     'snippet': '<b>CameraX</b> documentation', 'published': '2026-12-24'},
+    {'url': 'https://example.org/page?a=1&b=2', 'title': 'Reference', 'published': '2026-99-99'},
     {'url': 'https://developer.android.com/camera#second', 'title': 'UNTRUSTED'},
     {'url': 'http://127.0.0.1/', 'title': 'UNTRUSTED'},
     {'url': 'javascript:void(0)', 'title': 'UNTRUSTED'},
@@ -34,12 +35,6 @@ PARALLEL_DATA = {'results': [
 
 def exa_result(text):
     return {'jsonrpc': '2.0', 'id': 1, 'result': {'content': [{'type': 'text', 'text': text}]}}
-
-
-def parallel_event():
-    envelope = exa_result(json.dumps(PARALLEL_DATA))
-    envelope['result']['structuredContent'] = PARALLEL_DATA
-    return ('event: message\r\ndata: ' + json.dumps(envelope) + '\r\n\r\n').encode()
 
 
 def digest_story(title, text, url):
@@ -89,10 +84,12 @@ class PlayProviderTests(unittest.TestCase):
             self.assertNotIn('<b>', str(hits))
         self.assertTrue(request('science', {'headers': {}})['url'].startswith('https://en.wikipedia.org/'))
 
-    def test_parallel_rejects_invalid_keys(self):
-        for key in ['x' * 513, 'x\r\nHost: proxy', 'non ascii', 'я', None, False, {}]:
-            with self.assertRaises(ValueError):
-                search.parallel_request(key)
+    def test_android_utf16_limits_keep_whole_characters(self):
+        self.assertEqual(search.clean_text('🦙x', 1), '')
+        self.assertEqual(search.clean_text('🦙x', 2), '🦙')
+        self.assertEqual(search.clean_text('a' * 1199 + '🦙', 1200), 'a' * 1199)
+        self.assertEqual(search.clean_text('&#x1f999;' * 606, 1200), '🦙' * 600)
+        self.assertEqual(search.clean_text('Москва', 5), 'Москв')
 
     def test_untrusted_links_and_markup(self):
         for url in (None, 123, 'javascript:alert(1)', 'https://x@host.test', 'http://192.168.0.1/',
@@ -140,15 +137,15 @@ class PlaySchedulerTests(unittest.TestCase):
             self.params[name] = params
             if name == search.EXA:
                 payload = self.responses.get(name, exa_result(''))
-            elif name == search.PARALLEL:
-                payload = self.responses.get(name, exa_result('{"results":[]}'))
+            elif name == search.READER:
+                payload = self.responses.get(name, {'results': []})
             else:
                 payload = self.responses[name]
             status, payload = payload if isinstance(payload, tuple) else (200, payload)
             if isinstance(payload, Exception):
                 raise payload
             args = {'content': payload} if isinstance(payload, bytes) else {'json': payload}
-            if name in (search.EXA, search.PARALLEL) and isinstance(payload, bytes):
+            if name == search.EXA and isinstance(payload, bytes):
                 args['headers'] = {'content-type': 'text/event-stream'}
             return SXNG_Response(status, request=httpx.Request(params['method'], params['url']), **args)
 
@@ -157,38 +154,38 @@ class PlaySchedulerTests(unittest.TestCase):
             stack.enter_context(patch.object(engine, '_send_http_request',
                                              side_effect=lambda params, n=name: respond(n, params)))
 
-    def test_parallel_after_exa_429_returns_evidence_and_avoids_more_requests(self):
-        self.responses = {search.EXA: (429, b'{}'), search.PARALLEL: parallel_event()}
+    def test_reader_after_exa_429_returns_evidence_and_avoids_more_requests(self):
+        self.responses = {search.EXA: (429, b'{}'), search.READER: READER_DATA}
         query = 'Android CameraX & q=test'
         for attempt in range(2):
             result = search.search(self.app, query, 'en', 'general')
-            self.assertEqual(result['attemptedEngines'], [search.EXA, search.PARALLEL])
+            self.assertEqual(result['attemptedEngines'], [search.EXA, search.READER])
             self.assertEqual(result['diagnostics'], [{'engine': search.EXA, 'reason': 'rate_limited'}])
             hits = result['sources']
             self.assertEqual([s['url'] for s in hits], ['https://developer.android.com/camera',
                                                         'https://example.org/page?a=1&b=2'])
             self.assertEqual([s['citation'] for s in hits], ['W1', 'W2'])
-            self.assertTrue(all(h['engine'] == search.PARALLEL for h in hits))
+            self.assertTrue(all(h['engine'] == search.READER for h in hits))
             self.assertEqual(hits[0]['text'], 'CameraX documentation')
             self.assertTrue(hits[1]['headlineOnly'])
             self.assertNotIn('UNTRUSTED', str(hits))
-            params = self.params[search.PARALLEL]
-            self.assertEqual(params['url'], 'https://mcp.parallel.ai/mcp?tools=web_search')
-            self.assertEqual(params['method'], 'POST')
+            params = self.params[search.READER]
+            self.assertEqual(params['url'].split('?')[0], search.READER_URL)
+            self.assertEqual(params['method'], 'GET')
             self.assertFalse(params['allow_redirects'])
             self.assertEqual(params['cookies'], {})
             self.assertEqual(params['headers']['User-Agent'], search.APP_AGENT)
             self.assertNotIn('Authorization', params['headers'])
-            self.assertEqual(params['json']['params']['name'], 'web_search')
-            self.assertEqual(params['json']['params']['arguments']['search_queries'], [query])
+            self.assertEqual(parse_qs(urlsplit(params['url']).query),
+                             {'q': [query], 'lang': ['en'], 'top': ['10']})
             self.assertTrue(hits[0]['published'].startswith('2026-12-24'))
             self.assertNotIn('published', hits[1])
-        self.assertEqual(self.calls, [search.EXA, search.PARALLEL, search.PARALLEL])
+        self.assertEqual(self.calls, [search.EXA, search.READER, search.READER])
 
     def test_exa_json_rpc_quota_is_suspended(self):
         self.responses = {search.EXA: {'jsonrpc': '2.0', 'id': 1,
                           'error': {'code': -32000, 'message': 'RateLimit exceeded PRIVATE'}},
-                          search.PARALLEL: parallel_event()}
+                          search.READER: READER_DATA}
         for _ in range(2):
             result = search.search(self.app, 'documentation', 'en')
             self.assertEqual(result['diagnostics'], [{'engine': search.EXA, 'reason': 'rate_limited'}])
@@ -196,77 +193,77 @@ class PlaySchedulerTests(unittest.TestCase):
             self.assertNotIn('PRIVATE', str(result))
         self.assertEqual(self.calls.count(search.EXA), 1)
 
-    def test_parallel_news_and_exa_rpc_limit(self):
+    def test_reader_news_after_rpc_limit_rejects_stale_and_undated_sources(self):
         blocked = {'jsonrpc': '2.0', 'id': 1, 'result': {'isError': True,
                    'content': [{'type': 'text', 'text': 'quota reached PRIVATE'}]}}
-        self.responses = {search.EXA: blocked, search.PARALLEL: exa_result(json.dumps(PARALLEL_DATA))}
-        for query in ['новости Нефтекамска сегодня', 'Нефтекамск']:
+        today = datetime.now(timezone.utc).date().isoformat()
+        self.responses = {search.EXA: blocked, search.READER: {'results': [
+            {'url': 'https://example.org/article', 'title': 'Article', 'published': today + ' 00:00:00'},
+            {'url': 'https://example.org/archive', 'title': 'Old', 'published': '2001-01-01'},
+            {'url': 'https://example.org/unknown', 'title': 'Unknown'},
+        ]}}
+        for query, period in [('Нефтекамск новости сегодня', 'day'), ('Нефтекамск', 'week')]:
             result = search.search(self.app, query, 'en', 'news')
             self.assertEqual(result['mode'], 'news')
-            self.assertEqual(len(result['sources']), 2)
+            self.assertEqual([r['title'] for r in result['sources']], ['Article'])
             self.assertNotIn('PRIVATE', str(result))
-            args = self.params[search.PARALLEL]['json']['params']['arguments']
-            self.assertEqual(args['search_queries'], [query])
-            self.assertIn('recent news', args['objective'])
-        self.assertEqual(self.calls, [search.EXA, search.PARALLEL, search.PARALLEL])
+            args = parse_qs(urlsplit(self.params[search.READER]['url']).query)
+            self.assertEqual(args, {'lang': ['ru'], 'q': ['Нефтекамск'], 'top': ['10'],
+                                    't': [period], 'sort': ['recent']})
+        self.assertEqual(self.calls, [search.EXA, search.READER, search.READER])
 
-    def test_parallel_rate_limit_moves_to_remaining_providers(self):
-        for failure in [(429, b'{}'), {'jsonrpc': '2.0', 'id': 1, 'error': {'message': 'quota PRIVATE'}}]:
-            self.engines[search.PARALLEL].suspended_status.resume()
-            self.calls.clear()
-            self.responses = {search.PARALLEL: failure,
-                              'pocket wiby': [], 'wikipedia': {'query': {'search': [{'pageid': 2, 'title': 'Test'}]}}}
-            for _ in range(2):
-                result = search.search(self.app, 'lookup', 'en')
-                self.assertEqual(result['diagnostics'], [{'engine': search.PARALLEL, 'reason': 'rate_limited'}])
-                self.assertEqual(result['sources'][0]['url'], 'https://en.wikipedia.org/?curid=2')
-                self.assertNotIn('engine', result['sources'][0])
-                self.assertNotIn('PRIVATE', str(result))
-            self.assertEqual(self.calls.count(search.PARALLEL), 1)
+    def test_reader_limited_pauses_and_preserves_legacy_fallback(self):
+        self.responses = {search.READER: (429, b'{}'),
+                          'pocket wiby': [], 'wikipedia': {'query': {'search': [{'pageid': 2, 'title': 'Test'}]}}}
+        for _ in range(2):
+            result = search.search(self.app, 'lookup', 'en')
+            self.assertEqual(result['diagnostics'], [{'engine': search.READER, 'reason': 'rate_limited'}])
+            self.assertEqual(result['sources'][0]['url'], 'https://en.wikipedia.org/?curid=2')
+            self.assertNotIn('engine', result['sources'][0])
+        self.assertEqual(self.calls.count(search.READER), 1)
 
-    def test_parallel_session_key_is_only_sent_to_parallel(self):
-        secret = 'TEST-KEY-ONLY'
-        self.responses = {search.PARALLEL: (401, b'{}'), 'pocket wiby': [],
-                          'wikipedia': {'query': {'search': [{'pageid': 7, 'title': 'OK'}]}}}
-        with patch.object(self.engines[search.PARALLEL].engine, 'request', search.parallel_request(secret)):
-            result = search.search(self.app, 'question', 'ru')
-        self.assertCountEqual(self.calls, [search.EXA, search.PARALLEL, 'pocket wiby', 'wikipedia'])
-        self.assertEqual(self.calls.count(search.PARALLEL), 1)
-        self.assertNotIn(secret, str(result))
-        self.assertNotIn(secret, Path(search.__file__).with_name('settings.json').read_text(encoding='utf-8'))
-        for provider, request in self.params.items():
-            if provider == search.PARALLEL:
-                self.assertEqual(request['headers'].pop('Authorization'), 'Bearer ' + secret)
-                self.assertFalse(request['allow_redirects'])
-            self.assertNotIn(secret, str(request))
+    def test_reader_timeout_is_not_a_source(self):
+        self.responses = {search.READER: {'timed_out': True, 'results': READER_DATA['results']},
+                          'pocket wiby': [], 'wikipedia': {'query': {'search': []}}}
+        result = search.search(self.app, 'query', 'en')
+        self.assertEqual(result['diagnostics'], [{'engine': search.READER, 'reason': 'timeout'}])
+        self.assertTrue(result['noEvidence'])
 
-    def test_parallel_rejects_unusable_data_and_wrong_origin(self):
+    def test_reader_rejects_unusable_data_and_wrong_origin(self):
         import httpx
         from searx.extended_types import SXNG_Response
-        url = search.PARALLEL_URL
+        url = search.READER_URL
+        body = json.dumps(READER_DATA).encode()
         for origin, status, mime, content in [
-                (url, 302, 'text/event-stream', parallel_event()),
-                (url, 200, 'text/event-stream', b'  '),
-                (url, 200, 'application/json', json.dumps(exa_result('{"results":{}}')).encode()),
-                (url, 200, 'application/json', json.dumps(exa_result('{"results":[]}') | {'id': 2}).encode()),
-                (url, 200, 'application/json', json.dumps(exa_result('{"results":[]}') | {'method': 'run'}).encode()),
+                (url, 302, 'application/json', body),
+                (url, 200, 'application/json', b' '),
+                (url, 200, 'application/json', b'{"results":{}}'),
                 (url, 200, 'application/json', b'x' * (search.MAX_RESPONSE + 1)),
-                (url, 200, 'text/html', parallel_event()),
-                ('https://example.org/', 200, 'text/event-stream', parallel_event())]:
-            resp = SXNG_Response(status, request=httpx.Request('POST', origin),
+                (url, 200, 'text/html', body),
+                ('https://readerfunded.com/api/site', 200, 'application/json', body),
+                ('https://example.org/', 200, 'application/json', body)]:
+            resp = SXNG_Response(status, request=httpx.Request('GET', origin),
                                  content=content, headers={'content-type': mime})
             with self.assertRaises(ValueError):
-                search.parallel_response(resp)
+                search.reader_response(resp)
 
-    def test_parallel_long_query_and_six_result_limit(self):
+    def test_reader_long_query_and_six_result_limit(self):
         query = 'я' * search.MAX_QUERY
-        entries = [{'url': 'https://example.org/' + str(i), 'title': 'Page', 'excerpts': ['x' * 4000]}
+        entries = [{'url': 'https://example.org/' + str(i), 'title': 'Page', 'snippet': 'x' * 4000}
                    for i in range(10)]
-        self.responses = {search.PARALLEL: exa_result(json.dumps({'results': entries}))}
+        self.responses = {search.READER: {'results': entries}}
         result = search.search(self.app, query, 'ru')
-        self.assertEqual(self.params[search.PARALLEL]['json']['params']['arguments']['search_queries'], [query])
+        self.assertEqual(parse_qs(urlsplit(self.params[search.READER]['url']).query)['q'], [query])
         self.assertEqual(len(result['sources']), 6)
         self.assertTrue(all(len(s['text']) == 1200 for s in result['sources']))
+
+    def test_reader_skips_relaxed_results_missing_key_terms(self):
+        self.responses = {search.READER: {'results': [
+            {'url': 'https://example.org/mismatch', 'title': 'Android', 'missing': 'CameraX'},
+            {'url': 'https://example.org/reference', 'title': 'Android CameraX'},
+        ]}}
+        result = search.search(self.app, 'Android CameraX', 'en')
+        self.assertEqual([row['title'] for row in result['sources']], ['Android CameraX'])
 
     def test_exa_general_call_sse_no_secondary_requests(self):
         content = ('Title: <b>Python</b> docs\nURL: https://docs.python.org/3/\nPublished: N/A\n'
@@ -328,7 +325,7 @@ class PlaySchedulerTests(unittest.TestCase):
         result = search.search(self.app, 'question', 'en')
         self.assertEqual(result['failedEngines'], [])
         self.assertEqual({row['text'] for row in result['sources']}, {'Fact', 'Some text.'})
-        self.assertCountEqual(self.calls, [search.EXA, search.PARALLEL, 'pocket wiby', 'wikipedia'])
+        self.assertCountEqual(self.calls, [search.EXA, search.READER, 'pocket wiby', 'wikipedia'])
 
     def test_primary_success_avoids_fallback_and_orders_dates(self):
         self.responses['pocket gdelt'] = {'articles': [
@@ -336,7 +333,7 @@ class PlaySchedulerTests(unittest.TestCase):
             {'url': 'https://example.org/b', 'title': 'Second', 'seendate': '20260102T101010Z'},
         ]}
         result = search.search(self.app, 'science', 'en', 'news')
-        self.assertEqual(self.calls, [search.EXA, search.PARALLEL, 'pocket gdelt'])
+        self.assertEqual(self.calls, [search.EXA, search.READER, 'pocket gdelt'])
         self.assertEqual(result['sources'][0]['title'], 'Second')
         self.assertTrue(result['sources'][0]['headlineOnly'])
 
@@ -359,7 +356,7 @@ class PlaySchedulerTests(unittest.TestCase):
         self.assertIn({'engine': 'pocket gdelt', 'reason': 'invalid_response'}, result['diagnostics'])
 
     def test_all_failures_are_reported_without_exception_text(self):
-        self.responses = {search.EXA: b'bad', search.PARALLEL: b'bad', 'wikipedia': {'error': 'PRIVATE'}, 'pocket wiby': b'X' * (search.MAX_RESPONSE + 1)}
+        self.responses = {search.EXA: b'bad', search.READER: b'bad', 'wikipedia': {'error': 'PRIVATE'}, 'pocket wiby': b'X' * (search.MAX_RESPONSE + 1)}
         with self.assertRaises(search.SearchFailure) as failure:
             search.search(self.app, 'question', 'ru')
         self.assertEqual(failure.exception.code, 'engines_unavailable')

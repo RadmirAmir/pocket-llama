@@ -64,7 +64,13 @@
         );
       show('meetingMeta', true);
       show('videoSource', m.video);
-      if (m.video) text($('videoPlatform'), m.video_platform || t('Видео по ссылке'));
+      if (m.video) {
+        const platform = m.video_platform;
+        text($('videoPlatform'), m.video_stage === 'ready_saved'
+          ? t('YouTube · MP4 в папке «Загрузки/Pocket Llama»')
+          : m.video_stage === 'ready_failed' ? t('YouTube · MP4 не сохранён, звук загружен')
+          : platform || t('Видео по ссылке'));
+      }
       updateJob(m);
     }
     function heading(m, warning, problem) {

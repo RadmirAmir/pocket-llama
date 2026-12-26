@@ -2,7 +2,7 @@
   "sourceInputs": {
     "search-runtime.lock.json": "68a23eb3ebb3d784695e4c82b0913a1d7fc02eb53898b7b8d3563fab59b6bc6b",
     "scripts/prepare-search.py": "35af3a00cc10707bb8fdfdc4e9f60dd14edaea27dcffc307c67f4c4c675175b4",
-    "app/src/main/assets/search/server.py": "042857772b66e4fc607e55debce39d23ccb9488e9156c06ba417b1bd9d2c0b0d",
+    "app/src/main/assets/search/server.py": "bab63ad4062f5dee971e72eba139e0675113f247ae8777b5402010dfa9f75b45",
     "notices/SearXNG-AGPL-3.0.txt": "57c8ff33c9c0cfc3ef00e650a1cc910d7ee479a8bc509f6c9209a7c2a11399d6"
   },
   "androidPythonAarSha256": "579b5fb480892b1abc2b218c2089699d52759cc8d7ba256bf876453f0365faef",

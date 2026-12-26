@@ -26,11 +26,17 @@ public final class VideoDownloader {
             "%(.{_type,playlist_index,playlist_id,playlist_count,title,extractor_key,duration,live_status,is_live,is_upcoming,filesize,filesize_approx})j";
     private static final int MAX_METADATA = 256 * 1024;
     private final VideoRuntime runtime;
+    private final boolean videoTrack;
     private volatile Transfer active;
     private volatile boolean cancelled;
 
     public VideoDownloader(VideoRuntime runtime) {
+        this(runtime, false);
+    }
+
+    VideoDownloader(VideoRuntime runtime, boolean videoTrack) {
         this.runtime = runtime;
+        this.videoTrack = videoTrack;
     }
 
     /** Safe to call from the service's main thread, including during process creation. */
@@ -63,6 +69,10 @@ public final class VideoDownloader {
 
         Transfer(List<String> args, long seconds) throws Exception {
             checkCancelled();
+            if (videoTrack) {
+                args = new ArrayList<>(args);
+                args.add(0, "--pocket-video-track");
+            }
             process = runtime.start(args);
             try {
                 errors = new Errors(process.getErrorStream());
@@ -275,6 +285,10 @@ public final class VideoDownloader {
                 raw = text.toString();
             }
             String value = raw.toLowerCase(Locale.ROOT);
+            if (value.contains("pocket_youtube_unavailable"))
+                return new IOException("YouTube требует вход или ограничил загрузку. Привяжите разрешённый файл. Свой ролик можно скачать в YouTube Studio.");
+            if (value.contains("pocket_video_network"))
+                return new IOException("Не удалось загрузить аудио. Проверьте подключение к интернету и повторите попытку.");
             if (value.contains("pocket_video_file_required")) return new IOException(FILE_REQUIRED);
             if (value.contains("pocket_video_limit"))
                 return new IOException("Импорт ограничен шестью часами и 512 МБ");

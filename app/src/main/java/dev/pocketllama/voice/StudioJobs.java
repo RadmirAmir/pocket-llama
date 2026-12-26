@@ -13,7 +13,7 @@ import dev.pocketllama.InferenceService;
 import dev.pocketllama.models.ModelDownloadService;
 import dev.pocketllama.photo.PhotoStore;
 import dev.pocketllama.rag.RagManager;
-import dev.pocketllama.video.PlayVideoPolicy;
+import dev.pocketllama.video.PersonalVideo;
 import dev.pocketllama.video.VideoImportService;
 import dev.pocketllama.video.VideoUrl;
 
@@ -116,8 +116,11 @@ final class StudioJobs {
         boolean play = dev.pocketllama.DistributionConfig.isPlay(context);
         if (play && !Boolean.TRUE.equals(a.opt("authorized")))
             throw new IOException(I18n.t("Подтвердите право на импорт"));
-        if (local == null && play && !PlayVideoPolicy.canDownload(url))
-            throw new IOException(I18n.t("Нужна разрешённая прямая ссылка на медиа. Можно выбрать свой файл."));
+        if (local == null && play) {
+            url = PersonalVideo.downloadUrl(context, url);
+            if (url == null)
+                throw new IOException(I18n.t("Нужна разрешённая прямая ссылка на медиа. Можно выбрать свой файл."));
+        }
         boolean automatic = a.optBoolean("summarize", true);
         boolean highlights = a.optBoolean(SummaryService.HIGHLIGHTS);
         if (automatic && !highlights && config.load().modelName.isEmpty())
@@ -132,7 +135,9 @@ final class StudioJobs {
         ContentValues values = new ContentValues();
         values.put("video_url", url);
         values.put("video_platform", VideoUrl.host(url));
-        values.put("video_stage", local == null ? "queued" : "ready");
+        boolean saveVideo = local == null && play && Boolean.TRUE.equals(a.opt("saveMp4"))
+                && VideoUrl.youtube(url) != null && PersonalVideo.available(context);
+        values.put("video_stage", local != null ? "ready" : saveVideo ? "queued_mp4" : "queued");
         if (local == null) {
             if (play) values.put("video_authorized", 1);
         } else {

@@ -103,7 +103,9 @@ python3 tests/test_play_search_sources.py
 For a separate live test, run `python3 scripts/test-play-search.py`. Add
 `--broad-web` to test ordinary websites and local news and require a
 non-Wikipedia source for each query. Use `--exa-rate-limit` to simulate an
-Exa limit and exercise the live fallback without exhausting an actual quota.
+Exa limit and exercise the live ReaderFunded fallback without exhausting
+an actual Exa quota. Check the next providers separately with simulated
+empty responses, errors and timeouts from ReaderFunded.
 Use public test queries only. Inspect the attempted providers, diagnostics
 and returned domains for both modes. A successful fallback can mask an
 unavailable provider.
@@ -118,22 +120,23 @@ See [connection limits](https://exa.ai/docs/get-started/exa-mcp),
 Exa may use queries and results to provide and improve its services.
 Keep personal information out of queries.
 
-If Exa fails, reaches a limit or returns no usable sources, SearXNG next
-calls `web_search` at `https://mcp.parallel.ai/mcp?tools=web_search` in
-either mode. Parallel receives the original query, a standard instruction,
-the current UTC date, IP address and app version. Both MCP calls use HTTPS
-POST. The adapter never invokes other MCP tools, opens a browser or fetches
-the result URLs separately.
+Exa is the only MCP call and uses HTTPS POST. If it fails, reaches a limit
+or returns no usable sources, SearXNG automatically sends an HTTPS GET to
+`https://readerfunded.com/api/search` in either mode. It passes the query
+as `q`, the preferred language as `lang` and `top=10`. For news it adds
+`sort=recent` and either `t=day` or `t=week`. Only for this news request,
+the adapter drops generic news words on the device if topic words remain.
 
-[Parallel MCP](https://parallel.ai/mcp) offers limited free access without
-a key. The Android app accepts an optional user key in its native dialog,
-keeps it in memory for the search session and clears it when search is
-disabled or the app locks. Only Parallel receives this key. Authenticated
-calls [may incur charges](https://docs.parallel.ai/integrations/mcp).
-Run host tests without credentials.
+[ReaderFunded search](https://readerfunded.com/api#credit) is free for
+any use with attribution. Show a clickable [ReaderFunded](https://readerfunded.com/)
+credit with its results. Search needs no registration, API key or individually
+negotiated agreement. The index covers only sites funded by their readers.
+ReaderFunded logs the query and the app's User-Agent. See its
+[API logging details](https://readerfunded.com/api#limits) and
+[privacy policy](https://readerfunded.com/privacy).
 
-If Parallel also fails or returns no usable results, the remaining
-providers depend on the mode.
+If ReaderFunded fails or returns no usable results, the remaining providers
+receive the original query according to the mode.
 
 * General web search queries Wiby and Wikipedia in parallel.
 * News search queries GDELT. If that also fails or returns no usable
@@ -142,13 +145,10 @@ providers depend on the mode.
   parallel. The feed request specifies date and language only. The adapter
   filters the selected stories by topic on the device.
 
-Review [Parallel privacy](https://parallel.ai/privacy-policy) and the
-[Customer Terms §§2 and 4](https://parallel.ai/customer-terms). Parallel
-may use inputs and outputs to improve services and train models. Free trial
-access alone does not establish commercial integration rights. Before
-release, verify that the agreement covers the intended use, end-user terms,
-output storage and redistribution. Disable any access the agreement does
-not cover.
+The first stage with usable results ends the lookup. ReaderFunded has an
+eight-second timeout and each other engine has five seconds, subject to a
+21-second limit for the entire lookup. The adapter never opens a browser
+or fetches the result URLs separately.
 
 ## Maintaining a Play build
 

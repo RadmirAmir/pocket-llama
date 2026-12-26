@@ -51,7 +51,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private StudioModels models;
     private StudioJobs jobs;
     private RecordingPlayer playback;
-    private boolean pendingBoot, reporting, isPlay = true;
+    private boolean pendingBoot, bootSent, reporting, personalVideo, isPlay = true;
     private Exception bootFailure;
     private JSONObject pendingLinkedVideo;
     private volatile RagManager embeddingTask;
@@ -102,6 +102,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private void initializeStores() {
         try {
             isPlay = DistributionConfig.isPlay(getApplicationContext());
+            personalVideo = isPlay && PersonalVideo.available(getApplicationContext());
             reporting = FeedbackReporter.available(getApplicationContext());
             ModelImporter.cleanInterruptedImports(getApplicationContext());
             store = new VoiceStore(this);
@@ -219,6 +220,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         reporting,
                         "isPlay",
                         isPlay,
+                        "personalVideo",
+                        personalVideo,
                         "screen",
                         intent.getStringExtra("screen"),
                         "knowledgeSource",
@@ -227,6 +230,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         intent.getLongExtra("sourceStart", 0),
                         "sourceSummary",
                         intent.getBooleanExtra("sourceSummary", false)));
+        bootSent = true;
         if (bootFailure != null) error(bootFailure);
         wakeMeters();
         consumeSharedLink();
@@ -475,7 +479,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 OcrModels.remove(this, id);
                 break;
             case "videoRoute":
-                return object("download", PlayVideoPolicy.canDownload(VideoUrl.parse(a.getString("url"))));
+                return object("download", PersonalVideo.downloadUrl(this, VideoUrl.parse(a.getString("url"))) != null);
             case "importVideo":
                 {
                     requireVisible();
@@ -1322,7 +1326,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     }
 
     private void consumeSharedLink() {
-        if (!ready || !GateSession.isOpen()) return;
+        // The sheet needs the build capabilities from boot, including on a cold share.
+        if (!bootSent || !visible()) return;
         Intent intent = getIntent();
         if (!Intent.ACTION_SEND.equals(intent.getAction())) return;
         CharSequence value = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);

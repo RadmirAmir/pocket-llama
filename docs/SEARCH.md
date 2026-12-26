@@ -14,18 +14,20 @@ first for **both general web questions and news**. It calls
 `web_search_exa` at `https://mcp.exa.ai/mcp?tools=web_search_exa`. A general
 query asks for relevant pages with an emphasis on primary sources and
 official sites. A news query asks for recent reporting and includes the
-current UTC date.
+current UTC date. Exa is the only MCP service the worker calls. It uses
+HTTPS POST and treats replies as untrusted data.
 
 If Exa fails, reaches a limit or returns no usable sources, SearXNG
-automatically tries [Parallel MCP](https://parallel.ai/mcp) in either mode.
-It calls `web_search` at `https://mcp.parallel.ai/mcp?tools=web_search`
-with the original query, a fixed search instruction and the current UTC
-date. Both MCP requests use HTTPS POST. The worker treats replies as
-untrusted data. It invokes no other MCP tools and never follows result
-links automatically.
+automatically tries [ReaderFunded](https://readerfunded.com/api) in either
+mode. Its index covers only sites supported by their readers. The worker
+sends an HTTPS GET to `https://readerfunded.com/api/search` with the query
+(`q`), preferred language (`lang`) and `top=10`. For news, it requests
+`sort=recent` and a day or week of results (`t=day` or `t=week`). For this
+request only, it removes generic news words on the phone if the remaining
+words still identify a topic.
 
-If Parallel also fails or has no usable results, the remaining
-providers depend on the mode.
+If ReaderFunded also fails or has no usable results, the next providers
+depend on the mode. They receive the original query where needed.
 
 - General search queries Wiby and Wikipedia in parallel.
 - News search queries GDELT first. If GDELT also fails or has no usable
@@ -38,15 +40,10 @@ The first stage with usable sources ends the lookup. Exa's free access has
 contains no provider API key. On IPv6 or proxied connections the fallback
 providers may handle every lookup.
 
-#### Optional Parallel key
-
-When enabling web search, leave the key field empty for Parallel's limited
-free trial or enter your own Parallel API key in the Android dialog. Only
-Parallel receives the key, and only if the lookup reaches that provider.
-Parallel [may charge your account](https://docs.parallel.ai/integrations/mcp)
-for each authenticated search. One answer can involve several searches.
-The app keeps the key in memory for the session and clears it when you
-turn off search, close the chat or lock the app. Keep credentials out of chat.
+[ReaderFunded's search terms](https://readerfunded.com/api#credit) allow
+free use for any purpose with attribution. Display a clickable link to
+[ReaderFunded](https://readerfunded.com/) with its results. No registration,
+API key or individually negotiated agreement is needed for this search.
 
 ### Community edition
 
@@ -74,7 +71,8 @@ is capped at six deduplicated passages and fitted using the actual tokenizer.
 The Python child and connection pools are reused within one turn, then closed
 before final model generation or embedding. Requests within a provider stage
 can overlap. Model inference and tool calls remain sequential. Play allows
-up to five seconds per stage and 21 seconds per lookup, including any wait
+up to eight seconds for ReaderFunded and five seconds for each other engine.
+The whole lookup is capped at 21 seconds, including any wait
 to space out Exa requests. The community engine timeout is seven seconds.
 The loopback read is bounded to 24 seconds. Cancellation, consent and vault
 checks run throughout. Restored chat history cannot grant native web consent.
@@ -99,14 +97,10 @@ a standard instruction for the selected mode. [Exa's terms §1.2](https://exa.ai
 allow it to use queries and results to provide and improve services. Its
 [privacy policy](https://exa.ai/privacy-policy) describes training on query
 data and asks users to keep personal information out of searches.
-[Parallel's Customer Terms §4](https://parallel.ai/customer-terms) permit
-use of inputs and outputs to improve services and train models. See
-[Parallel's privacy policy](https://parallel.ai/privacy-policy). Clearing
-local history cannot erase a provider's records.
-
-The free trial alone does not establish rights for commercial distribution.
-Before release, meet the [Parallel integration requirements](PLAY-RUNTIMES.md#parallel-release-requirements)
-or disable access that the applicable agreement does not cover.
+ReaderFunded [logs](https://readerfunded.com/api#limits) the query,
+result count, processing time and User-Agent. See the
+[ReaderFunded privacy policy](https://readerfunded.com/privacy).
+Clearing local history cannot erase a provider's records.
 
 ## Runtime and verification
 
@@ -122,6 +116,8 @@ All distribution builders validate them. Upstream source and license notices
 remain in the Python archive and notices/SearXNG*. Play also bundles an
 [exportable source archive](PLAY-SEARCH-SOURCES.md). Follow that guide to
 test the Play worker with simulated responses or fixed public queries.
+Use `python3 scripts/test-play-search.py --exa-rate-limit` to exercise
+the live fallback after a simulated Exa rate limit.
 
 Deterministic tests cover real SearXNG parsing, RSS dates/headline limits, API
 fallback, private-link filtering, verified TLS and certificate rejection,

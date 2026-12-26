@@ -24,7 +24,7 @@ public final class VideoImportService extends Service {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private volatile boolean cancelled;
     private volatile VideoDownloader downloader;
-    private boolean submitted;
+    private boolean submitted, saveMp4;
     private VoiceStore store;
     private String id;
     private long nextProgress, nextResourceCheck;
@@ -109,7 +109,7 @@ public final class VideoImportService extends Service {
                 total > 0 ? String.format(Locale.ROOT, " из %.1f МБ", total / 1048576.0) : "";
         publish(
                 "Загрузка аудио · " + reached + target,
-                total > 0 ? 0.7 * Math.min(1, (double) done / total) : 0);
+                total > 0 ? (saveMp4 ? 0.35 : 0.7) * Math.min(1, (double) done / total) : 0);
     }
 
     private void run() {
@@ -121,9 +121,14 @@ public final class VideoImportService extends Service {
             began = true;
             JSONObject job = store.videoJob(id);
             String url = VideoUrl.parse(job.optString("video_url"));
-            if (DistributionConfig.isPlay(this)
-                    && (job.optInt("video_authorized") != 1 || !PlayVideoPolicy.canDownload(url)))
-                throw new IOException(VideoDownloader.FILE_REQUIRED);
+            if (DistributionConfig.isPlay(this)) {
+                if (job.optInt("video_authorized") != 1) throw new IOException(VideoDownloader.FILE_REQUIRED);
+                url = PersonalVideo.downloadUrl(this, url);
+                if (url == null) throw new IOException(VideoDownloader.FILE_REQUIRED);
+                String stage = job.optString("video_stage");
+                saveMp4 = ("queued_mp4".equals(stage) || "downloaded_mp4".equals(stage))
+                        && VideoUrl.youtube(url) != null;
+            }
             prepareAudio(url, job);
             if (!cancelled) startRecognition();
         } catch (Throwable e) {
@@ -165,6 +170,8 @@ public final class VideoImportService extends Service {
             try (ModelLease lease = ModelLease.await(getFilesDir(), this::guard)) {
                 guard();
                 File original = media(this, id), audio = VoiceStore.audio(this, id);
+                String stage = job.optString("video_stage");
+                String mp4 = stage.endsWith("_saved") ? "_saved" : stage.endsWith("_failed") ? "_failed" : "";
                 long samples;
                 if (audio.isFile()) {
                     try (PcmFile pcm = new PcmFile(audio, false, Vault.key(this))) {
@@ -172,14 +179,16 @@ public final class VideoImportService extends Service {
                     }
                 } else {
                     long duration = job.optLong("video_duration");
-                    if (!original.isFile() || !"downloaded".equals(job.optString("video_stage")))
+                    String downloaded = saveMp4 ? "downloaded_mp4" : "downloaded" + mp4;
+                    if (!original.isFile() || !downloaded.equals(job.optString("video_stage")))
                         duration = download(url, original);
+                    if (saveMp4) mp4 = saveCopy(url, original);
                     samples = decode(original, audio, duration);
                 }
                 if (samples < 8000)
                     throw new IOException("В ролике слишком мало звука для распознавания");
                 guard();
-                store.videoReady(id, samples);
+                store.videoReady(id, samples, mp4);
                 original.delete();
                 new File(original.getParentFile(), original.getName() + ".part").delete();
             }
@@ -191,7 +200,8 @@ public final class VideoImportService extends Service {
     private long download(String url, File original) throws Exception {
         original.delete();
         publish("Готовим загрузчик видео…", 0);
-        VideoRuntime runtime = VideoRuntime.prepare(this, this::guard);
+        String personalUrl = DistributionConfig.isPlay(this) ? VideoUrl.youtube(url) : null;
+        VideoRuntime runtime = VideoRuntime.prepare(this, this::guard, personalUrl);
         VideoDownloader worker = new VideoDownloader(runtime);
         downloader = worker;
         try {
@@ -208,7 +218,7 @@ public final class VideoImportService extends Service {
             long total = info.optLong("filesize", info.optLong("filesize_approx", 0));
             worker.download(url, original, Vault.key(this), total, this::downloadProgress);
             ContentValues stage = new ContentValues();
-            stage.put("video_stage", "downloaded");
+            stage.put("video_stage", saveMp4 ? "downloaded_mp4" : "downloaded");
             store.update(id, stage);
             guard();
             return duration;
@@ -216,6 +226,49 @@ public final class VideoImportService extends Service {
             downloader = null;
             worker.cancel();
         }
+    }
+
+    // Only a newly authorized personal import can request a public Downloads
+    // copy. A missing video track must not discard the downloaded speech.
+    private String saveCopy(String url, File original) throws Exception {
+        File video = new File(original.getParentFile(), original.getName() + ".video");
+        boolean saved = false;
+        try {
+            guard();
+            VideoRuntime runtime = VideoRuntime.prepare(this, this::guard, url);
+            VideoDownloader worker = new VideoDownloader(runtime, true);
+            downloader = worker;
+            publish("Загрузка видео для MP4…", 0.35);
+            JSONObject info = worker.inspect(url, (done, total) -> guard());
+            long total = info.optLong("filesize", info.optLong("filesize_approx", 0));
+            long available = VideoDownloader.MAX_BYTES - original.length();
+            if (total > available) throw new IOException("MP4 size");
+            worker.download(url, video, Vault.key(this), total, (done, expected) -> {
+                if (done > available) throw new IOException("MP4 size");
+                if (heartbeat())
+                    publish("Загрузка видео для MP4…",
+                            0.35 + (expected > 0 ? 0.3 * Math.min(1, (double) done / expected) : 0));
+            });
+            guard();
+            publish("Сохранение MP4…", 0.65);
+            PersonalMp4.save(this, original, video, id, this::guard);
+            saved = true;
+        } catch (InterruptedException stopped) {
+            throw stopped;
+        } catch (Exception unavailable) {
+            guard();
+        } finally {
+            VideoDownloader worker = downloader;
+            downloader = null;
+            if (worker != null) worker.cancel();
+            video.delete();
+            new File(video.getParentFile(), video.getName() + ".part").delete();
+        }
+        ContentValues update = new ContentValues();
+        String status = saved ? "_saved" : "_failed";
+        update.put("video_stage", "downloaded" + status);
+        store.update(id, update);
+        return status;
     }
 
     private long decode(File original, File audio, long duration) throws Exception {

@@ -23,7 +23,7 @@ public final class SearchErrors {
                                     "bing rss",
                                     "google news rss",
                                     "bing news rss",
-                                    "pocket exa", "pocket parallel", "pocket wiby", "pocket gdelt",
+                                    "pocket exa", "pocket readerfunded", "pocket wiby", "pocket gdelt",
                                     "pocket hn", "pocket wikifeeds", "wikipedia")
                             .contains(item.optString("engine"))) continue;
             String reason = item.optString("reason");
@@ -118,7 +118,7 @@ public final class SearchErrors {
                 name = en ? "Google News RSS" : "Google Новости RSS";
             else if (name.equals("bing news rss")) name = en ? "Bing News RSS" : "Bing Новости RSS";
             else if (name.equals("pocket exa")) name = "Exa";
-            else if (name.equals("pocket parallel")) name = "Parallel";
+            else if (name.equals("pocket readerfunded")) name = "ReaderFunded";
             else if (name.equals("duckduckgo")) name = "DuckDuckGo";
             else if (name.equals("pocket wiby")) name = "Wiby";
             else if (name.equals("pocket gdelt")) name = "GDELT";

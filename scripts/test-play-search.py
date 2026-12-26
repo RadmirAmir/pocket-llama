@@ -19,7 +19,7 @@ def main():
     parser.add_argument('--broad-web', action='store_true',
                         help='Also require ordinary non-encyclopedia results and local news')
     parser.add_argument('--exa-rate-limit', action='store_true',
-                        help='Simulate only Exa HTTP 429, require real Parallel results over HTTPS')
+                        help='Simulate only Exa HTTP 429, require real ReaderFunded results over HTTPS')
     args = parser.parse_args()
     source = args.source or Path((ROOT / 'build/search-host-source.txt').read_text().strip())
     sys.path.insert(0, str(source))
@@ -46,6 +46,14 @@ def main():
                      ('Нефтекамск новости', 'ru', 'news'),
                      ('курс доллара сегодня', 'ru', 'general'),
                      ('новости искусственного интеллекта', 'ru', 'news')]
+        if args.exa_rate_limit:
+            # Public subjects inside the reader-supported index. Run the
+            # wider set separately to measure out-of-index misses as well.
+            if not args.broad_web:
+                cases = [('Android CameraX', 'en', 'general'),
+                         ('как приготовить блины', 'ru', 'general'),
+                         ('Python asyncio', 'en', 'general'),
+                         ('новости искусственный интеллект', 'ru', 'news')]
         for query, language, mode in cases:
             if report:
                 time.sleep(10)  # independent probes should not burst on a shared public service
@@ -57,7 +65,7 @@ def main():
                 result = search.search(app, query, language, mode)
                 row.update(sources=len(result['sources']), providers=result['attemptedEngines'],
                            diagnostics=result['diagnostics'],
-                           parallelSources=sum(hit.get('engine') == search.PARALLEL for hit in result['sources']),
+                           readerSources=sum(hit.get('engine') == search.READER for hit in result['sources']),
                            domains=sorted({urlsplit(entry['url']).hostname for entry in result['sources']}))
             except search.SearchFailure as error:
                 row.update(error=error.code, diagnostics=error.diagnostics)
@@ -67,11 +75,11 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
     if args.exa_rate_limit and any(
-            not row['sources'] or row.get('parallelSources') != row['sources']
-            or row.get('providers') != [search.EXA, search.PARALLEL]
+            not row['sources'] or row.get('readerSources') != row['sources']
+            or row.get('providers') != [search.EXA, search.READER]
             or {'engine': search.EXA, 'reason': 'rate_limited'} not in row.get('diagnostics', [])
             for row in report):
-        raise SystemExit('Missing real Parallel evidence after Exa HTTP 429. See ' + str(args.output))
+        raise SystemExit('Missing real ReaderFunded evidence after Exa HTTP 429. See ' + str(args.output))
     if args.broad_web and any(not any(d and not d.endswith('.wikipedia.org')
                                       for d in row.get('domains', [])) for row in report):
         raise SystemExit('Missing independent web results. See ' + str(args.output))

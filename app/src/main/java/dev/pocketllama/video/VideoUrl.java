@@ -49,6 +49,50 @@ public final class VideoUrl {
         }
     }
 
+    /** A single video only. Never forward playlist, referrer, tracking or timestamp parameters. */
+    public static String youtube(String url) {
+        if (url == null || url.length() > 4096) return null;
+        URI uri;
+        try {
+            uri = new URI(url);
+        } catch (URISyntaxException invalid) {
+            return null;
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                || uri.getRawUserInfo() != null || uri.getRawAuthority().endsWith(":")
+                || uri.getPort() != -1 && uri.getPort() != 443) return null;
+        String path = uri.getRawPath();
+        String id = null;
+        switch (uri.getHost().toLowerCase(Locale.ROOT)) {
+            case "youtu.be":
+                if (!path.startsWith("/")) return null;
+                id = path.substring(1);
+                break;
+            case "youtube.com":
+            case "www.youtube.com":
+            case "m.youtube.com":
+            case "youtube-nocookie.com":
+            case "www.youtube-nocookie.com":
+                if (path.startsWith("/shorts/") || path.startsWith("/embed/") || path.startsWith("/live/"))
+                    id = path.substring(path.indexOf('/', 1) + 1);
+                else if (!path.equals("/watch")) return null;
+                break;
+            default:
+                return null;
+        }
+        String query = uri.getRawQuery();
+        if (query != null) {
+            for (String field : query.split("&")) {
+                if (field.equals("v") || field.equals("%76") || field.startsWith("%76=")) return null;
+                if (!field.startsWith("v=")) continue;
+                if (id != null) return null;
+                id = field.substring(2);
+            }
+        }
+        return id != null && id.matches("[a-zA-Z0-9_-]{11}")
+                ? "https://www.youtube.com/watch?v=" + id : null;
+    }
+
     public static String at(String raw, long milliseconds) throws IOException {
         String url = parse(raw);
         URI uri = URI.create(url);

@@ -181,6 +181,7 @@
   }
   var booted = false,
     isPlay = true,
+    personalVideo = false,
     reporting = false;
   function visible() {
     return booted && viewActive && !document.hidden;
@@ -816,13 +817,15 @@
     input.maxLength = 4096;
     input.id = 'videoUrl';
     label.htmlFor = input.id;
-    input.placeholder = isPlay ? 'https://…' : 'https://youtu.be/…';
+    input.placeholder = isPlay && !personalVideo ? 'https://…' : 'https://youtu.be/…';
     input.value = shared || '';
     box.append(
       el(
         'p',
         'sheet-copy',
-        _t('Сохраним звук и превратим его в текст и конспект. Всё распознавание — на телефоне.')
+        personalVideo
+          ? _t('Вставьте ссылку на один ролик YouTube. После подтверждения прав Pocket скачает звук и расшифрует его на телефоне.')
+          : _t('Сохраним звук и превратим его в текст и конспект. Всё распознавание — на телефоне.')
       ),
       label,
       input
@@ -843,6 +846,17 @@
       _t('У меня есть право на импорт'),
       _t('Для загрузки нужно разрешение автора и сервиса. Сайт и его CDN увидят запрос и IP-адрес.')
     );
+    var saveMp4 = personalVideo && option(
+      'videoSaveMp4',
+      _t('Сохранить видео в «Загрузки»'),
+      _t('YouTube · MP4 до 480p. Файл останется вне защищённого хранилища. Если видео недоступно, сохраним только расшифровку и звук.')
+    );
+    function updateVideoOption() {
+      if (!saveMp4) return;
+      saveMp4.checked = false;
+      saveMp4.parentElement.hidden = !/https:\/\/(?:(?:www\.|m\.)?youtube\.com|(?:www\.)?youtube-nocookie\.com|youtu\.be)(?::443)?\//i.test(input.value);
+    }
+    updateVideoOption();
     var automatic = option(
         'videoAutoSummary',
         _t('Создать конспект после распознавания'),
@@ -868,11 +882,13 @@
     function updateButtons() {
       submit.disabled = local.disabled = blocked || working || (isPlay && !rights.checked);
       if (isPlay) rights.disabled = working;
+      if (saveMp4) saveMp4.disabled = working;
       input.disabled = working;
     }
     if (isPlay) {
       rights.onchange = updateButtons;
       input.oninput = function () {
+        updateVideoOption();
         rights.checked = false;
         issue.hidden = true;
         updateButtons();
@@ -902,6 +918,7 @@
             closeSheet();
             return;
           }
+          if (saveMp4 && saveMp4.checked && !saveMp4.parentElement.hidden) args.saveMp4 = true;
           var route = await call('videoRoute', { url: args.url });
           if (!route.download) {
             issue.textContent = _t('По этой ссылке автозагрузка недоступна. Привяжите свой файл, чтобы сохранить ссылку и таймкоды.');
@@ -928,6 +945,7 @@
       el(
         'p',
         'video-limit',
+        personalVideo ? _t('До 6 ч и 512 МБ. Если YouTube ограничил загрузку, скачайте свой ролик в YouTube Studio и привяжите файл.') :
         isPlay ? _t('Прямые ссылки HTTPS, открытый HLS, разрешённые загрузки на сайтах, PeerTube и Wikimedia Commons. До 6 ч и 512 МБ. Можно привязать файл без обращения к сайту.') : _t(
           'Публичный ролик до 6 часов · аудиодорожка до 512 МБ. Для загрузки нужен интернет. Кадры и слайды не анализируются.'
         )
@@ -1401,6 +1419,7 @@
       case 'boot':
         booted = true;
         isPlay = d.isPlay === true;
+        personalVideo = isPlay && d.personalVideo === true;
         document.body.classList.toggle('google-play', isPlay);
         $('importVideo').hidden = false;
         $('syntheticSpeech').hidden = !isPlay;
