@@ -64,6 +64,15 @@ python3 scripts/test-play-delivery.py --bundletool build/tools/bundletool.jar \
   --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2" artifacts/*-play-unsigned.aab
 ```
 
+On Windows or a host without Gradle, the SDK path can package the same release Java sources and install-time AI packs. Set `JAVA_HOME` to a full JDK 17, use a new output path and supply the Play upload variables from [RELEASE.md](RELEASE.md) only during signing.
+
+```bash
+python3 scripts/prepare-distribution.py --channel play --without-surya
+python3 scripts/build-play-bundle.py --sdk "$ANDROID_HOME" --bundletool build/tools/bundletool.jar --sign
+python3 scripts/test-play-delivery.py --bundletool build/tools/bundletool.jar \
+  --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2" artifacts/PocketLlama-4.1.0-play.aab
+```
+
 An unsigned bundle is for structural validation. Upload requires the publisher's signing setup and the remaining checks in [RELEASE.md](RELEASE.md).
 
 | Profile | Application ID | Model delivery |

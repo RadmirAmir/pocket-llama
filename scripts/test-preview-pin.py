@@ -343,7 +343,7 @@ def focused_activity(name):
                for line in window.splitlines())
 
 
-def notes():
+def notes(*, baseline=False):
     tap(find('notes tab',matches('navNotes','Notes','Заметки')))
     await_activity('NotesActivity')
     # onResume may run before the previous Activity loses focus.
@@ -358,10 +358,19 @@ def notes():
     def body(node):
         return node.get('class','').endswith('EditText') and matches(
             'noteBody','Note text','Текст заметки','Начните писать…','Start writing…')(node)
-    tap(find('editor body',body))
-    # Typed into the disposable test application. Leave immediately after
-    # input, without pressing Done, to cover a pending native autosave.
+    # The new-note screen first focuses the title and resizes for the IME.
+    # Tap the upper part of the body, away from the moving keyboard edge.
+    editor = find('editor body', body)
+    left, top, right, bottom = map(int, re.findall(r'-?\d+', editor['bounds']))
+    assert right > left and bottom > top and editor.get('enabled') == 'true'
+    shell('input', 'tap', (left + right) // 2, top + min(36, (bottom - top) // 3))
+    find('focused note body', lambda node: body(node) and node.get('focused') == 'true')
     shell('input','text','pocket42')
+    if baseline:
+        # Seed a confirmed 4.0 record before attempting the package upgrade.
+        # The independent 4.1 cold-install case still presses Home immediately.
+        find('baseline editor input', lambda n: n.get('class', '').endswith('EditText')
+             and any('pocket42' in value for value in strings(n)))
     shell('input','keyevent','KEYCODE_HOME')
     time.sleep(2)
     launch('NotesActivity')
@@ -629,7 +638,7 @@ def replace_community(pin, previous_code):
 
 def upgrade():
     pid, pin = first_launch(BASELINE)
-    notes()
+    notes(baseline=True)
     assert_healthy(pid)
     replace_community(pin, 46)
     updated_pid = shell('pidof', PACKAGE)

@@ -24,7 +24,7 @@ For a new version increment both version values, update manifests, pins, docs an
 
 Set publisher name, support email, a hosted privacy policy and the HTTPS JSON endpoint for voluntary content reports in [release.json](../distribution/release.json). Without a catalog URL the signed catalog updates with the application.
 
-The report endpoint receives a JSON POST with `category` (integer 0–2), `comment` (up to 2,000 UTF-16 units) and `appVersion`. Chat sends an editable, reviewed `answer` (up to 12,000 units). Studio sends a `surface` of `summary` or `speech`. No files or profiles are attached. Accept requests of up to 64,000 bytes, handle HTTPS directly and test success, errors and revocation with synthetic content. See [ReportContent](../app/src/main/java/dev/pocketllama/ReportContent.java) and the [privacy draft](PRIVACY.md).
+The report endpoint receives a JSON POST with `category` (integer 0–2), `comment` (up to 2,000 UTF-16 units) and `appVersion`. Chat sends an editable, reviewed `answer` (up to 12,000 units). Studio sends a `surface` of `summary` or `speech`. No files or profiles are attached. Accept requests of up to 64,000 bytes, handle HTTPS directly and test success, errors and revocation with synthetic content. See [ReportContent](../app/src/main/java/dev/pocketllama/ReportContent.java) and the [current privacy policy](PRIVACY.md).
 
 Keep private keys outside the repository. Gradle publisher signing reads the following environment variables.
 
@@ -35,7 +35,7 @@ POCKET_STORE_PASSWORD
 POCKET_KEY_PASSWORD
 ```
 
-Use Play App Signing with a separate upload key. For the direct bundletool build, pass `--sign` to `scripts/build-play-bundle.py`. This signs the AAB using the environment variables above. The default output is deliberately unsigned. Decide whether to retain an app signing key usable for GitHub APK releases before enrolling. Cross-channel updates require the same package ID and compatible signing identity. Never include an upload or app-signing key in the repository, release ZIP or CI logs.
+Use Play App Signing with a separate upload key. For a new Play listing, retain the upload certificate and back up the key through a protected channel. For an existing listing, check its registered upload certificate before attempting an upload. Never publish a keystore or its password file. For the direct bundletool build, pass `--sign` to `scripts/build-play-bundle.py`. This signs the AAB using the environment variables above. The default output is deliberately unsigned. Decide whether to retain an app signing key usable for GitHub APK releases before enrolling. Cross-channel updates require the same package ID and compatible signing identity. Never include an upload or app-signing key in the repository, release ZIP or CI logs.
 
 For GitHub updates preserve the 4.0 signing key and its password in secure, independent backups. Verify the certificate against `githubCertificateSha256` in [release.json](../distribution/release.json). A new GitHub build must use a higher version code. Only CI test certificates are disposable. In-place upgrades require the expected package and a compatible signer, as well as a safe data migration. Keep the accepted [0.13.4 release](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.13.4-rc.1), its evidence, model locks, reconstruction assets and the [frozen source branch](https://github.com/RadmirAmir/pocket-llama/tree/stable/0.13.4-2026-10-25) intact. Source rollback cannot reverse an on-device schema migration. Never uninstall a working vault to try to downgrade it.
 

@@ -49,6 +49,10 @@ public final class ChatApiTests {
         server.createContext(
                 "/",
                 exchange -> {
+                    // HttpServer honors the client's close request but can omit it in its
+                    // HTTP/1.1 reply. Do not let the desktop client pool a closing socket
+                    // between consecutive fixed-length image uploads.
+                    exchange.getResponseHeaders().set("Connection", "close");
                     try {
                         if (!"Bearer test-local-key"
                                 .equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
@@ -116,7 +120,7 @@ public final class ChatApiTests {
                                     + " \"},\"finish_reason\":null}]}\n\n"
                                     + "data:"
                                     + " {\"choices\":[{\"delta\":{\"content\":\"мир!\"},\"finish_reason\":null}]}\n\n";
-                        if (mode.get() != 3)
+                        if (currentMode != 3)
                             stream +=
                                     "data:"
                                         + " {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
@@ -307,7 +311,11 @@ public final class ChatApiTests {
             for (int length : new int[] {1, 2, 3, 16383, 16384, 65537, 1048577}) {
                 byte[] jpeg = new byte[length];
                 new java.util.Random(length).nextBytes(jpeg);
-                new ChatApi(port, "test-local-key").streamImage(options, prompt, jpeg, sink);
+                try {
+                    new ChatApi(port, "test-local-key").streamImage(options, prompt, jpeg, sink);
+                } catch (java.io.IOException error) {
+                    throw new AssertionError("Scanner upload failed for " + length + " JPEG bytes", error);
+                }
                 check(
                         !options.has("messages")
                                 && captured.get().getString("model").equals("surya"),
