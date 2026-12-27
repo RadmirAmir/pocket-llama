@@ -753,10 +753,16 @@ function fixture() {
       await page.locator('#sheet').isHidden(),
       'video citation shows its transcript without opening a sheet'
     );
+    await page.evaluate(() => { qa.position = 12345; });
+    await page.waitForFunction(() => Number(document.querySelector('#seek').value) === 12345);
+    check(
+      await page.evaluate(() => !qa.calls.some((c) => c.action === 'openVideo')),
+      'moving the local playhead never opens an external site'
+    );
     await page.locator('#videoSource').getByRole('button', { name: 'Открыть видео', exact: true }).click();
     check(
-      await page.evaluate(() => qa.calls.some((c) => c.action === 'openVideo')),
-      'external video opening remains an explicit action'
+      await page.evaluate(() => qa.calls.some((c) => c.action === 'openVideo' && c.args.position === 12345)),
+      'external video opening uses the current position after an explicit tap'
     );
     await page.evaluate(() => {
       qa.sourcePage = {

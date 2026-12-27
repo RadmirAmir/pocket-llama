@@ -478,8 +478,15 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                 requireVisible();
                 OcrModels.remove(this, id);
                 break;
-            case "videoRoute":
-                return object("download", PersonalVideo.downloadUrl(this, VideoUrl.parse(a.getString("url"))) != null);
+            case "videoRoute": {
+                String url = a.getString("url");
+                if (a.has("youtubeReference")) {
+                    return object("download", isPlay && VideoUrl.isPublisherMedia(url)
+                            && PlayVideoPolicy.canDownload(url)
+                            && VideoUrl.youtube(VideoUrl.parse(a.getString("youtubeReference"))) != null);
+                }
+                return object("download", PersonalVideo.downloadUrl(this, VideoUrl.parse(url)) != null);
+            }
             case "importVideo":
                 {
                     requireVisible();
@@ -566,6 +573,20 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
             case "speed":
                 playback.speed(a.optDouble("value", 1));
                 break;
+            case "openYoutubeStudio":
+                requireVisible();
+                if (!isPlay || a.length() != 0) throw new SecurityException();
+                // Only launch the official editor. Never pass a link, document grant or vault data.
+                try {
+                    startActivity(new Intent(Intent.ACTION_MAIN)
+                            .addCategory(Intent.CATEGORY_LAUNCHER)
+                            .setPackage("com.google.android.apps.youtube.creator")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (ActivityNotFoundException | SecurityException unavailable) {
+                    openUrl("https://support.google.com/youtube/answer/56100?co=GENIE.Platform%3DAndroid&hl="
+                            + ("ru".equals(I18n.language()) ? "ru" : "en"));
+                }
+                break;
             case "openVideo":
                 prepare(
                         request,
@@ -581,7 +602,11 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         request,
                         () -> {
                             jobs.requireIdle();
-                            if (linkFile) VideoUrl.parse(a.getString("url"));
+                            if (linkFile) {
+                                if (a.has("youtubeReference") || a.has("saveMp4"))
+                                    throw new IllegalArgumentException();
+                                VideoUrl.parse(a.getString("url"));
+                            }
                             return null;
                         },
                         unused -> {

@@ -24,7 +24,7 @@ public final class VideoImportService extends Service {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private volatile boolean cancelled;
     private volatile VideoDownloader downloader;
-    private boolean submitted, saveMp4;
+    private boolean submitted, saveMp4, publisherMedia;
     private VoiceStore store;
     private String id;
     private long nextProgress, nextResourceCheck;
@@ -120,8 +120,19 @@ public final class VideoImportService extends Service {
             store.startJob(id, "downloading");
             began = true;
             JSONObject job = store.videoJob(id);
-            String url = VideoUrl.parse(job.optString("video_url"));
-            if (DistributionConfig.isPlay(this)) {
+            String raw = job.optString("video_url");
+            String url = VideoUrl.parse(raw);
+            String reference = job.optString("video_reference");
+            publisherMedia = !reference.isEmpty();
+            boolean play = DistributionConfig.isPlay(this);
+            if (publisherMedia) {
+                // Re-check the two addresses independently on every restart. This path always
+                // uses the Play downloader, even if a personal adapter is present in the APK.
+                if (!play || job.optInt("video_authorized") != 1
+                        || !reference.equals(VideoUrl.youtube(reference))
+                        || !VideoUrl.isPublisherMedia(raw) || !PlayVideoPolicy.canDownload(url))
+                    throw new IOException(VideoDownloader.FILE_REQUIRED);
+            } else if (play) {
                 if (job.optInt("video_authorized") != 1) throw new IOException(VideoDownloader.FILE_REQUIRED);
                 url = PersonalVideo.downloadUrl(this, url);
                 if (url == null) throw new IOException(VideoDownloader.FILE_REQUIRED);
@@ -200,7 +211,7 @@ public final class VideoImportService extends Service {
     private long download(String url, File original) throws Exception {
         original.delete();
         publish("Готовим загрузчик видео…", 0);
-        String personalUrl = DistributionConfig.isPlay(this) ? VideoUrl.youtube(url) : null;
+        String personalUrl = !publisherMedia && DistributionConfig.isPlay(this) ? VideoUrl.youtube(url) : null;
         VideoRuntime runtime = VideoRuntime.prepare(this, this::guard, personalUrl);
         VideoDownloader worker = new VideoDownloader(runtime);
         downloader = worker;
@@ -208,13 +219,20 @@ public final class VideoImportService extends Service {
             guard();
             publish("Получаем название и аудиодорожку…", 0);
             JSONObject info = worker.inspect(url, (done, total) -> guard());
-            String title = info.optString("title", "Видео").replaceAll("[\\p{Cntrl}]", " ").trim();
             long duration = Math.max(0, Math.round(info.optDouble("duration", 0) * 1000));
-            store.videoMetadata(
-                    id,
-                    title.isEmpty() ? "Видео" : title,
-                    info.optString("extractor_key", VideoUrl.host(url)),
-                    duration);
+            if (publisherMedia) {
+                // Do not leak a signed file name, host or title into the library or exports.
+                ContentValues metadata = new ContentValues();
+                metadata.put("video_duration", duration);
+                store.update(id, metadata);
+            } else {
+                String title = info.optString("title", "Видео").replaceAll("[\\p{Cntrl}]", " ").trim();
+                store.videoMetadata(
+                        id,
+                        title.isEmpty() ? "Видео" : title,
+                        info.optString("extractor_key", VideoUrl.host(url)),
+                        duration);
+            }
             long total = info.optLong("filesize", info.optLong("filesize_approx", 0));
             worker.download(url, original, Vault.key(this), total, this::downloadProgress);
             ContentValues stage = new ContentValues();

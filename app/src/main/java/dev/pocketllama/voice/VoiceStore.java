@@ -15,6 +15,9 @@ import java.util.*;
 public final class VoiceStore extends SQLiteOpenHelper {
     public static final String CURRENT_ASR = "gigaam-v4-ctc";
     private static final String LIVE_ASR = "gigaam-v4-rnnt-stream", FASTDIAR = "fastdiar-medium";
+    // A publisher's signed media URL is private to the download job. Existing rows have no
+    // separate reference, so their original link is still used for navigation and export.
+    private static final String VIDEO_LINK = "COALESCE(NULLIF(video_reference,''),video_url)";
 
     public VoiceStore(Context c) {
         super(
@@ -119,17 +122,20 @@ public final class VoiceStore extends SQLiteOpenHelper {
         // 0.13.4 helper can still open the encrypted database after a rollback.
         d.beginTransaction();
         try {
-            boolean present = false, hasAsrEngine = false, hasAuthorization = false;
+            boolean present = false, hasAsrEngine = false, hasAuthorization = false, hasReference = false;
             try (Cursor c = d.rawQuery("PRAGMA table_info(meetings)", null)) {
                 while (c.moveToNext()) {
                     String name = c.getString(1);
                     if ("diarization_engine".equals(name)) present = true;
                     if ("asr_engine".equals(name)) hasAsrEngine = true;
                     if ("video_authorized".equals(name)) hasAuthorization = true;
+                    if ("video_reference".equals(name)) hasReference = true;
                 }
             }
             if (!hasAuthorization)
                 d.execSQL("ALTER TABLE meetings ADD COLUMN video_authorized INTEGER NOT NULL DEFAULT 0");
+            if (!hasReference)
+                d.execSQL("ALTER TABLE meetings ADD COLUMN video_reference TEXT NOT NULL DEFAULT ''");
             if (!hasAsrEngine) {
                 d.execSQL(
                         "ALTER TABLE meetings ADD COLUMN asr_engine TEXT NOT NULL DEFAULT"
@@ -253,7 +259,8 @@ public final class VoiceStore extends SQLiteOpenHelper {
             try (Cursor c =
                     db.rawQuery(
                             "SELECT"
-                                + " diarization_engine,asr_engine,asr_done,speakers_done,diarize,expected,asr_language,source_uri,video_url,samples"
+                                + " diarization_engine,asr_engine,asr_done,speakers_done,diarize,expected,asr_language,source_uri,"
+                                + VIDEO_LINK + " AS video_url,samples"
                                 + " FROM meetings WHERE id=?",
                             new String[] {id})) {
                 if (!c.moveToFirst()) throw new IOException("Запись не найдена");
@@ -301,23 +308,24 @@ public final class VoiceStore extends SQLiteOpenHelper {
     JSONObject recognitionJob(String id) throws JSONException {
         return meeting(
                 id,
-                "SELECT source_uri,video_url,asr_engine,diarize,expected,diarization_engine,"
+                "SELECT source_uri," + VIDEO_LINK + " AS video_url,asr_engine,diarize,expected,diarization_engine,"
                         + "vad_done,speakers_done,asr_done,auto_summary FROM meetings WHERE id=?");
     }
 
     public JSONObject videoJob(String id) throws JSONException {
-        return meeting(id, "SELECT video_url,video_stage,video_duration,video_authorized FROM meetings WHERE id=?");
+        return meeting(id, "SELECT video_url,video_reference,video_stage,video_duration,video_authorized"
+                + " FROM meetings WHERE id=?");
     }
 
     /** SRT needs the existence check, but never a potentially large summary or source URI. */
     JSONObject exportMetadata(String id, String format) throws JSONException {
         if ("srt".equals(format)) return meeting(id, "SELECT id FROM meetings WHERE id=?");
         if ("md".equals(format))
-            return meeting(id, "SELECT title,summary,video_url FROM meetings WHERE id=?");
+            return meeting(id, "SELECT title,summary," + VIDEO_LINK + " AS video_url FROM meetings WHERE id=?");
         if ("json".equals(format))
             return meeting(
                     id,
-                    "SELECT title,created,samples,summary,video_url,video_platform FROM meetings"
+                    "SELECT title,created,samples,summary," + VIDEO_LINK + " AS video_url,video_platform FROM meetings"
                             + " WHERE id=?");
         throw new IllegalArgumentException("Неизвестный формат");
     }
@@ -353,7 +361,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
     }
 
     String videoUrl(String id) {
-        return scalar(id, "SELECT video_url FROM meetings WHERE id=?");
+        return scalar(id, "SELECT " + VIDEO_LINK + " FROM meetings WHERE id=?");
     }
 
     boolean isVideo(String id) {

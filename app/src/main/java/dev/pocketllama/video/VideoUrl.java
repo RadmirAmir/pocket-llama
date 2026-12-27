@@ -5,6 +5,7 @@ import dev.pocketllama.core.PublicHost;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLDecoder;
 import java.util.Locale;
 import java.util.regex.*;
 
@@ -12,6 +13,14 @@ import java.util.regex.*;
 public final class VideoUrl {
     private static final Pattern LINK =
             Pattern.compile("https?://[^\\s<>\"\\p{Cntrl}]+", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ENCODED = Pattern.compile("%[0-9A-Fa-f]{2}");
+    private static final Pattern INDIRECT = Pattern.compile(
+            "https?\\s*:|[\\\\\\p{Cntrl}]|(?:^|[^a-z0-9])(?:"
+            + "youtu\\.be|youtube(?:-nocookie)?\\.com|googlevideo\\.com|ytimg\\.com"
+            + "|youtubei?\\.googleapis\\.com|youtube(?:education|kids)\\.com"
+            + "|proxy|yt-?dlp?|youtube-dl|videoplayback)(?:$|[^a-z0-9])"
+            + "|[?&](?:url|proxy|youtube_id|youtube_url|ytid)=|[?&]v=[a-z0-9_-]{11}(?:$|[&#])",
+            Pattern.CASE_INSENSITIVE);
     static final String PUBLIC_LINK =
             "Нужна публичная ссылка на видеоплатформу без логина в адресе";
 
@@ -47,6 +56,31 @@ public final class VideoUrl {
         } catch (Exception e) {
             return "Видео";
         }
+    }
+
+    /**
+     * A publisher link must be one independent HTTPS address, never a wrapper around a player
+     * link. Only inspect decoded copies, so that the original signed URL stays byte-for-byte intact.
+     * The caller must also enforce PlayVideoPolicy and the launcher checks every network hop.
+     */
+    public static boolean isPublisherMedia(String raw) {
+        if (raw == null || raw.length() > 4096) return false;
+        try {
+            URI uri = new URI(raw);
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || uri.getPort() != -1 && uri.getPort() != 443
+                    || !uri.toASCIIString().equals(parse(raw))) return false;
+            String address = raw.substring(raw.indexOf(':') + 1);
+            for (int depth = 0; depth <= 3; depth++) {
+                if (INDIRECT.matcher(address).find()) return false;
+                if (!ENCODED.matcher(address).find()) return true;
+                if (depth == 3) return false;
+                address = URLDecoder.decode(address, "UTF-8");
+            }
+        } catch (URISyntaxException | IOException | IllegalArgumentException invalid) {
+            return false;
+        }
+        return false;
     }
 
     /** A single video only. Never forward playlist, referrer, tracking or timestamp parameters. */

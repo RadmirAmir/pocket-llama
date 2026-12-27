@@ -841,6 +841,49 @@
       box.append(row);
       return check;
     }
+    // A YouTube share is a timestamp reference. Only a separately provided source supplies media.
+    const guided = isPlay && !personalVideo;
+    const guide = el('div', 'video-guide');
+    const modes = el('div', 'video-source-modes');
+    const fromDevice = button(_t('На устройстве'), '', () => setSource(false));
+    const fromAuthor = button(_t('Ссылка автора'), '', () => setSource(true));
+    const onDevice = el('div');
+    const onWeb = el('div');
+    const media = el('input', 'sheet-input');
+    const intro = box.firstElementChild;
+    let youtube = false;
+    let publisher = false;
+    if (guided) {
+      guide.id = 'youtubeGuide';
+      modes.setAttribute('role', 'group');
+      modes.setAttribute('aria-label', _t('Где взять файл'));
+      fromDevice.id = 'videoDevice';
+      fromAuthor.id = 'videoPublisher';
+      modes.append(fromDevice, fromAuthor);
+      const studio = button(_t('Открыть YouTube Studio'), 'secondary full', () => {
+        call('openYoutubeStudio', {}).catch(fail);
+      });
+      studio.id = 'openYoutubeStudio';
+      onDevice.append(
+        el('p', '', _t('Для своего ролика откройте YouTube Studio → Контент → ⋮ → Сохранить на устройстве. Вернитесь сюда и выберите файл.')),
+        studio
+      );
+      const mediaLabel = el('label', 'url-label', _t('Ссылка на файл от автора'));
+      media.type = 'url';
+      media.inputMode = 'url';
+      media.autocomplete = 'off';
+      media.maxLength = 4096;
+      media.id = 'videoMediaUrl';
+      media.placeholder = 'https://…';
+      mediaLabel.htmlFor = media.id;
+      onWeb.append(
+        el('p', '', _t('Нужна разрешённая копия с другого сайта. Если монтаж отличается, таймкоды могут не совпасть.')),
+        mediaLabel,
+        media
+      );
+      guide.append(modes, onDevice, onWeb);
+      box.append(guide);
+    }
     var rights = isPlay && option(
       'videoRights',
       _t('У меня есть право на импорт'),
@@ -879,24 +922,85 @@
     submit.id = 'downloadVideo';
     var local = button(_t('Привязать свой файл'), 'secondary full', () => sendVideo(true));
     local.id = 'linkVideoFile';
+    const options = el('details', 'video-settings');
+    const optionsLabel = el('summary');
+    optionsLabel.setAttribute('title', _t('Параметры расшифровки'));
+    function describeOptions() {
+      const parts = [_t('Расшифровка')];
+      if (automatic.checked) parts.push(highlights ? _t('ключевые реплики') : _t('конспект'));
+      if (diarize.checked) parts.push(_t('спикеры'));
+      optionsLabel.textContent = parts.join(' · ');
+    }
+    diarize.onchange = describeOptions;
+    options.append(optionsLabel);
+    const limit = el('p', 'video-limit');
+    const defaultLimit = personalVideo
+      ? _t('До 6 ч и 512 МБ. Если YouTube ограничил загрузку, скачайте свой ролик в YouTube Studio и привяжите файл.')
+      : isPlay
+        ? _t('Прямые ссылки HTTPS, открытый HLS, разрешённые загрузки на сайтах, PeerTube и Wikimedia Commons. До 6 ч и 512 МБ. Можно привязать файл без обращения к сайту.')
+        : _t('Публичный ролик до 6 часов · аудиодорожка до 512 МБ. Для загрузки нужен интернет. Кадры и слайды не анализируются.');
+    limit.textContent = defaultLimit;
+    function setSource(usePublisher) {
+      const first = input.value.match(/https?:\/\/[^\s<>"\x00-\x1f]+/i);
+      youtube = guided && !!first && /^https?:\/\/(?:[a-z0-9-]+\.)*(?:youtube\.com|youtube-nocookie\.com|youtu\.be)\.?(?::\d+)?(?:[/?#]|$)/i.test(first[0]);
+      publisher = youtube && usePublisher;
+      const device = youtube && !publisher;
+      guide.hidden = !youtube;
+      intro.hidden = youtube;
+      if (youtube && !options.isConnected) {
+        automatic.parentElement.before(options);
+        options.append(automatic.parentElement, diarize.parentElement, hint);
+      } else if (!youtube && options.isConnected) {
+        options.replaceWith(automatic.parentElement, diarize.parentElement, hint);
+      }
+      describeOptions();
+      onDevice.hidden = publisher;
+      onWeb.hidden = !publisher;
+      fromDevice.setAttribute('aria-pressed', String(!publisher));
+      fromAuthor.setAttribute('aria-pressed', String(publisher));
+      label.textContent = youtube ? _t('YouTube · ссылка для таймкодов') : _t('Ссылка на ролик');
+      local.hidden = publisher;
+      local.className = device ? 'primary full' : 'secondary full';
+      local.querySelector('span').textContent = device ? _t('Выбрать файл и расшифровать') : _t('Привязать свой файл');
+      submit.hidden = device;
+      submit.querySelector('span').textContent = publisher ? _t('Загрузить и расшифровать') : _t('Добавить видео');
+      rights.parentNode.querySelector('small').textContent = device
+        ? _t('Pocket обработает выбранный файл на телефоне. Ссылка останется для перехода к репликам.')
+        : _t('Для загрузки нужно разрешение автора и сервиса. Сайт и его CDN увидят запрос и IP-адрес.');
+      limit.textContent = device ? _t('Аудио или видео до 6 ч. Исходный файл останется на устройстве.') :
+        publisher ? _t('До 6 ч и 512 МБ. Загрузим файл с сайта автора. В расшифровке останется ссылка на YouTube.') : defaultLimit;
+      resetPermission();
+    }
+    function resetPermission() {
+      rights.checked = false;
+      issue.hidden = true;
+      updateButtons();
+    }
     function updateButtons() {
       submit.disabled = local.disabled = blocked || working || (isPlay && !rights.checked);
+      if (guided) {
+        fromDevice.disabled = fromAuthor.disabled = media.disabled = working;
+        if (publisher && !media.value.trim()) submit.disabled = true;
+      }
       if (isPlay) rights.disabled = working;
       if (saveMp4) saveMp4.disabled = working;
       input.disabled = working;
     }
+    box.append(hint, limit, issue, submit);
     if (isPlay) {
+      box.append(local);
       rights.onchange = updateButtons;
       input.oninput = function () {
         updateVideoOption();
-        rights.checked = false;
-        issue.hidden = true;
-        updateButtons();
+        media.value = '';
+        setSource(false);
       };
-      updateButtons();
+      media.oninput = resetPermission;
+      setSource(false);
     }
     async function sendVideo(useFile) {
       if (working || blocked || (isPlay && !rights.checked)) return;
+      if (youtube && (publisher === useFile || publisher && !media.value.trim())) return;
       if (!input.value.trim()) {
         input.focus();
         return;
@@ -914,16 +1018,23 @@
         if (isPlay) {
           args.authorized = true;
           if (useFile) {
+            // The picker acknowledges opening, even if cancelled. Only the imported event closes the sheet.
             await call('linkVideoFile', args);
-            closeSheet();
             return;
           }
           if (saveMp4 && saveMp4.checked && !saveMp4.parentElement.hidden) args.saveMp4 = true;
-          var route = await call('videoRoute', { url: args.url });
+          if (publisher) {
+            args.youtubeReference = args.url;
+            args.url = media.value.trim();
+          }
+          const route = await call('videoRoute', publisher
+            ? { url: args.url, youtubeReference: args.youtubeReference } : { url: args.url });
           if (!route.download) {
-            issue.textContent = _t('По этой ссылке автозагрузка недоступна. Привяжите свой файл, чтобы сохранить ссылку и таймкоды.');
+            issue.textContent = publisher
+              ? _t('Проверьте ссылку на один ролик YouTube и отдельную HTTPS-ссылку автора на файл.')
+              : _t('По этой ссылке автозагрузка недоступна. Привяжите свой файл, чтобы сохранить ссылку и таймкоды.');
             issue.hidden = false;
-            local.focus();
+            (publisher ? media : local).focus();
             return;
           }
         }
@@ -940,20 +1051,6 @@
         updateButtons();
       }
     }
-    box.append(
-      hint,
-      el(
-        'p',
-        'video-limit',
-        personalVideo ? _t('До 6 ч и 512 МБ. Если YouTube ограничил загрузку, скачайте свой ролик в YouTube Studio и привяжите файл.') :
-        isPlay ? _t('Прямые ссылки HTTPS, открытый HLS, разрешённые загрузки на сайтах, PeerTube и Wikimedia Commons. До 6 ч и 512 МБ. Можно привязать файл без обращения к сайту.') : _t(
-          'Публичный ролик до 6 часов · аудиодорожка до 512 МБ. Для загрузки нужен интернет. Кадры и слайды не анализируются.'
-        )
-      ),
-      issue,
-      submit
-    );
-    if (isPlay) box.append(local);
     openSheet(_t('Видео по ссылке'), box);
     try {
       var config = await call('config');
@@ -966,6 +1063,7 @@
       automatic.disabled = false;
       automatic.checked = true;
       function describe() {
+        describeOptions();
         hint.textContent = !automatic.checked
           ? _t('Сохраним только расшифровку и звук. Конспект можно создать позже.')
           : highlights
@@ -1378,7 +1476,7 @@
   });
   const recordingStatus = window.PocketRecordingStatus.create({ $, text, durationText, busyState, player });
   $('openSourceVideo').onclick = () => {
-    if (meeting && meeting.video) call('openVideo', { id: selected, position: 0 }).catch(fail);
+    if (meeting && meeting.video) call('openVideo', { id: selected, position: player.position() }).catch(fail);
   };
   $('jobCancel').onclick = confirmCancel;
   $('jobRetry').onclick = () => {

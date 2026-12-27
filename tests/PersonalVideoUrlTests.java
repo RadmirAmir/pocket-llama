@@ -38,6 +38,43 @@ public final class PersonalVideoUrlTests {
         }) {
             if (VideoUrl.youtube(link) != null) throw new AssertionError("Accepted " + link);
         }
-        System.out.println("PASS: single-video URL normalization and Play separation");
+        for (String link : new String[] {
+            "https://media.example.org/author/lesson.mp4",
+            "HTTPS://media.example.org:443/a/b?X-Signature=a%2Fb%3D&Expires=123&v=2",
+            "https://school.example.org/course.m3u8",
+            "https://commons.wikimedia.org/wiki/File:Давление.webm",
+            "https://peertube.example.org/w/AAAAdskjo898AJDASD33bba"
+        }) {
+            if (!VideoUrl.isPublisherMedia(link) || !PlayVideoPolicy.canDownload(VideoUrl.parse(link)))
+                throw new AssertionError("Rejected independent media " + link);
+            if (!VideoUrl.isPublisherMedia(VideoUrl.parse(link)))
+                throw new AssertionError("Rejected after restart " + link);
+        }
+        for (String link : new String[] {
+            null, "", CANONICAL, "https://youtu.be/" + ID, "https://m.youtube.com/shorts/" + ID,
+            "https://rr1.googlevideo.com/videoplayback", "https://youtube-nocookie.com/embed/" + ID,
+            "http://media.example.org/lecture.mp4", "https://media.example.org:80/lecture.mp4",
+            "https://user@media.example.org/lecture.mp4", "https://localhost/file",
+            "Title https://media.example.org/lesson.mp4", "https://media.example.org/a " + CANONICAL,
+            "https://media.example.org/?src=" + CANONICAL,
+            "https://media.example.org/https%3A%2F%2Fyoutu.be%2F" + ID,
+            "https://media.example.org/file#youtu.be/" + ID,
+            "https://media.example.org/file?src=www%252EYouTube%252Ecom%252Fwatch",
+            "https://media.example.org/file?src=%2579outu%252Ebe%252F" + ID,
+            "https://media.example.org/?src=rr1%2Egooglevideo%2Ecom%2Fxxx",
+            "https://media.example.org/watch?v=" + ID, "https://media.example.org/proxy/" + ID,
+            "https://proxy.example.org/media/" + ID, "https://media.example.org/yt-dlp/" + ID,
+            "https://media.example.org/file?url=opaque", "https://media.example.org/video%0D%0A"
+        }) {
+            if (VideoUrl.isPublisherMedia(link)) throw new AssertionError("Accepted indirect media " + link);
+        }
+        for (String blocked : new String[] {"https://vimeo.com/a", "https://vk.com/b"}) {
+            if (VideoUrl.isPublisherMedia(blocked) && PlayVideoPolicy.canDownload(blocked))
+                throw new AssertionError("Bypassed Play media policy " + blocked);
+        }
+        String watch = VideoUrl.youtube(VideoUrl.parse("Link https://youtu.be/" + ID + "?si=private&t=22"));
+        if (!(CANONICAL + "&t=3").equals(VideoUrl.at(watch, 3142)))
+            throw new AssertionError("Unclean timestamp reference");
+        System.out.println("PASS: single-video URL normalization, independent publisher media and Play separation");
     }
 }

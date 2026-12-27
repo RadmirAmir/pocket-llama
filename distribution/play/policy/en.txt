@@ -1,5 +1,5 @@
 Pocket Llama for Android · Google Play
-Privacy policy · version 4.1.3, December 26, 2026
+Privacy policy · version 4.1.3, December 27, 2026
 
 On your device
 
@@ -40,6 +40,8 @@ Importing audio and video by link
 After you confirm your rights to the material and the service's permission for automated downloads, Pocket checks the source and requests media for transcription over HTTPS. The site, its APIs, redirect servers and delivery providers receive your IP address, the URL requested from each of them including its parameters, and technical headers. Multiple requests may be needed, including on retry. Avoid links containing secrets or personal details. You can stop a transfer, which may continue while the screen is locked.
 
 Pocket stores the source link, authorization, audio and transcript on your phone. Pocket deletes the encrypted temporary file after successful audio extraction. An interruption may leave it available for a retry. For services requiring a file, you can associate a permitted local copy with the link without downloading from that site. Timestamp links and exports may include the original URL.
+
+You can link a YouTube video to a file on your device or a separate authorized copy on the creator’s site. Pocket does not request media from YouTube. For a creator download, both URLs are stored on your device. The creator’s site receives a file request without the YouTube link. Exports and timestamps use the YouTube link. Choosing to open the video, YouTube Studio or its help page opens an external app or site with its own data practices.
 
 Search providers and websites set their own retention periods. Deleting local data does not erase their logs. Contact the relevant provider for deletion requests.
 

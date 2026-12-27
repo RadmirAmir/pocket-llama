@@ -288,10 +288,10 @@ async function video(browser, language, shared, personal = false) {
   const rights = page.locator('input#videoRights');
   const download = page.locator('button#downloadVideo');
   const file = page.locator('button#linkVideoFile');
-  await page.locator('#videoAutoSummary:not(:disabled)').waitFor();
+  await page.locator('#videoAutoSummary:not(:disabled)').waitFor({ state: 'attached' });
   assert.equal(await input.inputValue(), shared ? url : '');
   const instructions = await page.locator('.video-form').innerText();
-  assert.equal(instructions.includes('YouTube Studio'), personal);
+  assert.equal(instructions.includes('YouTube Studio'), shared || personal);
   if (personal) assert.match(instructions, language === 'en' ? /download the audio and transcribe/ : /скачает звук и расшифрует/);
   assert(await rights.isVisible());
   assert(!(await rights.isChecked()), 'Importing a link must not assume authorization');
@@ -306,8 +306,13 @@ async function video(browser, language, shared, personal = false) {
     await saveMp4.check();
   } else assert.equal(await saveMp4.count(), 0);
   const disclosure = await page.locator('label:has(#videoRights)').innerText();
-  assert.match(disclosure, language === 'en' ? /creator and the service/i : /автора и сервиса/i);
-  assert.match(disclosure, /CDN.*IP/);
+  if (shared && !personal) {
+    assert.match(disclosure, language === 'en' ? /chosen file/i : /выбранный файл/i);
+    assert.doesNotMatch(disclosure, /CDN|IP/);
+  } else {
+    assert.match(disclosure, language === 'en' ? /creator and the service/i : /автора и сервиса/i);
+    assert.match(disclosure, /CDN.*IP/);
+  }
   if (!shared) {
     await input.fill('https://media.example/lecture?part=1');
     await rights.check();
@@ -318,31 +323,87 @@ async function video(browser, language, shared, personal = false) {
   const videoActions = () => page.evaluate(() =>
     window.actions.filter((a) => ['videoRoute', 'importVideo', 'linkVideoFile'].includes(a.action))
   );
-  for (const button of [download, file]) {
-    assert(await button.isVisible());
-    assert(await button.isDisabled(), 'Both import methods require explicit permission');
-  }
+  const device = shared && !personal;
+  assert.equal(await download.isVisible(), !device);
+  assert(await file.isVisible());
+  assert(await file.isDisabled() && await download.isDisabled(), 'Both import methods require explicit permission');
   assert.deepEqual(await videoActions(), [], 'Sharing a link alone triggers no action');
-  await rights.check();
-  await download.click();
-  if (shared && !personal) {
-    const issue = page.locator('.video-inline-error');
-    await issue.waitFor();
-    assert.match(await issue.innerText(), language === 'en' ? /file.*timestamps/i : /файл.*таймкоды/i);
-    assert.deepEqual(await videoActions(), [{ action: 'videoRoute', args: { url } }]);
+  if (device) {
+    await page.locator('#openYoutubeStudio').click();
+    assert.deepEqual(await page.evaluate(() => window.actions.filter(a => a.action === 'openYoutubeStudio')),
+      [{ action: 'openYoutubeStudio', args: {} }]);
+    assert.deepEqual(await videoActions(), [], 'The external editor must never start a media request');
+    await page.evaluate(() => {
+      window.StudioEvents({ type: 'visibility', data: { visible: false } });
+      window.StudioEvents({ type: 'resume', data: {} });
+    });
+    assert.equal(await input.inputValue(), url);
+    await rights.check();
     await file.click();
+    assert(await page.locator('#sheetOverlay').isVisible(), 'Cancelling the file picker retains the link');
+    await page.evaluate(() => window.StudioEvents({ type: 'open', data: { id: 'meeting', imported: true } }));
+  } else {
+    await rights.check();
+    await download.click();
   }
   await page.locator('#sheetOverlay').waitFor({ state: 'hidden' });
   const calls = await videoActions();
-  assert.equal(calls.length, 2);
-  const [route, { action, args }] = calls;
-  assert.deepEqual(route, { action: 'videoRoute', args: { url } });
-  assert.equal(action, shared && !personal ? 'linkVideoFile' : 'importVideo');
+  assert.equal(calls.length, device ? 1 : 2);
+  const { action, args } = calls[calls.length - 1];
+  if (!device) assert.deepEqual(calls[0], { action: 'videoRoute', args: { url } });
+  assert.equal(action, device ? 'linkVideoFile' : 'importVideo');
   assert.equal(args.url, url);
   assert.equal(args.authorized, true);
   assert.equal(args.saveMp4, personal ? true : undefined);
   assert.equal(args.summarize, true);
   assert.equal(args.diarize, false);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+async function publisherVideo(browser, language) {
+  const { page, errors } = await open(browser, language, 'studio');
+  await page.locator('#importVideo').click();
+  await page.locator('#videoAutoSummary:not(:disabled)').waitFor({ state: 'attached' });
+  const input = page.locator('#videoUrl');
+  const rights = page.locator('#videoRights');
+  const source = page.locator('#videoMediaUrl');
+  const submit = page.locator('#downloadVideo');
+  const youtubeReference = 'https://www.youtube.com/shorts/aBc-3_dE456?si=test';
+  const url = 'https://media.example/lesson.mp4';
+  await input.fill('https://youtube.com.example/lesson');
+  assert(!(await page.locator('#youtubeGuide').isVisible()));
+  await input.fill(youtubeReference);
+  await rights.check();
+  await page.locator('#videoPublisher').click();
+  assert(!(await rights.isChecked()));
+  assert(!(await page.locator('#linkVideoFile').isVisible()));
+  assert(!(await page.locator('#openYoutubeStudio').isVisible()));
+  assert.match(await page.locator('label:has(#videoRights)').innerText(), /CDN.*IP/);
+  await rights.check();
+  assert(await submit.isDisabled());
+  await source.fill(youtubeReference);
+  assert(!(await rights.isChecked()));
+  await rights.check();
+  await submit.click();
+  await page.locator('.video-inline-error').waitFor();
+  assert.equal(await page.evaluate(() => window.actions.filter(a => a.action === 'importVideo').length), 0);
+  await input.fill(url);
+  assert(!(await page.locator('#youtubeGuide').isVisible()));
+  assert.equal(await source.inputValue(), '');
+  assert(await page.locator('#linkVideoFile').isVisible());
+  await input.fill(youtubeReference);
+  await page.locator('#videoPublisher').click();
+  await source.fill(url);
+  await page.locator('.video-settings summary').click();
+  await page.locator('#videoDiarize').check();
+  await rights.check();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('sheet').scrollWidth <= document.getElementById('sheet').clientWidth));
+  await submit.click();
+  await page.locator('#sheetOverlay').waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => window.actions.filter(a => a.action === 'importVideo')), [
+    { action: 'importVideo', args: { youtubeReference, url, summarize: true, highlights: false, authorized: true, diarize: true } }
+  ]);
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -360,6 +421,7 @@ async function video(browser, language, shared, personal = false) {
       await studio(browser, language, report);
       await video(browser, language, false);
       await video(browser, language, true);
+      await publisherVideo(browser, language);
       await video(browser, language, true, true);
       console.log('PASS: Play 4.1.3 ' + language + ' search consent, sources, video routes, settings, privacy and reports');
     }

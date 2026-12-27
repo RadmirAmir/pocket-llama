@@ -14,6 +14,7 @@ import dev.pocketllama.models.ModelDownloadService;
 import dev.pocketllama.photo.PhotoStore;
 import dev.pocketllama.rag.RagManager;
 import dev.pocketllama.video.PersonalVideo;
+import dev.pocketllama.video.PlayVideoPolicy;
 import dev.pocketllama.video.VideoImportService;
 import dev.pocketllama.video.VideoUrl;
 
@@ -112,11 +113,26 @@ final class StudioJobs {
 
     JSONObject video(JSONObject a, Uri local) throws Exception {
         requireIdle();
-        String url = VideoUrl.parse(a.optString("url"));
+        String raw = a.optString("url");
+        String url = VideoUrl.parse(raw);
+        String reference = "";
         boolean play = dev.pocketllama.DistributionConfig.isPlay(context);
         if (play && !Boolean.TRUE.equals(a.opt("authorized")))
             throw new IOException(I18n.t("Подтвердите право на импорт"));
-        if (local == null && play) {
+        if (a.has("youtubeReference")) {
+            // The reference is for opening timestamps and export only. It never selects a downloader.
+            if (!play || local != null || a.has("saveMp4")
+                    || !(a.opt("youtubeReference") instanceof String)
+                    || !VideoUrl.isPublisherMedia(raw) || !PlayVideoPolicy.canDownload(url))
+                throw new IOException(I18n.t("Нужна разрешённая прямая ссылка на медиа. Можно выбрать свой файл."));
+            reference = VideoUrl.youtube(VideoUrl.parse(a.getString("youtubeReference")));
+            if (reference == null) throw new IOException(I18n.t("Вставьте ссылку на один ролик"));
+        } else if (local != null) {
+            if (!"content".equals(local.getScheme()) || local.getAuthority() == null || local.getAuthority().isEmpty())
+                throw new IOException(I18n.t("Не удалось открыть файл"));
+            String youtube = VideoUrl.youtube(url);
+            if (youtube != null) url = youtube;
+        } else if (play) {
             url = PersonalVideo.downloadUrl(context, url);
             if (url == null)
                 throw new IOException(I18n.t("Нужна разрешённая прямая ссылка на медиа. Можно выбрать свой файл."));
@@ -126,15 +142,17 @@ final class StudioJobs {
         if (automatic && !highlights && config.load().modelName.isEmpty())
             throw new IOException(
                     I18n.t("Добавьте GGUF в Настройках или выберите только расшифровку"));
+        String platform = VideoUrl.host(reference.isEmpty() ? url : reference);
         String video =
                 store.create(
-                        I18n.t("Видео · ") + VideoUrl.host(url),
+                        I18n.t("Видео · ") + platform,
                         a.optBoolean("diarize", true),
                         0,
                         I18n.language());
         ContentValues values = new ContentValues();
         values.put("video_url", url);
-        values.put("video_platform", VideoUrl.host(url));
+        values.put("video_reference", reference);
+        values.put("video_platform", platform);
         boolean saveVideo = local == null && play && Boolean.TRUE.equals(a.opt("saveMp4"))
                 && VideoUrl.youtube(url) != null && PersonalVideo.available(context);
         values.put("video_stage", local != null ? "ready" : saveVideo ? "queued_mp4" : "queued");

@@ -25,11 +25,41 @@ An old job without it cannot silently start a new network transfer.
   [file redirect](https://www.mediawiki.org/wiki/Help:Linking_to_files).
   Check the attribution and reuse requirements on the file page.
 
-For YouTube and other file-only services, the user can attach a file they
-already have permission to use. Pocket keeps the source link for navigation
-and timestamp links where supported. It makes no metadata or media request
-to the blocked host. Owning a video alone does not establish permission for
-automated access under the [YouTube terms](https://www.youtube.com/static?template=terms).
+## YouTube links in the Play build
+
+Share a single video as text or paste a watch, short or Shorts link in Studio.
+The form shows two input methods immediately. The link alone starts no network
+job. Never market this as an unrestricted YouTube downloader.
+
+1. **On device**. Save your own upload in the official YouTube Studio app.
+   Choose Content, the video's menu and Save to device. Return to Pocket,
+   confirm the right to process the file, then choose the saved video with
+   the Android file picker. A permitted copy already on the device works too.
+   Cancelling the picker keeps the open form. The editor button sends no
+   video link or account data, and opens
+   [the official help page](https://support.google.com/youtube/answer/56100?co=GENIE.Platform%3DAndroid&hl=en)
+   if YouTube Studio cannot launch. An offline Premium item is not an exported file.
+2. **Creator link**. Enter an independent HTTPS file or download page provided
+   by the creator on a service permitting this retrieval. Confirm the right
+   to download and process that copy. Only that site and its permitted delivery
+   hosts receive the download request. The form rejects links to players on
+   restricted hosts and obvious URL wrappers. A user still needs to check
+   permissions and choose the same edit of the video for accurate timestamps.
+
+The encrypted library retains the file address for a download retry. It stores
+a separate canonical YouTube watch URL for navigation and exports, without
+sharing tokens or playlist parameters. Reopening a source uses the current
+audio position. The selected file and the network file both feed the local
+transcription, optional speaker separation and summary pipeline. An imported
+local file is not deleted by Pocket. The network importer removes its temporary
+copy after decoding the audio.
+
+The [YouTube terms](https://www.youtube.com/static?template=terms) restrict
+downloading and automated access separately. The [YouTube API policies](https://developers.google.com/youtube/terms/developer-policies)
+also restrict media storage and scraping. The Play build does not access
+YouTube metadata or streams during import. A creator's permission alone
+does not establish permission from the service. Any new acquisition method
+requires an independent review of both.
 
 ## Implementation
 
@@ -55,7 +85,7 @@ exports, especially if they include access tokens.
 ## Release checks
 
 Google Play's [intellectual property policy](https://support.google.com/googleplay/android-developer/answer/9888072?hl=en)
-and [device and network policy](https://support.google.com/googleplay/android-developer/answer/9888379?hl=en)
+and [device and network policy](https://support.google.com/googleplay/android-developer/answer/16559646?hl=en)
 cover the app, integrated code and listing. Demonstrate with authorized media
 on an authorized host. The domain list is a conservative routing aid. No
 automated check establishes all rights or determines every site's terms.
