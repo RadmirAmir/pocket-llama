@@ -22,6 +22,11 @@ public final class SpeechAssets {
     }
 
     static File prepare(Context c, boolean includeCam, BundledAssets.Check check) throws Exception {
+        return prepare(c, includeCam, true, check);
+    }
+
+    static File prepare(Context c, boolean includeCam, boolean includeGigaAm,
+            BundledAssets.Check check) throws Exception {
         File dir = new File(c.getFilesDir(), "speech-models-v1");
         BundledAssets bundle =
                 new BundledAssets(
@@ -36,14 +41,17 @@ public final class SpeechAssets {
             JSONObject entry = files.getJSONObject(i);
             String name = entry.getString("name");
             if (!includeCam && name.equals("campplus.onnx")) continue;
+            if (!includeGigaAm && (name.equals("gigaam-v4.int8.onnx") || name.equals("tokens.txt")))
+                continue;
             bundle.install(entry, BundledAssets.Validation.INSTALL_RECEIPT);
             asr |= name.equals("gigaam-v4.int8.onnx");
             tokens |= name.equals("tokens.txt");
             vad |= name.equals("silero.onnx");
             cam |= name.equals("campplus.onnx");
         }
-        if (!asr || !tokens || !vad || includeCam && !cam)
+        if (includeGigaAm && (!asr || !tokens) || !vad || includeCam && !cam)
             throw new java.io.IOException("Некорректный пакет моделей");
+        if (!includeGigaAm) return dir;
         // Only remove obsolete, app-extracted model files after a verified v4 install.
         // The encrypted database, audio and completed transcriptions live elsewhere.
         discardCachedModel(dir, "gigaam.int8.onnx");

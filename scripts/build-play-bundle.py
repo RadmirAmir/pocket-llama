@@ -60,8 +60,10 @@ def sdk_modules(sdk, work, config, stage):
         for dex in sorted((work / 'dex').glob('*.dex')):
             base.write(dex, 'dex/' + dex.name)
         for lib in sorted((ROOT / 'app/src/main/jniLibs/arm64-v8a').glob('*.so')):
-            if lib.name in play_profile.NATIVE:
+            if lib.name in play_profile.NATIVE and lib.name != play_profile.tinyasr_assets.LIB:
                 base.write(lib, 'lib/arm64-v8a/' + lib.name)
+        helper = play_profile.tinyasr_assets.native(ROOT)
+        base.write(helper, 'lib/arm64-v8a/' + helper.name)
         apk['package_assets'](base, ROOT / 'build/distribution/play/assets')
 
 

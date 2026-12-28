@@ -1,6 +1,7 @@
 """Reviewed Play overrides. Community upgrade identity and assets are independent."""
 import hashlib
 import json
+import tinyasr_assets
 from pathlib import Path
 
 
@@ -43,12 +44,18 @@ NATIVE = frozenset("""
     libc++_shared.so libllama_cpu_dot.so libllama_cpu_fast.so libllama_cpu_generic.so
     libllama_cpu.so libllama_vulkan.so libonnxruntime.so libonnxruntime4j_jni.so
     libopencv_java4.so libpocket_nemotron.so libpocket_pokka.so libpocket_vulkan.so
-    libpocket_zonos.so libsqlcipher.so libpython.so
+    libpocket_zonos.so libsqlcipher.so libpython.so libtinyasr_cli.so
 """.split())
 
-TOOLS = frozenset("""
-    video/launcher.py video/yt-dlp video/python.zip video/runtime-id.txt
-    search/server.py search/python.zip search/runtime-id.txt search/search-source.zip
+# One source for the direct importer in the bundle and its generated APKs.
+ADAPTERS = {
+    'video/launcher.py': 'distribution/play/video/launcher.py',
+    'video/personal.py': 'distribution/personal/video/personal.py',
+    'search/server.py': 'distribution/play/search/server.py',
+}
+TOOLS = frozenset(ADAPTERS) | tinyasr_assets.ASSETS | frozenset("""
+    video/yt-dlp video/python.zip video/runtime-id.txt
+    search/python.zip search/runtime-id.txt search/search-source.zip
 """.split())
 PYTHON_BIN = 'lib/arm64-v8a/libpython.so'
 PYTHON_SHA256 = '58ba29cfc5a6d88281c07b2b480fb1d8cce1b78f280b002347f792cfd9cf5901'
@@ -65,11 +72,17 @@ def prepare_tools(root):
     directory = play_python.prepare(root)
     assets = root / 'app/src/main/assets'
     files = {name: assets / name for name in TOOLS}
-    for name in ('video/launcher.py', 'search/server.py'):
-        files[name] = root / 'distribution/play' / name
+    for name, relative in ADAPTERS.items():
+        source = root / relative
+        data = source.read_bytes()
+        if not 0 < len(data) <= 128 * 1024:
+            raise ValueError('Unexpected adapter size: ' + name)
+        compile(data, name, 'exec')
+        files[name] = source
     for name in ('python.zip', 'runtime-id.txt'):
         files['video/' + name] = directory / name
     files[play_search_sources.ASSET] = play_search_sources.build(root)
+    files.update(tinyasr_assets.stage(root))
     return files
 
 
@@ -78,8 +91,8 @@ def verify_tools(root, archive, base):
     import play_search_sources
 
     prefix = base + 'assets/'
-    for name in ('video/launcher.py', 'search/server.py'):
-        source = root / 'distribution/play' / name
+    for name, relative in ADAPTERS.items():
+        source = root / relative
         if archive.read(prefix + name).replace(b'\r\n', b'\n') != source.read_bytes().replace(b'\r\n', b'\n'):
             raise ValueError('Stale Play adapter: ' + name)
     for path, sha in ((base + PYTHON_BIN, PYTHON_SHA256),
@@ -93,3 +106,4 @@ def verify_tools(root, archive, base):
     if archive.read(prefix + 'search/runtime-id.txt') != (search + '\n').encode('ascii'):
         raise ValueError('Stale Play search runtime ID')
     play_search_sources.validate_archive(archive, base, root)
+    tinyasr_assets.verify(root, archive, base)

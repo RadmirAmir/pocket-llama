@@ -471,6 +471,8 @@ public final class AndroidDiarizationRegression {
     public static void run(Context context) throws Exception {
         try (VoiceStore store = new VoiceStore(context)) {
             checkJobClaims(context, store);
+            check(MeetingRows.checkTiny(context, store),
+                    "TinyASR language, resume, joined characters and explicit restart");
             checkLibraryPages(store);
             checkProjections(context, store);
             checkSummaryCommit(context, store);

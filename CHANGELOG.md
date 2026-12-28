@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.1.3 · Multilingual transcription and model downloads · build 50
+
+- Choose TinyASR for saved recordings, imported audio and video. Download 18 optional language packs covering 37 languages. Keep GigaAM v4 as the default for English and Russian.
+- Use **Settings → Models** to manage speech packs, chat models, OCR and embeddings. Pause and resume individual downloads. Import a compatible GGUF or retrieve a missing language pack from the transcription form.
+- Allow automatic speaker detection and recognition to run in parallel for longer files when the phone has enough resources. Continue interrupted work with the original recognizer and language.
+- Offer separate Community and Play APKs for manual installation. Community keeps its existing package ID and live speaker labels. Play adds a fallback provider for web search, link import and optional content reports.
+- [Release notes, download checks and upgrade guidance](docs/RELEASE-NOTES-4.1.3.md).
+
 ## 4.1.0 · Live transcription and local voices · build 47
 
 - Upgrade the GitHub 4.0 edition in place with its established package and certificate.

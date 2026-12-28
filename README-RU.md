@@ -1,22 +1,28 @@
 <p align="center"><a href="README.md">English</a> · <b>Русский</b></p>
 
-[![Pocket Llama 4.1 для Android. Расшифровка во время записи и озвучка итогов без интернета.](docs/media/cover-ru.svg)](https://github.com/RadmirAmir/pocket-llama/releases/tag/v4.1.0)
+[![Pocket Llama 4.1.3. Расшифровка аудио и видео на 37 языках прямо на телефоне.](docs/media/cover-ru.svg)](https://github.com/RadmirAmir/pocket-llama/releases/tag/v4.1.3)
 
-<h1 align="center"><a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.0/PocketLlama-4.1.0-arm64.apk">↓ Скачать Pocket Llama 4.1</a></h1>
+<h1 align="center">Скачать Pocket&nbsp;Llama&nbsp;4.1.3</h1>
 
-<p align="center"><b>Android 10+ · ARM64 · APK · 2,04 ГБ</b><br>Бесплатно · Без рекламы и регистрации · Русский и английский</p>
+<p align="center"><b><a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.3/PocketLlama-4.1.3-community-arm64.apk">↓ Community APK</a>　·　<a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.3/PocketLlama-4.1.3-play-arm64.apk">↓ Play APK</a></b><br>Android 10+ · ARM64 · Около 2 ГБ за APK<br>Бесплатно · Без рекламы и регистрации · Интерфейс на русском и английском</p>
 
-<p align="center"><a href="docs/GETTING-STARTED-RU.md">Первые шаги</a> · <a href="https://github.com/RadmirAmir/pocket-llama/releases/tag/v4.1.0">Что нового</a> · <a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.0/SHA256SUMS.txt">SHA-256</a> · <a href="docs/SECURITY-RU.md">Приватность</a></p>
+<p align="center"><a href="docs/GETTING-STARTED-RU.md">Первые шаги</a> · <a href="https://github.com/RadmirAmir/pocket-llama/releases/tag/v4.1.3">Что нового</a> · <a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.3/SHA256SUMS.txt">SHA-256</a> · <a href="docs/SECURITY-RU.md">Приватность</a></p>
 
-**Читайте расшифровку прямо во время записи.** Когда включено автоматическое определение спикеров, Pocket Llama выводит текст под звуковой волной и отмечает говорящих номерами. После встречи нажмите на реплику, чтобы услышать, кто и что обещал. По дороге домой послушайте итоги.
+**Уже пользуетесь версией 4.0 или 4.1 с GitHub?** Скачайте **Community** и выберите «Обновить». Обе ссылки ведут к файлам на GitHub. **Play** устанавливается отдельно, со своим PIN и хранилищем. Старые записи туда автоматически не переносятся. Если у вас 0.13.4, перед установкой Play [проверьте совместимость](docs/GETTING-STARTED-RU.md#обновления-и-прежняя-установка).
 
-Диктофон, расшифровка, озвучка, заметки и базовый сканер работают в авиарежиме. Нужные для них модели входят в APK. Оставьте дополнительное место для их подготовки. Для чата и подробных конспектов понадобится отдельная модель.
+## Расшифруйте интервью на языке оригинала
 
-> **У вас версия 4.0 с GitHub?** Установите 4.1 поверх неё, чтобы сохранить PIN и зашифрованное хранилище. Если нужны данные из прежних приложений или Local Preview, не удаляйте их. [Как обновиться](docs/GETTING-STARTED-RU.md#обновления-и-прежняя-установка)
+Для русского и английского уже встроена **GigaAM v4**. Для быстрого распознавания на 37 языках выберите **TinyASR**. Например, для турецкого интервью достаточно скачать один пакет на 31 МБ. Аудио обрабатывается на телефоне.
+
+1. Откройте **Настройки → Модели → Распознавание речи**. Выберите нужные языки из 18 пакетов. Можно скачивать два пакета одновременно.
+2. Импортируйте аудио, вставьте ссылку на поддерживаемое видео или откройте сохранённую запись и выберите **Распознать заново**. Укажите язык речи. Для импорта по ссылке нужны интернет и право на загрузку.
+3. Включите разделение по спикерам. В готовой расшифровке нажмите на реплику, чтобы услышать её в оригинале.
+
+Диктофон, расшифровка, озвучка, заметки и базовый сканер работают в авиарежиме после подготовки моделей. Для чата и подробных конспектов скачайте или импортируйте отдельную языковую модель.
 
 ## Что решили и кто за что отвечает
 
-[Во время записи](docs/STREAMING-ASR.md) GigaAM v4 распознаёт речь, а FASTDIAR разделяет реплики по голосам. Метки спикеров могут появляться с задержкой. Когда люди говорят одновременно, возможны ошибки. Если телефон не успевает обработать речь, диктофон продолжает запись. Расшифровать её можно позже.
+[Во время записи](docs/STREAMING-ASR.md) GigaAM v4 показывает черновик на русском и английском. В **Community** при автоматическом определении спикеров FASTDIAR Medium добавляет номера говорящих по ходу разговора. В **Play** запустите [определение спикеров](docs/DIARIZATION.md) на сохранённой записи. Если телефон не успевает обрабатывать речь, диктофон продолжает запись. Когда люди говорят одновременно, метки могут быть неточными.
 
 Вот как обсуждение фотовыставки может выглядеть в конспекте.
 
@@ -53,11 +59,11 @@
 
 ## На вашем телефоне
 
-<a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.0/PocketLlama-4.1.0-arm64.apk"><img align="right" width="162" src="docs/media/download-4.svg" alt="QR для скачивания APK 4.1.0"></a>
+<a href="https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.3/PocketLlama-4.1.3-community-arm64.apk"><img align="right" width="196" src="docs/media/download-4.svg" alt="QR для скачивания Community 4.1.3"></a>
 
-1. [Скачайте APK](https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.0/PocketLlama-4.1.0-arm64.apk) или отсканируйте QR-код. Установите приложение. При первом запуске задайте шестизначный PIN.
+1. [Скачайте Community APK](https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.3/PocketLlama-4.1.3-community-arm64.apk) или отсканируйте QR-код. Установите приложение. При первом запуске задайте шестизначный PIN.
 2. Запишите короткий разговор. Откройте **Расшифровку** и нажмите на реплику, чтобы её послушать.
-3. Для чата откройте каталог в **Настройках**. Попробуйте **Qwen 3.5 · 2B** (1,57 ГБ), если каталог её рекомендует. При нехватке памяти начните с **0.8B** (646 МБ). Можно вручную выбрать **LFM3 · 1.7B** или **Gemma 4 · E2B** либо импортировать совместимый GGUF.
+3. Для чата откройте **Настройки → Модели → Чат и текст**. Попробуйте **Qwen 3.5 · 2B** (1,57 ГБ), если каталог её рекомендует. При нехватке памяти начните с **0.8B** (646 МБ). Также можно выбрать **Gemma 4 · E2B** или импортировать совместимый GGUF. В каталоге Community есть и **LFM3 · 1.7B**.
 
 [Требования и выбор модели](docs/COMPATIBILITY.md#русский) · [Инструкция на русском](docs/GETTING-STARTED-RU.md)
 
@@ -73,6 +79,6 @@
 
 На совместимых ARM64-процессорах движок может использовать инструкции DOTPROD и I8MM. В [отчёте о тестовой сборке](docs/LOCAL-INFERENCE-RU.md) и [результатах прогонов](docs/LOCAL-INFERENCE-BENCHMARKS.json) есть замеры для чата, распознавания речи, озвучки и сканера. Эти тесты прошли на ПК с Windows. Скорость, нагрев и расход батареи на физических телефонах пока не измерены.
 
-Код Pocket Llama распространяется по Apache-2.0. У компонентов и весов моделей есть [свои условия](docs/LICENSING.md).
+Основной код Pocket Llama распространяется по Apache-2.0. У компонентов и весов моделей есть [свои условия](docs/LICENSING.md). [Исходники приложения](https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.3/PocketLlama-4.1.3-source.zip) · [Программа TinyASR, GPL-3.0-or-later](https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.3/TinyASR-source.zip) · [Исходники поиска Play](https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.3/PocketLlama-4.1.3-search-source.zip)
 
 [Сборка](docs/BUILDING.md) · [Разработка](CONTRIBUTING.md) · [Выпуски](docs/RELEASE.md) · [Сохранённая 0.13.4](https://github.com/RadmirAmir/pocket-llama/releases/tag/v0.13.4-rc.1) · [Сообщить об ошибке](https://github.com/RadmirAmir/pocket-llama/issues/new/choose)

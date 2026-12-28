@@ -1,5 +1,5 @@
 Pocket Llama for Android · Google Play
-Privacy policy · version 4.1.3, December 27, 2026
+Privacy policy · version 4.1.3, December 28, 2026
 
 On your device
 
@@ -41,13 +41,15 @@ After you confirm your rights to the material and the service's permission for a
 
 Pocket stores the source link, authorization, audio and transcript on your phone. Pocket deletes the encrypted temporary file after successful audio extraction. An interruption may leave it available for a retry. For services requiring a file, you can associate a permitted local copy with the link without downloading from that site. Timestamp links and exports may include the original URL.
 
-You can link a YouTube video to a file on your device or a separate authorized copy on the creator’s site. Pocket does not request media from YouTube. For a creator download, both URLs are stored on your device. The creator’s site receives a file request without the YouTube link. Exports and timestamps use the YouTube link. Choosing to open the video, YouTube Studio or its help page opens an external app or site with its own data practices.
+For a direct import of a public YouTube video, the bundled yt-dlp requests metadata and downloads audio for local transcription. If no separate audio track is available, Pocket may download video with audio. YouTube and its Google Video delivery network receive the video ID, your IP address and technical request data. Sharing a link with Pocket alone does not start the download. You can also select a file on your device. Opening the original video is subject to the external app’s or site’s data practices.
+
+If you enable MP4 export, Pocket also requests a video track. Pocket saves the MP4 in Downloads/Pocket Llama outside the encrypted vault. Deleting the transcript leaves this file in place. You can delete the MP4 using your file manager.
 
 Search providers and websites set their own retention periods. Deleting local data does not erase their logs. Contact the relevant provider for deletion requests.
 
 Downloading and importing models
 
-In Settings → Models you can download models for chat, scanning and personal knowledge search. When you download a model, resume a transfer or open a source page, Hugging Face and its delivery network receive your IP address, details of the requested page or file and technical headers. Their privacy policy is available at https://huggingface.co/privacy. Pocket does not send your conversations, documents, photos or recordings to obtain models.
+In Settings → Models you can download models for chat, scanning and personal knowledge search, plus TinyASR language packs for on-device transcription. When you download a model, resume a transfer or open a source page, Hugging Face and its delivery network receive your IP address, details of the requested page or file and technical headers. Their privacy policy is available at https://huggingface.co/privacy. Pocket does not send your conversations, documents, photos or recordings to obtain models.
 
 Up to two language models you request can download at once. Other requests in the queue start as slots open, without another confirmation. You can pause one or all language model downloads in Chat & text. Scanner and knowledge model transfers have separate controls. Pocket keeps partial files and progress information on your phone so downloads can resume.
 

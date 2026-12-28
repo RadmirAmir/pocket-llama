@@ -1,5 +1,7 @@
-"""Offline boundaries of the sideload-only single video import."""
+"""Offline boundaries of the direct single-video import in Play and local APKs."""
 import io
+import json
+from unittest.mock import patch
 from pathlib import Path
 import sys
 import unittest
@@ -27,9 +29,11 @@ class Transport:
     def __init__(self, responses):
         self.responses = list(responses)
         self.requests = []
+        self.ranges = []
 
     def send(self, request):
         self.requests.append(request.url)
+        self.ranges.append(request.headers.get("Range"))
         return self.responses.pop(0)
 
 
@@ -85,10 +89,82 @@ class PersonalVideoTests(unittest.TestCase):
         self.assertEqual(out.getvalue(), payload)
         self.assertEqual(t.requests, [URL, URL[:-1] + '2'])
 
+    def test_framed_metadata_contains_no_private_fields(self):
+        out = io.BytesIO()
+        info = personal.checked_media(dict(META, title="Диалог\n🎤"), ID)
+        personal.write_metadata(info, out)
+        length = int.from_bytes(out.getvalue()[:4], "big")
+        self.assertEqual(length, len(out.getvalue()) - 4)
+        self.assertEqual(json.loads(out.getvalue()[4:]), info)
+        self.assertNotIn(b'PRIVATE', out.getvalue())
+        with self.assertRaises(personal.Unavailable):
+            personal.write_metadata(dict(title="a" * (256 * 1024)), out)
+
+    @staticmethod
+    def fragment(data, extent, size=None):
+        return Response(data, 206, **{'Content-Type': 'audio/mp4', 'Content-Range': extent,
+                                      'Content-Length': str(size if size is not None else len(data))})
+
+    @patch.object(personal, 'CHUNK', 1024)
+    def test_sequential_ranges(self):
+        head = b'0000ftyp' + b'h' * 1016
+        tail = b'm' * 9
+        for expected in (None, 1033):
+            t = Transport([self.fragment(head, 'bytes 0-1023/1033'),
+                           Response(status=307, Location='/videoplayback?next=1'),
+                           self.fragment(tail, 'bytes 1024-1032/1033')])
+            out = io.BytesIO()
+            self.assertEqual(personal.copy_media(t, URL, {}, out, expected), 1033)
+            self.assertEqual(out.getvalue(), head + tail)
+            self.assertEqual(t.ranges, ['bytes=0-1023', 'bytes=1024-1032', 'bytes=1024-1032'])
+
+    @patch.object(personal, 'CHUNK', 1024)
+    def test_invalid_or_incomplete_range(self):
+        head = b'0000ftyp' + b'h' * 1016
+        for extent in ['bytes 0-1023/1033', 'bytes 1024-1032/1034', 'bytes 1025-1032/1033',
+                       'bytes 1024-1033/1033', 'bytes 1024-1031/1033', 'bytes */1033', '']:
+            t = Transport([self.fragment(head, 'bytes 0-1023/1033'), self.fragment(b'm' * 9, extent)])
+            with self.subTest(extent=extent), self.assertRaises(personal.Unavailable):
+                personal.copy_media(t, URL, {}, io.BytesIO())
+        for response, error in [(Response(head), personal.Unavailable),
+                                (self.fragment(b'm', 'bytes 1024-1032/1033'), personal.Unavailable),
+                                (Response(status=403), personal.Unavailable)]:
+            t = Transport([self.fragment(head, 'bytes 0-1023/1033'), response])
+            with self.assertRaises(error):
+                personal.copy_media(t, URL, {}, io.BytesIO())
+        for response, error in [
+                (self.fragment(head, 'bytes 0-1023/536870913'), personal.launcher.Limit),
+                (self.fragment(b'not media', 'bytes 0-8/9'), personal.launcher.FileRequired)]:
+            with self.assertRaises(error):
+                personal.copy_media(Transport([response]), URL, {}, io.BytesIO())
+
+    @patch('personal.time.sleep')
+    @patch.object(personal, 'CHUNK', 1024)
+    def test_resume_only_transient_failures(self, sleep):
+        from yt_dlp.networking.exceptions import TransportError, SSLError
+        head = b'0000ftyp' + b'h' * 1016
+        t = Transport([self.fragment(head, 'bytes 0-1023/1033'),
+                       self.fragment(b'm', 'bytes 1024-1032/1033', 9),
+                       Response(status=503), self.fragment(b'a' * 8, 'bytes 1025-1032/1033')])
+        out = io.BytesIO()
+        self.assertEqual(personal.copy_media(t, URL, {}, out), 1033)
+        self.assertEqual(out.getvalue(), head + b'm' + b'a' * 8)
+        self.assertEqual(t.ranges[-2:], ['bytes=1025-1032'] * 2)
+        self.assertEqual(sleep.call_count, 2)
+        for error, attempts in [(TransportError('timeout'), 3), (SSLError('tls'), 1)]:
+            with patch.object(t, 'send', side_effect=error) as send:
+                with self.assertRaises(OSError):
+                    personal.copy_media(t, URL, {}, io.BytesIO())
+                self.assertEqual(send.call_count, attempts)
+        t = Transport([Response(status=503, **{'Retry-After': '120'})])
+        with self.assertRaises(OSError):
+            personal.copy_media(t, URL, {}, io.BytesIO())
+        self.assertEqual(t.requests, [URL])
+
     def test_refusals_and_truncation(self):
         for response, error in [(Response(status=403), personal.Unavailable),
                                 (Response(b'captcha'), personal.launcher.FileRequired),
-                                (Response(b'0000ftyp', **{'Content-Length': '80'}), OSError)]:
+                                (Response(status=429), personal.Unavailable)]:
             t = Transport([response])
             with self.assertRaises(error):
                 personal.copy_media(t, URL, {}, io.BytesIO())

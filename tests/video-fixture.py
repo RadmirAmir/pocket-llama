@@ -26,6 +26,19 @@ if '--skip-download' in sys.argv:
         sys.exit()
     sys.stderr.write('diagnostic\n'*20000);sys.stderr.flush()
     print(json.dumps({'title':'Видео · тест','duration':30,'_type':'video'}));sys.exit()
+if '--pocket-metadata' in sys.argv:
+    assert '--skip-download' not in sys.argv and '--output' in sys.argv
+    identifier=url.split('=')[-1]
+    meta=dict(title="Видео · тест", id=identifier, duration=31, extractor_key="Youtube", filesize=1024*1024+333)
+    if identifier=='wrong-id123':meta['id']='aaaaaaaaaaa'
+    if identifier=='wronglen123':meta['filesize']=2222
+    if identifier=='live-test12':meta['is_live']=True
+    header=json.dumps(meta,ensure_ascii=False).encode('utf-8')
+    if identifier=='bad-json123':header=b'invalid'
+    if identifier=='truncated12':sys.stdout.buffer.write(b'\0\0\0\x08abc');sys.exit()
+    if identifier=='too-large12':sys.stdout.buffer.write((1024*1024).to_bytes(4,'big'));sys.exit()
+    if identifier=='no-auth-123':sys.stderr.write("POCKET_YOUTUBE_UNAVAILABLE\n");sys.exit(1)
+    sys.stdout.buffer.write(len(header).to_bytes(4,'big')+header)
 if url.endswith('/fail'):
     sys.stderr.write('x'*200000+' ERROR HTTP Error 403: signed-private-url?token=secret\n');sys.stderr.flush();sys.stdout.buffer.write(b'x'*20000);sys.exit(1)
 if url.endswith('/slow'):

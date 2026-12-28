@@ -7,6 +7,7 @@ import android.database.Cursor;
 import android.os.*;
 
 import dev.pocketllama.InferenceService;
+import dev.pocketllama.models.TinyAsrModels;
 import dev.pocketllama.photo.PhotoStore;
 import dev.pocketllama.security.Vault;
 
@@ -29,6 +30,7 @@ public final class SpeechService extends Service {
     private RecognitionCheckpoints checkpoints;
     private final ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
     private long nextResources, nextHeartbeat;
+    private boolean constrained;
 
     private void cancelWork() {
         cancelled = true;
@@ -100,7 +102,8 @@ public final class SpeechService extends Service {
             try (ModelLease lease = ModelLease.await(getFilesDir(), this::guard)) {
                 guard();
                 JSONObject job = store.recognitionJob(id);
-                if (!VoiceStore.CURRENT_ASR.equals(job.getString("asr_engine")))
+                String engine = job.getString("asr_engine");
+                if (!VoiceStore.CURRENT_ASR.equals(engine) && !VoiceStore.TINY_ASR.equals(engine))
                     throw new IOException(
                             "Для перехода на GigaAM v4 выберите «Распознать заново».");
                 File path = VoiceStore.audio(this, id);
@@ -136,12 +139,31 @@ public final class SpeechService extends Service {
         boolean nemotron = SpeakerDiarization.NEMOTRON.equals(job.getString("diarization_engine"));
         boolean asrPending = job.getInt("asr_done") == 0;
         if (!asrPending) return;
+        boolean tiny = VoiceStore.TINY_ASR.equals(job.getString("asr_engine"));
         File models =
-                SpeechAssets.prepare(this, diarize && speakersPending && !nemotron, this::guard);
+                SpeechAssets.prepare(this, diarize && speakersPending && !nemotron, !tiny, this::guard);
+        RecognizerFactory factory;
+        if (tiny) {
+            String language = job.getString("asr_language");
+            progress("Загрузка TinyASR…", 0);
+            File weights = TinyAsrModels.prepare(this, language, this::guard);
+            File vad = TinyAsrModels.vad(this);
+            File binary = new File(getApplicationInfo().nativeLibraryDir, TinyAsrRecognizer.EXECUTABLE);
+            String code = TinyAsrModels.nativeLanguage(language);
+            factory = () -> new TinyAsrRecognizer(binary, weights, vad, code);
+        } else {
+            factory = () -> new SpeechModels.Asr(models, 2);
+        }
         try (PcmFile audio = new PcmFile(path, false, Vault.key(this))) {
             if (audio.samples() < 8000) throw new IOException("Запись короче половины секунды");
             guard();
-            if (job.getInt("vad_done") == 0) vad(audio, models);
+            boolean vadPending = job.getInt("vad_done") == 0;
+            if (diarize && speakersPending && nemotron && canOverlap(audio.samples())) {
+                parallel(audio, path, models, vadPending, factory);
+                return;
+            }
+            if (vadPending)
+                vad(audio, models, (end, total) -> timedProgress("Поиск речи", end, total, 0, 0.08));
             if (speakersPending) {
                 guard();
                 if (diarize) {
@@ -152,7 +174,87 @@ public final class SpeechService extends Service {
                 store.flag(id, "speakers_done", true);
             }
             guard();
-            transcribe(audio, models, diarize);
+            progress(tiny ? "Загрузка TinyASR…" : "Загрузка GigaAM v4…", 0.32);
+            transcribe(
+                    audio,
+                    factory,
+                    parts(diarize),
+                    (end, total) -> timedProgress("Распознавание", end, total, 0.32, 0.68));
+        }
+    }
+
+    private boolean canOverlap(long samples) {
+        return samples >= 30L * PcmFile.RATE
+                && !constrained
+                && Runtime.getRuntime().availableProcessors() >= 4
+                && memory.availMem >= 2048L * 1024 * 1024
+                && !getSystemService(ActivityManager.class).isLowRamDevice();
+    }
+
+    private void parallel(PcmFile audio, File path, File models, boolean vadPending,
+            RecognizerFactory factory) throws Exception {
+        File weights = DiarizationAssets.prepare(this, this::guard);
+        // Leave headroom for the two ASR threads and the rest of the system.
+        int speakerThreads = Runtime.getRuntime().availableProcessors() >= 8
+                        && getSystemService(PowerManager.class).getCurrentThermalStatus()
+                                == PowerManager.THERMAL_STATUS_NONE
+                ? 3 : 2;
+        CombinedProgress status = new CombinedProgress(audio.samples(), vadPending);
+        ParallelSpeech.run(
+                () -> {
+                    // Independent encrypted readers keep each sequential decryption cache hot.
+                    checkCancelled();
+                    try (PcmFile input = new PcmFile(path, false, Vault.key(this))) {
+                        if (input.samples() != audio.samples()) throw new EOFException();
+                        return nemotron(
+                                input,
+                                weights,
+                                speakerThreads,
+                                this::checkCancelled,
+                                (end, total) -> status.speakers = end);
+                    }
+                },
+                segments -> {
+                    store.speakerSegments(id, segments);
+                    status.saved = true;
+                },
+                delayed -> {
+                    if (vadPending) vad(audio, models, status::update);
+                    status.detecting = false;
+                    status.update(0, audio.samples());
+                    delayed.yieldIfNeeded();
+                    transcribe(audio, factory, delayed, status::update);
+                    status.update(audio.samples(), audio.samples());
+                },
+                parts(true),
+                status::refresh,
+                () -> constrained);
+    }
+
+    // Only the speaker counter crosses threads. The normal service worker owns all UI writes.
+    private final class CombinedProgress {
+        final long total;
+        volatile long speakers;
+        long recognized;
+        boolean detecting, saved;
+
+        CombinedProgress(long total, boolean detecting) {
+            this.total = total;
+            this.detecting = detecting;
+        }
+
+        void update(long end, long total) throws Exception {
+            recognized = end;
+            refresh();
+        }
+
+        void refresh() throws Exception {
+            if (!heartbeat()) return;
+            long labeled = saved ? 100 : Math.min(99, speakers * 100 / total);
+            String text = (detecting ? "Поиск речи " : "Распознавание ")
+                    + recognized * 100 / total + "% · Спикеры " + labeled + "%";
+            double speech = detecting ? .08 * recognized / total : .08 + .46 * recognized / total;
+            publish(text, Math.min(.99, speech + .46 * labeled / 100));
         }
     }
 
@@ -191,18 +293,26 @@ public final class SpeechService extends Service {
         }
     }
 
-    private void guard() throws Exception {
+    private void checkCancelled() throws InterruptedException {
         if (cancelled || Thread.currentThread().isInterrupted())
             throw new InterruptedException("Остановлено");
+    }
+
+    private void guard() throws Exception {
+        checkCancelled();
         long now = SystemClock.elapsedRealtime();
         if (now < nextResources) return;
-        if (getSystemService(PowerManager.class).getCurrentThermalStatus()
-                >= PowerManager.THERMAL_STATUS_SEVERE)
+        PowerManager power = getSystemService(PowerManager.class);
+        int thermal = power.getCurrentThermalStatus();
+        if (thermal >= PowerManager.THERMAL_STATUS_SEVERE)
             throw new IOException("Телефон перегрелся. Дайте ему остыть и продолжите обработку");
         getSystemService(ActivityManager.class).getMemoryInfo(memory);
         if (memory.lowMemory || memory.availMem < 768L * 1024 * 1024)
             throw new IOException(
                     "Недостаточно свободной RAM. Закройте тяжёлые приложения и продолжите");
+        constrained = thermal >= PowerManager.THERMAL_STATUS_MODERATE
+                || memory.availMem < 1280L * 1024 * 1024
+                || power.isPowerSaveMode();
         nextResources = now + 250;
     }
 
@@ -232,14 +342,14 @@ public final class SpeechService extends Service {
                 .notify(3, VoiceNotifications.build(this, text, SpeechService.class, CANCEL));
     }
 
-    private void vad(PcmFile audio, File models) throws Exception {
+    private void vad(PcmFile audio, File models, Transcription.Progress progress) throws Exception {
         long total = audio.samples();
         SpeechRegions regions = checkpoints.beginRegions(total);
         float[] block = new float[512];
         SpeechRegions.VadLevel level = new SpeechRegions.VadLevel();
         try (SpeechModels.Vad vad = new SpeechModels.Vad(models)) {
             for (long pos = 0; pos < total; pos += block.length) {
-                if (pos % 16384 == 0) timedProgress("Поиск речи", pos, total, 0, 0.08);
+                if (pos % 16384 == 0) progress.update(pos, total);
                 int count = audio.readInto(pos, block);
                 level.adjust(block, count);
                 regions.accept(vad.probability(block, count), count);
@@ -289,24 +399,56 @@ public final class SpeechService extends Service {
 
     private void nemotronSpeakers(PcmFile audio) throws Exception {
         progress("Загрузка Nemotron · спикеры…", 0.08);
-        List<SpeakerDiarization.Segment> segments;
-        try (NemotronDiarizer model =
-                new NemotronDiarizer(DiarizationAssets.prepare(this, this::guard))) {
-            segments =
-                    SpeakerDiarization.run(
-                            audio.samples(),
-                            audio::readInto,
-                            model,
-                            this::guard,
-                            (end, total) -> timedProgress("Nemotron", end, total, 0.08, 0.24));
-        }
+        List<SpeakerDiarization.Segment> segments =
+                nemotron(
+                        audio,
+                        DiarizationAssets.prepare(this, this::guard),
+                        2,
+                        this::guard,
+                        (end, total) -> timedProgress("Nemotron", end, total, 0.08, 0.24));
         guard();
         store.speakerSegments(id, segments);
     }
 
-    private void transcribe(PcmFile audio, File models, boolean diarize) throws Exception {
-        progress("Загрузка GigaAM v4…", 0.32);
-        try (SpeechRecognizer asr = new SpeechModels.Asr(models, 2)) {
+    private static List<SpeakerDiarization.Segment> nemotron(
+            PcmFile audio,
+            File weights,
+            int threads,
+            SpeakerDiarization.Guard guard,
+            SpeakerDiarization.Progress progress)
+            throws Exception {
+        try (NemotronDiarizer model = new NemotronDiarizer(weights, threads)) {
+            return SpeakerDiarization.run(audio.samples(), audio::readInto, model, guard, progress);
+        }
+    }
+
+    private Transcription.Checkpoints parts(boolean diarize) {
+        return new Transcription.Checkpoints() {
+            @Override
+            public boolean contains(int part) {
+                return store.partDone(id, part);
+            }
+
+            @Override
+            public void commit(
+                    int part, List<SpeechRecognizer.Word> words, long startMs, long endMs)
+                    throws Exception {
+                store.part(id, part, words, diarize, startMs, endMs);
+            }
+        };
+    }
+
+    private interface RecognizerFactory {
+        SpeechRecognizer open() throws Exception;
+    }
+
+    private void transcribe(
+            PcmFile audio,
+            RecognizerFactory factory,
+            Transcription.Checkpoints parts,
+            Transcription.Progress progress)
+            throws Exception {
+        try (SpeechRecognizer asr = factory.open()) {
             activeAsr = asr;
             try (Cursor regions = store.regions(id)) {
                 Transcription transcription =
@@ -314,25 +456,9 @@ public final class SpeechService extends Service {
                                 audio.samples(),
                                 audio::readInto,
                                 asr,
-                                new Transcription.Checkpoints() {
-                                    @Override
-                                    public boolean contains(int part) {
-                                        return store.partDone(id, part);
-                                    }
-
-                                    @Override
-                                    public void commit(
-                                            int part,
-                                            List<SpeechRecognizer.Word> words,
-                                            long startMs,
-                                            long endMs)
-                                            throws Exception {
-                                        store.part(id, part, words, diarize, startMs, endMs);
-                                    }
-                                },
+                                parts,
                                 this::guard,
-                                (end, total) ->
-                                        timedProgress("Распознавание", end, total, 0.32, 0.68));
+                                progress);
                 while (regions.moveToNext()) {
                     transcription.accept(regions.getLong(1), regions.getLong(2));
                 }

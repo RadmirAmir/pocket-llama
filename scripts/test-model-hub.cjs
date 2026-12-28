@@ -16,11 +16,19 @@ const translations = fs.readFileSync(path.join(assets, 'i18n-en.json'), 'utf8');
 const origin = 'https://studio.test';
 fs.mkdirSync(out, { recursive: true });
 
-function bridge({ models, embedding, translations, language }) {
+function bridge({ models, embedding, translations, language, isPlay }) {
   const pack = total => ({ total, ready: false, active: false, partial: 0, done: 0, error: '', stage: '' });
   const ocr = { selected: 'paddle', busy: false, active: '', openocrv2: pack(38839548), ovisocr3: pack(734286198) };
   const e = { downloadName: embedding.name, downloadBytes: embedding.bytes, working: false, modelReady: false };
   const catalogue = {
+    asr: [
+      { id: 'tinyasr-en-ru-uk', languages: ['en', 'ru', 'uk'], installed: true },
+      { id: 'tinyasr-tr-az', languages: ['tr', 'az'] },
+      { id: 'tinyasr-gu-bn-pa-si-or-as', languages: ['gu', 'pa', 'si', 'or', 'as'], hasSpace: false },
+      { id: 'tinyasr-zh', languages: ['zh', 'zh-Hant'] }
+    ].map(pack => ({ installed: false, compatible: true, hasSpace: true, bytes: 31313496, diskBytes: 42000000,
+      partial: 0, license: 'GPL-3.0-or-later', ...pack })),
+    asrPreference: { asr_engine: 'gigaam-v4-ctc', asr_language: '' },
     models: models.map(m => ({ ...m, compatible: true, hasSpace: true, installed: false,
       selected: false, recommended: m.tier === 'balanced', partial: 0, warning: '' })),
     revision: 2026122601, freeBytes: 12 * 1073741824, downloads: [], refreshAvailable: false
@@ -32,7 +40,7 @@ function bridge({ models, embedding, translations, language }) {
     vulkanCompatibility: true, cpuAcceleration: true
   };
   const state = {
-    isPlay: true, version: '4.1.3', config, catalogue, embedding: e, ocr, active: false, busy: false,
+    isPlay, version: '4.1.3', config, catalogue, embedding: e, ocr, active: false, busy: false,
     ready: false, importing: false, appearance: 'light', projectors: [], models: [], backends: ['cpu', 'vulkan'],
     availableBytes: 8 * 1073741824, totalBytes: 12 * 1073741824, status: 'Модель остановлена'
   };
@@ -42,7 +50,7 @@ function bridge({ models, embedding, translations, language }) {
     translations: () => translations,
     appearance: () => 'light',
     ready() {
-      setTimeout(() => StudioEvents({ type: 'boot', data: { isPlay: true, screen: 'library' } }), 0);
+      setTimeout(() => StudioEvents({ type: 'boot', data: { isPlay, tinyAsr: true, screen: 'library' } }), 0);
     },
     call(request, action, payload) {
       const a = JSON.parse(payload);
@@ -73,8 +81,16 @@ function bridge({ models, embedding, translations, language }) {
           ocr[a.id] = pack(ocr[a.id].total);
           if (ocr.selected === a.id) ocr.selected = 'paddle';
           break;
+        case 'deleteAsrModel':
+          Object.assign(catalogue.asr.find(x => x.id === a.id), { installed: false, partial: 0 });
+          value = state;
+          break;
+        case 'saveAsrPreference':
+          catalogue.asrPreference = a;
+          break;
         case 'downloadModel': {
-          const m = catalogue.models.find(x => x.id === a.id);
+          const m = catalogue.models.concat(catalogue.asr).find(x => x.id === a.id);
+          catalogue.downloads = catalogue.downloads.filter(x => x.id !== a.id);
           const waiting = catalogue.downloads.filter(x => x.active && x.state !== 'queued').length >= 2;
           m.partial = waiting ? 0 : Math.floor(m.bytes / 4);
           catalogue.downloads.push({ id: a.id, active: true, state: waiting ? 'queued' : 'downloading',
@@ -121,7 +137,7 @@ function bridge({ models, embedding, translations, language }) {
   };
 }
 
-async function exercise(browser, language, width) {
+async function exercise(browser, language, width, isPlay = true) {
   const page = await browser.newPage({
     viewport: { width, height: width === 320 ? 680 : 844 }, isMobile: true, hasTouch: true,
     deviceScaleFactor: 1, serviceWorkers: 'block'
@@ -138,7 +154,7 @@ async function exercise(browser, language, width) {
     }
     return fs.existsSync(target) ? route.fulfill({ path: target }) : route.fulfill({ status: 404 });
   });
-  await page.addInitScript(bridge, { models, embedding, translations, language });
+  await page.addInitScript(bridge, { models, embedding, translations, language, isPlay });
   const dictionary = JSON.parse(translations);
   const t = text => language === 'en' ? dictionary[text] || text : text;
   const tool = id => page.locator('[data-tool="' + id + '"]');
@@ -177,9 +193,49 @@ async function exercise(browser, language, width) {
     await called('snapshot', {});
     await page.locator('#navSettings').click();
     await page.locator('#models-llm').waitFor();
-    assert.equal(await page.locator('#modelHub .models-tile').count(), 4);
+    assert.equal(await page.locator('#modelHub .models-tile').count(), 5);
+    assert.equal(await button(page, 'Параметры и локальный API').count(), isPlay ? 0 : 1);
     await capture('settings');
     await checkAccessibility(page, 'hub-' + language);
+    await open('asr');
+    const tr = 'tinyasr-tr-az';
+    assert.equal(await page.locator('#asrDefault').inputValue(), '');
+    assert.equal(await page.locator('#asrDefault option[value="tr"]').count(), 0);
+    assert.match(await tool(tr).innerText(), language === 'en' ? /Turkish.*Azerbaijani/ : /Турецкий.*Азербайджанский/);
+    assert.match(await tool(tr).innerText(), /GPL-3\.0-or-later/);
+    assert.match(await tool(tr).innerText(), /40 (MB|МБ)/);
+    assert(await button(tool('tinyasr-gu-bn-pa-si-or-as'), 'Скачать').isDisabled());
+    await capture('asr', page.locator('#modelsPanel'));
+    await checkAccessibility(page, 'languages-' + language);
+    await button(page.locator('#modelTools'), 'Лицензия и исходный код (ZIP)').click();
+    await called('tinyAsrSource', {});
+    await tool(tr).getByRole('button', { name: /Hugging Face/ }).click();
+    await called('catalogueSource', { id: tr });
+    await click(tr, 'Скачать');
+    await confirm(/Hugging Face/);
+    await called('downloadModel', { id: tr });
+    await page.locator('#meter-' + tr + ' progress').waitFor();
+    assert.equal(await page.locator('#catalogueProgress .job-track').count(), 0);
+    await click(tr, 'Приостановить');
+    await called('pauseModelDownload', { id: tr });
+    await button(tool(tr), 'Продолжить загрузку').waitFor();
+    await click(tr, 'Продолжить загрузку');
+    await confirm(/Hugging Face/);
+    await page.locator('#meter-' + tr + ' progress').waitFor();
+    await page.evaluate(id => {
+      const c = qa.state.catalogue;
+      c.downloads = [];
+      Object.assign(c.asr.find(m => m.id === id), { installed: true, partial: 0 });
+      qa.changed();
+    }, tr);
+    await page.locator('#asrDefault').selectOption('tr');
+    await called('saveAsrPreference', { asr_engine: 'tinyasr', asr_language: 'tr' });
+    await page.locator('#asrDefault').selectOption('');
+    await called('saveAsrPreference', { asr_engine: 'gigaam-v4-ctc', asr_language: '' });
+    await click(tr, 'Удалить');
+    await confirm();
+    await called('deleteAsrModel', { id: tr });
+    await button(tool(tr), 'Скачать').waitFor();
     await open('ocr');
     await capture('ocr', page.locator('#modelsPanel'));
     assert.equal(await page.locator('#modelTools article').count(), 4);
@@ -289,7 +345,7 @@ async function exercise(browser, language, width) {
     await called('downloadModel', { id: 'qwen35-08b-q5_k_m' });
     assert.equal(await page.evaluate(() => qa.calls.filter(c => c.action === 'embeddingDownload').length), 0);
     assert.deepEqual(errors, [], 'No unhandled exceptions or external requests');
-    console.log('PASS model hub ' + language + ' ' + width + 'px, OCR, embedding, LLM queue, GGUF and mmproj');
+    console.log('PASS model hub ' + (isPlay ? 'Play ' : 'Community ') + language + ' ' + width + 'px, ASR, OCR, embedding, LLM queue, GGUF and mmproj');
   } catch (error) {
     await page.screenshot({ path: path.join(out, 'failure-' + language + '.png') });
     console.error(errors, await page.evaluate(() => window.qa?.calls.slice(-5)));
@@ -308,6 +364,7 @@ async function exercise(browser, language, width) {
   try {
     await exercise(browser, 'ru', 390);
     await exercise(browser, 'en', 320);
+    await exercise(browser, 'ru', 360, false);
   } finally {
     await browser.close();
   }

@@ -18,9 +18,9 @@ Film the selected files, sizes, confirmation, individual progress and shared not
 
 ## Data sync · VideoImportService
 
-The user pastes or shares a supported HTTPS link and confirms authorization to retrieve and transcribe the material. Pocket checks the source, requests media and prepares the audio locally for transcription. Deferral delays the requested transcript. Cancellation can require a fresh transfer. A completed encrypted download may be reused after a decoding interruption. SpeechService handles the subsequent transcription separately.
+The user pastes or shares a supported HTTPS link and confirms authorization to retrieve and transcribe the material. Pocket checks the source, requests media and prepares the audio locally for transcription. For supported YouTube links, the bundled yt-dlp extractor requests metadata and media directly. Optional MP4 export adds a video track request and saves a copy to Downloads. Deferral delays the requested transcript. Cancellation can require a fresh transfer. A completed encrypted download may be reused after a decoding interruption. SpeechService handles the subsequent transcription separately.
 
-Film a short authorized sample on a host that permits this use. Show the confirmation before the first network request, the download notification and progress, cancellation, retry and handoff to speech recognition. Show the file picker for a restricted service separately. Linking an existing file should make no network request to that service. Do not show private links, tokens or unrelated recordings.
+Film a short authorized sample on a host that permits this use. Show the confirmation before the first network request, the download notification and progress, cancellation, retry and handoff to speech recognition. Document the direct YouTube route and optional MP4 export explicitly. Demonstrate them only with the required permissions. Show the local file picker separately. Linking an existing file should make no network request to that service. Do not show private links, tokens or unrelated recordings.
 
 ## Data sync · OcrService
 

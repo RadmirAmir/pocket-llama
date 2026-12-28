@@ -57,6 +57,10 @@ android {
         keepDebugSymbols += "**/libllama_*.so"
         keepDebugSymbols += "**/libpocket_vulkan.so"
     }
+    if (channel == "community" || channel == "play") {
+        packaging.jniLibs.keepDebugSymbols += "**/libtinyasr_cli.so"
+        sourceSets.getByName("main").jniLibs.srcDir(rootProject.file("build/next/tinyasr/jniLibs"))
+    }
     // The in-app language picker must keep working when Play and the network are unavailable.
     bundle { language { enableSplit = false } }
     if (channel == "play") {

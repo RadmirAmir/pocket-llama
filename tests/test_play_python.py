@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import arm64_pages
 import play_python as play
+import play_profile
 import video_bundle
 
 VIDEO = ROOT / play.VIDEO
@@ -39,6 +40,26 @@ def needed(data):
 
 
 class FilterTests(unittest.TestCase):
+    def test_direct_video_adapter_required_and_verified(self):
+        name = 'video/personal.py'
+        self.assertIn(name, play_profile.TOOLS)
+        self.assertEqual(play_profile.ADAPTERS[name], 'distribution/personal/video/personal.py')
+        for prefix in ('', 'base/'):
+            for bad in ('missing', 'stale'):
+                with self.subTest(prefix=prefix, bad=bad):
+                    package = io.BytesIO()
+                    with ZipFile(package, 'w') as archive:
+                        for asset, rel in play_profile.ADAPTERS.items():
+                            target = prefix + 'assets/' + asset
+                            if asset == name:
+                                if bad == 'stale':
+                                    archive.writestr(target, b'# stale adapter')
+                            else:
+                                archive.write(ROOT / rel, target)
+                    with ZipFile(package, 'r') as archive:
+                        with self.assertRaisesRegex((KeyError, ValueError), 'video/personal.py'):
+                            play_profile.verify_tools(ROOT, archive, prefix)
+
     def test_exclusions_and_noninteractive_imports(self):
         for name in ('libreadline.so.8', 'libhistory.so', 'libgdbm.so', 'libgdbm_compat.so',
                      'quickjs/libquickjs.a', 'python3.12/site-packages/mutagen/__init__.py',
@@ -151,6 +172,31 @@ with launcher['transport']():
         subprocess.run([sys.executable, '-I', '-S', '-B', '-c', script,
                         self.archive / 'usr/lib/python3.12', VIDEO / 'yt-dlp',
                         ROOT / 'distribution/play/video/launcher.py'], check=True, timeout=30)
+
+    @unittest.skipUnless(sys.version_info[:2] == (3, 12), 'test bundled stdlib on matching CPython')
+    def test_play_direct_extractor_offline(self):
+        # Load the actual adapters under the filtered Play standard library.
+        # Initialising the extractor must not request a video or use remote JS.
+        script = """
+import sys, os, runpy
+for module in ('readline', 'mutagen', 'curses', '_curses', '_gdbm', '_dbm', '_crypt'):
+    sys.modules[module] = None
+os.environ['YTDLP_NO_PLUGINS'] = '1'
+sys.path[:0] = sys.argv[1:4]
+adapter = runpy.run_path(sys.argv[4])
+from yt_dlp import YoutubeDL
+from yt_dlp.extractor.youtube import YoutubeIE
+url = 'https://www.youtube.com/watch?v=aBc-3_dE456'
+assert adapter['WATCH'].fullmatch(url)
+assert 'python.zip' in sys.modules['ipaddress'].__file__
+with YoutubeDL(dict(quiet=True, cachedir=False, js_runtimes={}, remote_components=[]), auto_init=False) as client:
+    client.add_info_extractor(YoutubeIE())
+    assert client.get_info_extractor('Youtube').suitable(url)
+"""
+        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', script,
+                        self.archive / 'usr/lib/python3.12', VIDEO / 'yt-dlp',
+                        ROOT / 'distribution/play/video', ROOT / 'distribution/personal/video/personal.py'],
+                       check=True, timeout=30)
 
     def test_real_yt_dlp_without_optional_modules(self):
         fixture = (ROOT / 'tests/fixtures/video-tone.m4a').read_bytes()

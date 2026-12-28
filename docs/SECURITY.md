@@ -6,9 +6,9 @@ This page describes the current source tree. Older APKs can have different defau
 
 ## What stays on your phone
 
-Recording, GigaAM v4 (RU/EN) speech recognition, speaker grouping, PaddleOCR, Pokka text-to-speech, local chat and summaries run on the Android device. There is no cloud inference account, advertising SDK, automatic analytics or automatic crash-reporting integration. Recordings, scans, transcripts and conversations are not automatically uploaded.
+Recording, GigaAM v4 (RU/EN) and TinyASR speech recognition, speaker grouping, PaddleOCR, ZONOS3 and Pokka text-to-speech, local chat and summaries run on the Android device. There is no cloud inference account, advertising SDK, automatic analytics or automatic crash-reporting integration. Recordings, scans, transcripts and conversations are not automatically uploaded.
 
-GigaAM, Pokka and the OCR models ship with the public APK. Key excerpts run on the saved transcript. Chat and model-assisted summaries need a compatible language model downloaded or imported once. After preparation, the core tools can run in airplane mode.
+Both APKs include GigaAM, ZONOS3, Pokka and PaddleOCR. TinyASR language packs and additional OCR models download on request. Key excerpts run on the saved transcript. Chat and model-assisted summaries need a compatible language model downloaded or imported once. After preparation, the core tools can run in airplane mode.
 
 ### My voice
 
@@ -36,15 +36,15 @@ The app decrypts data as needed while you use it. Private audio stops on leaving
 
 | Explicit action | Network boundary |
 | --- | --- |
-| Download/refresh a model catalog or download a model | The hosting provider receives the request needed to serve the catalog/file. Personal recordings, scans and chats are not part of that download |
+| Download/refresh a model catalog or download a model | The provider and its delivery network receive your IP address and file request. For TinyASR, Hugging Face receives a request for the selected language pack. Personal recordings, scans and chats are not part of that download |
 | Import video from a URL | The video provider is contacted to retrieve the requested media. The imported audio is processed locally |
-| Enable Web search in Chat tools and send a question | After native confirmation, bundled SearXNG sends model-generated queries and the connection's public IP to Bing and Wikipedia for general questions, or Google News and fallback Bing News for news. Queries may include information from conversation history, attachments and personal knowledge. Native consent explains this. The tool starts off in a new chat. [Details](SEARCH.md) |
+| Enable Web search in Chat tools and send a question | In Community, after confirmation, bundled SearXNG sends model-generated queries and the connection's public IP to Bing and Wikipedia for general questions, or Google News and fallback Bing News for news. Play uses Exa and can fall back to ReaderFunded. Providers see your query and IP. Queries may include information from conversation history, attachments and personal knowledge. Native consent explains this. The tool starts off in a new chat. [Details](SEARCH.md) |
 | Open a model source or external video link | The browser or chosen app contacts that site |
 | Export/share/copy | The selected destination receives the content you choose. Its own networking and storage rules then apply |
 | Enable the optional LAN API | Other network clients with the API token can access the selected model's HTTP API. There is no TLS on this API. It is off by default and does not expose the recording/document database |
 | Send a voluntary content report | After review, Chat sends the selected answer excerpt. Studio sends the feature name (speech or summary). Both include category, optional comment and app version. No recording, document, profile or history is attached automatically |
 
-**No report endpoint is configured in the GitHub edition.** The source supports configuring one for a publisher. Reports require HTTPS, do not follow redirects, and are not silently queued after a failed send. A publisher enabling reports must disclose the receiving service and retention policy.
+**Community has no report endpoint.** In Play you can review and send an optional content report to the publisher. See the [Play privacy policy](../distribution/play/policy/en.txt) for the data and retention period. Reports require HTTPS. The app does not follow redirects or queue a failed send.
 
 Model downloads verify SHA-256 and use a signed catalog. This checks downloaded bytes against the expected artifact. It does not guarantee that a model's answers are correct or safe.
 
@@ -52,7 +52,7 @@ Model downloads verify SHA-256 and use a signed catalog. This checks downloaded 
 
 There is no cloud sync, cloud vault copy or PIN reset service. Uninstalling the app or clearing its data removes access to the encrypted vault. Android backup is disabled. Export important content while you have access and protect exported copies yourself.
 
-The personal and public packages use separate storage and keys. The GitHub edition of Pocket Llama 4.0 uses `dev.pocketllama.community`, a dedicated signing identity and a separate encrypted vault. [Check the certificate and file SHA-256](RELEASE-NOTES-4.0.0.md). Earlier installations, including 0.13.4, 17 and 17.1, retain their own data. There is no automatic migration. Compatible updates must preserve the package and signing identity.
+Community (`dev.pocketllama.community`) and Play (`dev.pocketllama`) use separate keys and encrypted vaults. Play shares the older 0.13.4 package ID and may conflict with an existing installation. If you have 0.13.4, choose Community to keep it installed. [Check the edition and update path](GETTING-STARTED.md#updates-and-existing-installations). Compatible updates must preserve the package and signing identity.
 
 ## Inspect the implementation
 

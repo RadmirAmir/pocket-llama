@@ -7,6 +7,7 @@ import android.content.Context;
 import dev.pocketllama.*;
 import dev.pocketllama.core.*;
 import dev.pocketllama.models.CatalogRepository;
+import dev.pocketllama.models.TinyAsrModels;
 import dev.pocketllama.photo.PhotoStore;
 
 import org.json.*;
@@ -63,6 +64,12 @@ final class StudioModels {
                 return settings();
             case "saveConfig":
                 save(a);
+                return settings();
+            case "saveAsrPreference":
+                return TinyAsrModels.savePreference(context, a);
+            case "deleteAsrModel":
+                requireIdleModels();
+                TinyAsrModels.remove(context, a.getString("id"));
                 return settings();
             case "deleteModel":
                 delete(a);
@@ -163,7 +170,8 @@ final class StudioModels {
         String requested = a.getString("id");
         JSONObject snapshot = catalog.snapshot();
         boolean allowed = false;
-        JSONArray models = snapshot.getJSONArray("models");
+        JSONArray models = snapshot.getJSONArray(
+                TinyAsrModels.source(requested) == null ? "models" : "asr");
         for (int i = 0; i < models.length(); i++) {
             JSONObject m = models.getJSONObject(i);
             if (m.getString("id").equals(requested)) {
@@ -178,7 +186,8 @@ final class StudioModels {
     }
 
     String source(String id) throws Exception {
-        return catalog.load().find(id).source;
+        String speech = TinyAsrModels.source(id);
+        return speech != null ? speech : catalog.load().find(id).source;
     }
 
     static JSONObject importStatus(ModelImporter.Progress p) {

@@ -684,17 +684,20 @@ function fixture() {
     check(await page.locator('#videoAutoSummary').isChecked(), 'video summary automatic with model');
     check(!(await page.locator('#videoDiarize').isChecked()), 'video avoids speaker model by default');
     await page.locator('#videoUrl').fill('https://youtu.be/test123');
+    assert.equal(await page.locator('#sheetTitle').innerText(), 'Расшифровать видео по ссылке');
+    assert.equal(await page.locator('#videoUrl').getAttribute('placeholder'), 'https://…');
+    assert.doesNotMatch(await page.locator('.video-form').innerText(), /youtube|youtu\.be|ютуб/i);
     await page.screenshot({ path: out + '/video-import-light.png' });
     await a11y('video-import');
     await page.evaluate(() => (qa.videoError = 'Платформа ограничила загрузку'));
-    await page.getByRole('button', { name: 'Добавить видео', exact: true }).click();
+    await page.getByRole('button', { name: 'Загрузить и расшифровать', exact: true }).click();
     await page.locator('.video-inline-error:not([hidden])').waitFor();
     check(
       (await page.locator('#videoUrl').inputValue()) === 'https://youtu.be/test123',
       'video error retains input'
     );
     await page.evaluate(() => (qa.videoError = ''));
-    await page.getByRole('button', { name: 'Добавить видео', exact: true }).click();
+    await page.getByRole('button', { name: 'Загрузить и расшифровать', exact: true }).click();
     await page.locator('#videoSource:not([hidden])').waitFor();
     check(
       await page.evaluate(() =>
@@ -706,6 +709,7 @@ function fixture() {
       (await page.locator('#jobStatus').innerText()).includes('Сохраняем звук'),
       'video downloading state'
     );
+    assert.equal(await page.locator('#videoPlatform').innerText(), 'Видео по ссылке');
     await a11y('video-download');
     await page.getByRole('button', { name: 'Остановить обработку', exact: true }).click();
     await page.getByRole('button', { name: 'Остановить', exact: true }).click();
@@ -721,13 +725,14 @@ function fixture() {
       Object.assign(qa.meeting, {
         state: 'interrupted',
         detail:
-          'Импорт видео прерван: Не удалось запустить встроенный загрузчик. Обновите Pocket [VIDEO_METADATA, yt-dlp 2] · yt-dlp: error: no such option: <img src=x onerror="window.attacker=true">'
+          'Импорт видео прерван: Не удалось запустить встроенный загрузчик. Обновите Pocket [VIDEO_METADATA, yt-dlp 2] · ERROR: [youtube] no such option: <img src=x onerror="window.attacker=true">'
       });
       window.StudioEvents({ type: 'resume', data: {} });
     });
     await page.waitForFunction(() =>
       document.querySelector('#jobStatus').textContent.includes('VIDEO_METADATA, yt-dlp 2')
     );
+    assert.doesNotMatch(await page.locator('#jobStatus').innerText(), /youtube|youtu\.be|ютуб/i);
     check(
       (await page.getByRole('button', { name: 'Повторить импорт', exact: true }).isVisible()) &&
         (await page.locator('#jobStatus img').count()) === 0,
@@ -955,7 +960,7 @@ function fixture() {
       (await page.locator('#sheetContent').textContent()).includes('только расшифровку'),
       'explicit transcript only mode'
     );
-    await page.getByRole('button', { name: 'Добавить видео', exact: true }).click();
+    await page.getByRole('button', { name: 'Загрузить и расшифровать', exact: true }).click();
     await page.locator('#videoSource:not([hidden])').waitFor();
     check(
       await page.evaluate(() =>

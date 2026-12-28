@@ -46,6 +46,8 @@ public final class ModelDownloadService extends Service {
     static final class Job {
         final String id;
         final ModelCatalog.Entry entry;
+        final TinyAsrPack speech;
+        final File speechDir;
         final File part;
         final VerifiedDownload transfer = new VerifiedDownload();
         volatile boolean paused;
@@ -55,6 +57,8 @@ public final class ModelDownloadService extends Service {
         Job(String id, ModelCatalog.Entry entry, File part) {
             this.id = id;
             this.entry = entry;
+            speech = null;
+            speechDir = null;
             this.part = part;
             if (entry != null) {
                 total = entry.bytes;
@@ -62,7 +66,22 @@ public final class ModelDownloadService extends Service {
             }
         }
 
+        Job(TinyAsrPack pack, File directory) {
+            id = pack.id;
+            entry = null;
+            speech = pack;
+            speechDir = directory;
+            part = pack.partial(directory);
+            total = pack.bytes;
+            done = offset();
+        }
+
+        long reserve() {
+            return total - offset() + (speech == null ? 0 : speech.plainBytes);
+        }
+
         long offset() {
+            if (speech != null) return speech.offset(speechDir);
             long length = part == null ? 0 : part.length();
             return length <= total ? length : 0;
         }
@@ -174,18 +193,19 @@ public final class ModelDownloadService extends Service {
         synchronized void add(Job job, long free) {
             if (active(job.id)) return;
             jobs.remove(job.id);
-            if (job.entry != null) {
+            if (job.entry != null || job.speech != null) {
                 long remaining = free - VerifiedDownload.RESERVE;
                 for (Job existing : jobs.values()) {
                     if (!existing.active()) continue;
-                    if (existing.entry.sha256.equals(job.entry.sha256)
-                            || existing.entry.filename.equals(job.entry.filename)) {
+                    if (existing.entry != null && job.entry != null
+                            && (existing.entry.sha256.equals(job.entry.sha256)
+                                    || existing.entry.filename.equals(job.entry.filename))) {
                         job.stopped(new IOException("Сначала приостановите текущую загрузку"));
                         break;
                     }
-                    remaining -= existing.total - existing.offset();
+                    remaining -= existing.reserve();
                 }
-                if (job.active() && job.total - job.done > remaining)
+                if (job.active() && job.reserve() > remaining)
                     job.stopped(new IOException("Недостаточно места для модели и рабочего запаса"));
             }
             jobs.put(job.id, job);
@@ -272,6 +292,17 @@ public final class ModelDownloadService extends Service {
         return transfers.rows();
     }
 
+    static void removeSpeech(Context c, TinyAsrPack pack) throws Exception {
+        transfers.load(stateFile(c));
+        synchronized (transfers) {
+            if (transfers.active(pack.id))
+                throw new IOException("Сначала приостановите текущую загрузку");
+            pack.remove(TinyAsrModels.root(c));
+            transfers.jobs.remove(pack.id);
+        }
+        control.execute(transfers::save);
+    }
+
     static JSONObject primary(JSONArray rows) throws JSONException {
         JSONObject last = new JSONObject().put("active", false).put("state", "idle");
         for (int i = 0; i < rows.length(); i++) {
@@ -322,6 +353,14 @@ public final class ModelDownloadService extends Service {
     private void enqueue(String id) {
         try {
             CatalogRepository repo = new CatalogRepository(this);
+            TinyAsrPack pack = TinyAsrPack.byId(id);
+            if (pack != null) {
+                if (!TinyAsrModels.available(this)) throw new IOException("Модель недоступна");
+                File directory = TinyAsrModels.root(this);
+                if (!pack.installed(directory))
+                    transfers.add(new Job(pack, directory), directory.getUsableSpace());
+                return;
+            }
             ModelCatalog.Entry entry = repo.load().find(id);
             if (entry.minAppCode > DistributionConfig.code(this))
                 throw new IOException("Обновите Pocket для этой модели");
@@ -377,6 +416,12 @@ public final class ModelDownloadService extends Service {
             wake = getSystemService(PowerManager.class)
                     .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Pocket:ModelDownload");
             wake.acquire(LIMIT);
+            if (run.speech != null) {
+                run.speech.install(run.speechDir, run.transfer,
+                        (n, t, s) -> control.execute(() -> update(transfers.progress(run, n, s))),
+                        run::check);
+                return;
+            }
             run.transfer.transfer(
                     entry.url, entry.bytes, entry.sha256, run.part, repo.target(entry),
                     (n, t, s) -> control.execute(() -> update(transfers.progress(run, n, s))),

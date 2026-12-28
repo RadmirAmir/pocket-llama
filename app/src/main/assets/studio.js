@@ -181,6 +181,7 @@
   }
   var booted = false,
     isPlay = true,
+    asrSelection = false,
     personalVideo = false,
     reporting = false;
   function visible() {
@@ -618,7 +619,7 @@
   }
   async function startProcess() {
     if (!meeting) return;
-    if (meeting.asr_done || meeting.asr_engine === 'legacy') {
+    if (meeting.asr_done || meeting.asr_engine === 'legacy' || (asrSelection && (!meeting.video || meeting.samples))) {
       processSheet();
       return;
     }
@@ -807,6 +808,131 @@
       }
     );
   }
+  // Keep the URL and the permissions in place while installing a language.
+  // Checkpoints keep their original engine until the user requests a restart.
+  function asrChoice(changed, item, frozen) {
+    const asr = window.PocketModelHub.asr;
+    const root = el('div', 'asr-choice');
+    const select = el('select', 'sheet-select');
+    const label = el('label', 'sheet-label', _t('Язык и модель распознавания'));
+    select.id = label.htmlFor = 'asrLanguage';
+    const hint = el('p');
+    hint.id = 'asrHint';
+    hint.setAttribute('role', 'status');
+    select.setAttribute('aria-describedby', hint.id);
+    const meter = el('progress');
+    meter.setAttribute('aria-label', _t('Загрузка языкового пакета'));
+    const download = button('', 'secondary full', transfer);
+    download.id = 'asrDownload';
+    root.hidden = true;
+    root.append(label, select, hint, meter, download);
+    let catalogue, ready = false, pending = false, timer = 0, initialized = false;
+    const alive = () => root.isConnected && !$('sheetOverlay').hidden;
+    const size = n => Math.round(n / 1048576) + _t(' МБ');
+    const current = () => asr.packFor(catalogue, select.value);
+    const active = pack => asr.jobs(catalogue).find(j => j.id === pack.id && j.active);
+    function update(data) {
+      clearTimeout(timer);
+      if (data) {
+        catalogue = data.catalogue;
+        const saved = item && (frozen || item.asr_engine === 'tinyasr' || item.asr_engine === 'gigaam-v4-ctc')
+          ? item : catalogue && catalogue.asrPreference;
+        asr.choices(select, catalogue, initialized ? select.value : asr.preferred(saved), false);
+        initialized = true;
+      }
+      const pack = current();
+      const job = pack && active(pack);
+      root.hidden = !asr.packs(catalogue).length;
+      select.disabled = frozen || pending;
+      ready = !pending && (!pack || pack.installed);
+      meter.hidden = !job;
+      download.hidden = !pack || pack.installed;
+      hint.hidden = ready && !frozen;
+      if (frozen && ready) hint.textContent = _t('Чтобы изменить язык или модель, начните распознавание заново.');
+      if (pack && !pack.installed) {
+        const error = asr.jobs(catalogue).find(j => j.id === pack.id && j.error);
+        const info = asr.packTitle(pack) + ' · ' + size(pack.bytes) + ' · ' + pack.license;
+        download.disabled = pending || (!job && (!pack.hasSpace || !pack.compatible));
+        if (job) {
+          const done = job.done || 0;
+          const status = job.state === 'queued' ? _t('В очереди') :
+            window.PocketI18n.status(job.stage || '') || _t('Загрузка языкового пакета');
+          hint.textContent = status + ' · ' + size(done) + ' / ' + size(job.total || pack.bytes);
+          meter.max = job.total || pack.bytes;
+          meter.value = done;
+          download.textContent = _t('Приостановить');
+          if (!pending) timer = setTimeout(refreshPack, 1300);
+        } else {
+          const warning = !pack.hasSpace ? _t('Недостаточно места для установки TinyASR') :
+            !pack.compatible ? _t('Недостаточно памяти') : error ? window.PocketI18n.status(error.error) : '';
+          hint.textContent = info + '. ' + (warning ? warning + '. ' : '') +
+            _t('Hugging Face увидит ваш IP-адрес и запрос языкового пакета. Аудио останется на телефоне.');
+          download.textContent = pack.partial ? _t('Продолжить загрузку') : _t('Скачать языковой пакет');
+        }
+      }
+      changed();
+    }
+    async function refreshPack() {
+      if (!alive()) return;
+      if (!visible()) { timer = setTimeout(refreshPack, 1500); return; }
+      const id = select.value;
+      try {
+        const result = await call('catalogue');
+        if (alive() && !pending && select.value === id && asr.packs(result).length) update({ catalogue: result });
+      } catch (e) {
+        if (alive() && select.value === id) {
+          fail(e);
+          timer = setTimeout(refreshPack, 3000);
+        }
+      }
+    }
+    async function transfer() {
+      const pack = current();
+      if (!pack || pending) return;
+      pending = true;
+      update();
+      try {
+        await call(active(pack) ? 'pauseModelDownload' : 'downloadModel', { id: pack.id });
+      } catch (error) { if (alive()) fail(error); }
+      finally {
+        pending = false;
+        if (alive()) { update(); await refreshPack(); }
+      }
+    }
+    select.onchange = () => update();
+    return {
+      root, update,
+      ready: () => ready,
+      args: () => root.hidden || frozen ? {} : asr.preference(select.value),
+      remember(choice) {
+        if (choice.asr_engine && asr.preferred(choice) !== asr.preferred(catalogue.asrPreference)) {
+          catalogue.asrPreference = choice;
+          call('saveAsrPreference', choice).catch(fail);
+        }
+      }
+    };
+  }
+  function audioSheet() {
+    if (!asrSelection) return call('importAudio').catch(fail);
+    const box = el('div');
+    const choose = button(_t('Выбрать файл и расшифровать'), 'primary full', async () => {
+      if (!choice.ready() || choose.disabled) return;
+      choose.disabled = true;
+      try {
+        const args = choice.args();
+        await call('importAudio', args);
+        choice.remember(args);
+        if (box.isConnected) closeSheet();
+      } catch (e) { fail(e); }
+      finally { choose.disabled = false; }
+    }, 'folder');
+    choose.id = 'chooseAudio';
+    choose.disabled = true;
+    const choice = asrChoice(() => { choose.disabled = !choice.ready(); });
+    box.append(choice.root, choose);
+    openSheet(_t('Импортировать аудио или видео'), box);
+    call('config').then(choice.update).catch(() => choice.update({}));
+  }
   async function videoSheet(shared) {
     var box = el('div', 'video-form'),
       input = el('input', 'sheet-input'),
@@ -817,16 +943,10 @@
     input.maxLength = 4096;
     input.id = 'videoUrl';
     label.htmlFor = input.id;
-    input.placeholder = isPlay && !personalVideo ? 'https://…' : 'https://youtu.be/…';
+    input.placeholder = 'https://…';
     input.value = shared || '';
     box.append(
-      el(
-        'p',
-        'sheet-copy',
-        personalVideo
-          ? _t('Вставьте ссылку на один ролик YouTube. После подтверждения прав Pocket скачает звук и расшифрует его на телефоне.')
-          : _t('Сохраним звук и превратим его в текст и конспект. Всё распознавание — на телефоне.')
-      ),
+      el('p', 'sheet-copy', _t('Вставьте ссылку на один публичный ролик. Pocket скачает звук и расшифрует речь на телефоне.')),
       label,
       input
     );
@@ -841,31 +961,32 @@
       box.append(row);
       return check;
     }
-    // A YouTube share is a timestamp reference. Only a separately provided source supplies media.
-    const guided = isPlay && !personalVideo;
+    // A direct import is the default. An optional alternate source keeps the original link for timestamps.
+    const changeSource = button('', 'secondary full', () => setSource(false, !referenceOnly));
+    changeSource.id = 'videoChangeSource';
     const guide = el('div', 'video-guide');
     const modes = el('div', 'video-source-modes');
-    const fromDevice = button(_t('На устройстве'), '', () => setSource(false));
-    const fromAuthor = button(_t('Ссылка автора'), '', () => setSource(true));
+    const fromDevice = button(_t('На устройстве'), '', () => setSource(false, true));
+    const fromAuthor = button(_t('Ссылка автора'), '', () => setSource(true, true));
     const onDevice = el('div');
     const onWeb = el('div');
     const media = el('input', 'sheet-input');
     const intro = box.firstElementChild;
-    let youtube = false;
+    let referenceOnly = false;
     let publisher = false;
-    if (guided) {
+    if (isPlay) {
       guide.id = 'youtubeGuide';
       modes.setAttribute('role', 'group');
       modes.setAttribute('aria-label', _t('Где взять файл'));
       fromDevice.id = 'videoDevice';
       fromAuthor.id = 'videoPublisher';
       modes.append(fromDevice, fromAuthor);
-      const studio = button(_t('Открыть YouTube Studio'), 'secondary full', () => {
+      const studio = button(_t('Открыть студию автора'), 'secondary full', () => {
         call('openYoutubeStudio', {}).catch(fail);
       });
       studio.id = 'openYoutubeStudio';
       onDevice.append(
-        el('p', '', _t('Для своего ролика откройте YouTube Studio → Контент → ⋮ → Сохранить на устройстве. Вернитесь сюда и выберите файл.')),
+        el('p', '', _t('Эта ссылка нужна для таймкодов. Выберите аудио или видео с устройства. Свой ролик можно сохранить через студию автора.')),
         studio
       );
       const mediaLabel = el('label', 'url-label', _t('Ссылка на файл от автора'));
@@ -892,14 +1013,8 @@
     var saveMp4 = personalVideo && option(
       'videoSaveMp4',
       _t('Сохранить видео в «Загрузки»'),
-      _t('YouTube · MP4 до 480p. Файл останется вне защищённого хранилища. Если видео недоступно, сохраним только расшифровку и звук.')
+      _t('MP4 до 480p вне защищённого хранилища. Если видео сохранить не удастся, останутся звук и расшифровка.')
     );
-    function updateVideoOption() {
-      if (!saveMp4) return;
-      saveMp4.checked = false;
-      saveMp4.parentElement.hidden = !/https:\/\/(?:(?:www\.|m\.)?youtube\.com|(?:www\.)?youtube-nocookie\.com|youtu\.be)(?::443)?\//i.test(input.value);
-    }
-    updateVideoOption();
     var automatic = option(
         'videoAutoSummary',
         _t('Создать конспект после распознавания'),
@@ -918,10 +1033,12 @@
     issue.hidden = true;
     var working = false;
     var blocked = false;
-    var submit = button(_t('Добавить видео'), 'primary full', () => sendVideo(false), 'link');
+    var submit = button(_t('Загрузить и расшифровать'), 'primary full', () => sendVideo(false), 'link');
     submit.id = 'downloadVideo';
     var local = button(_t('Привязать свой файл'), 'secondary full', () => sendVideo(true));
     local.id = 'linkVideoFile';
+    const recognition = asrChoice(updateButtons);
+    automatic.parentElement.before(recognition.root);
     const options = el('details', 'video-settings');
     const optionsLabel = el('summary');
     optionsLabel.setAttribute('title', _t('Параметры расшифровки'));
@@ -935,22 +1052,31 @@
     options.append(optionsLabel);
     const limit = el('p', 'video-limit');
     const defaultLimit = personalVideo
-      ? _t('До 6 ч и 512 МБ. Если YouTube ограничил загрузку, скачайте свой ролик в YouTube Studio и привяжите файл.')
+      ? _t('До 6 ч и 512 МБ. Если сайт ограничивает загрузку, можно привязать свой файл.')
       : isPlay
         ? _t('Прямые ссылки HTTPS, открытый HLS, разрешённые загрузки на сайтах, PeerTube и Wikimedia Commons. До 6 ч и 512 МБ. Можно привязать файл без обращения к сайту.')
         : _t('Публичный ролик до 6 часов · аудиодорожка до 512 МБ. Для загрузки нужен интернет. Кадры и слайды не анализируются.');
     limit.textContent = defaultLimit;
-    function setSource(usePublisher) {
+    function setSource(usePublisher, alternate = false) {
       const first = input.value.match(/https?:\/\/[^\s<>"\x00-\x1f]+/i);
-      youtube = guided && !!first && /^https?:\/\/(?:[a-z0-9-]+\.)*(?:youtube\.com|youtube-nocookie\.com|youtu\.be)\.?(?::\d+)?(?:[/?#]|$)/i.test(first[0]);
-      publisher = youtube && usePublisher;
-      const device = youtube && !publisher;
-      guide.hidden = !youtube;
-      intro.hidden = youtube;
-      if (youtube && !options.isConnected) {
+      const isVideoPage = !!first && /^https?:\/\/(?:[a-z0-9-]+\.)*(?:youtube\.com|youtube-nocookie\.com|youtu\.be)\.?(?::\d+)?(?:[/?#]|$)/i.test(first[0]);
+      referenceOnly = isVideoPage && (!personalVideo || alternate);
+      const direct = personalVideo && isVideoPage && !referenceOnly;
+      changeSource.hidden = !personalVideo || !isVideoPage;
+      changeSource.textContent = referenceOnly
+        ? _t('Вернуться к прямой загрузке') : _t('Другие способы импорта');
+      if (saveMp4) {
+        saveMp4.checked = false;
+        saveMp4.parentElement.hidden = !direct || !/^https:\/\/(?:(?:www\.|m\.)?youtube\.com|(?:www\.)?youtube-nocookie\.com|youtu\.be)(?::443)?\//i.test(first[0]);
+      }
+      publisher = referenceOnly && usePublisher;
+      const device = referenceOnly && !publisher;
+      guide.hidden = !referenceOnly;
+      intro.hidden = referenceOnly;
+      if (isVideoPage && !options.isConnected) {
         automatic.parentElement.before(options);
         options.append(automatic.parentElement, diarize.parentElement, hint);
-      } else if (!youtube && options.isConnected) {
+      } else if (!isVideoPage && options.isConnected) {
         options.replaceWith(automatic.parentElement, diarize.parentElement, hint);
       }
       describeOptions();
@@ -958,17 +1084,16 @@
       onWeb.hidden = !publisher;
       fromDevice.setAttribute('aria-pressed', String(!publisher));
       fromAuthor.setAttribute('aria-pressed', String(publisher));
-      label.textContent = youtube ? _t('YouTube · ссылка для таймкодов') : _t('Ссылка на ролик');
-      local.hidden = publisher;
+      label.textContent = referenceOnly ? _t('Ссылка на видео для таймкодов') : _t('Ссылка на ролик');
+      local.hidden = publisher || direct;
       local.className = device ? 'primary full' : 'secondary full';
       local.querySelector('span').textContent = device ? _t('Выбрать файл и расшифровать') : _t('Привязать свой файл');
       submit.hidden = device;
-      submit.querySelector('span').textContent = publisher ? _t('Загрузить и расшифровать') : _t('Добавить видео');
       rights.parentNode.querySelector('small').textContent = device
         ? _t('Pocket обработает выбранный файл на телефоне. Ссылка останется для перехода к репликам.')
         : _t('Для загрузки нужно разрешение автора и сервиса. Сайт и его CDN увидят запрос и IP-адрес.');
       limit.textContent = device ? _t('Аудио или видео до 6 ч. Исходный файл останется на устройстве.') :
-        publisher ? _t('До 6 ч и 512 МБ. Загрузим файл с сайта автора. В расшифровке останется ссылка на YouTube.') : defaultLimit;
+        publisher ? _t('До 6 ч и 512 МБ. Скачаем файл с сайта автора. Таймкоды откроют исходное видео.') : defaultLimit;
       resetPermission();
     }
     function resetPermission() {
@@ -977,8 +1102,9 @@
       updateButtons();
     }
     function updateButtons() {
-      submit.disabled = local.disabled = blocked || working || (isPlay && !rights.checked);
-      if (guided) {
+      submit.disabled = local.disabled = blocked || working || !recognition.ready() || (isPlay && !rights.checked);
+      if (isPlay) {
+        changeSource.disabled = working;
         fromDevice.disabled = fromAuthor.disabled = media.disabled = working;
         if (publisher && !media.value.trim()) submit.disabled = true;
       }
@@ -988,10 +1114,9 @@
     }
     box.append(hint, limit, issue, submit);
     if (isPlay) {
-      box.append(local);
+      box.append(local, changeSource);
       rights.onchange = updateButtons;
       input.oninput = function () {
-        updateVideoOption();
         media.value = '';
         setSource(false);
       };
@@ -999,8 +1124,8 @@
       setSource(false);
     }
     async function sendVideo(useFile) {
-      if (working || blocked || (isPlay && !rights.checked)) return;
-      if (youtube && (publisher === useFile || publisher && !media.value.trim())) return;
+      if (working || blocked || !recognition.ready() || (isPlay && !rights.checked)) return;
+      if (referenceOnly && (publisher === useFile || publisher && !media.value.trim())) return;
       if (!input.value.trim()) {
         input.focus();
         return;
@@ -1008,7 +1133,9 @@
       working = true;
       updateButtons();
       issue.hidden = true;
+      const speech = recognition.args();
       var args = {
+        ...speech,
         url: input.value.trim(),
         summarize: automatic.checked,
         highlights: automatic.checked && highlights,
@@ -1020,6 +1147,7 @@
           if (useFile) {
             // The picker acknowledges opening, even if cancelled. Only the imported event closes the sheet.
             await call('linkVideoFile', args);
+            recognition.remember(speech);
             return;
           }
           if (saveMp4 && saveMp4.checked && !saveMp4.parentElement.hidden) args.saveMp4 = true;
@@ -1031,7 +1159,7 @@
             ? { url: args.url, youtubeReference: args.youtubeReference } : { url: args.url });
           if (!route.download) {
             issue.textContent = publisher
-              ? _t('Проверьте ссылку на один ролик YouTube и отдельную HTTPS-ссылку автора на файл.')
+              ? _t('Проверьте обе ссылки. Нужны адрес одного ролика и отдельная HTTPS-ссылка на файл от автора.')
               : _t('По этой ссылке автозагрузка недоступна. Привяжите свой файл, чтобы сохранить ссылку и таймкоды.');
             issue.hidden = false;
             (publisher ? media : local).focus();
@@ -1039,6 +1167,7 @@
           }
         }
         var result = await call('importVideo', args);
+        recognition.remember(speech);
         closeSheet();
         await openMeeting(result.id);
         refresh.follow(500);
@@ -1051,9 +1180,10 @@
         updateButtons();
       }
     }
-    openSheet(_t('Видео по ссылке'), box);
+    openSheet(_t('Расшифровать видео по ссылке'), box);
     try {
       var config = await call('config');
+      recognition.update(config);
       highlights = !config.config.modelName;
       if (highlights) {
         const label = automatic.parentNode.querySelector('span');
@@ -1076,6 +1206,7 @@
       updateButtons();
       if (config.busy) hint.textContent = _t('Сначала завершите текущую задачу.');
     } catch (e) {
+      recognition.update({});
       hint.textContent = _t('Можно добавить расшифровку, а конспект создать позже.');
     }
   }
@@ -1245,6 +1376,7 @@
           restart: false
         };
       return {
+        ...recognition.args(),
         id: selected,
         diarize: check.checked,
         expected: engine.value === nemotron ? 0 : Number(select.value),
@@ -1253,31 +1385,29 @@
       };
     }
     var restart = cleanStart === true || !!meeting.asr_done || legacy;
-    box.append(
-      label,
-      engineLabel,
-      engine,
-      hint,
-      sl,
-      select,
-      button(restart ? _t('Распознать заново') : _t('Распознать запись'), 'primary full', function () {
-        var request = options(restart);
-        if (restart)
-          confirmSheet(
-            _t('Распознать заново'),
-            _t(
-              'Повторное распознавание заменит текст, имена спикеров, исправления и конспект. Оригинал записи сохранится.'
-            ),
-            _t('Создать заново'),
-            function () {
-              perform('process', request);
-            }
-          );
-        else perform('process', request);
-      })
-    );
+    const recognition = asrChoice(() => { submit.disabled = !recognition.ready(); }, meeting, frozen);
+    const submit = button(restart ? _t('Распознать заново') : _t('Распознать запись'), 'primary full', function () {
+      if (!recognition.ready()) return;
+      var request = options(restart);
+      if (restart)
+        confirmSheet(
+          _t('Распознать заново'),
+          _t(
+            'Повторное распознавание заменит текст, имена спикеров, исправления и конспект. Оригинал записи сохранится.'
+          ),
+          _t('Создать заново'),
+          function () {
+            perform('process', request);
+          }
+        );
+      else perform('process', request);
+    });
+    submit.disabled = true;
+    box.append(recognition.root, label, engineLabel, engine, hint, sl, select, submit);
     if (frozen) box.append(button(_t('Распознать заново'), 'text-button full', () => processSheet(true)));
     openSheet(_t('Распознавание'), box);
+    if (asrSelection) call('config').then(recognition.update).catch(() => recognition.update({}));
+    else recognition.update({});
   }
   function modelNeededSheet() {
     var box = el('div');
@@ -1441,7 +1571,7 @@
       poll(true);
     },
     importAudio() {
-      call('importAudio').catch(fail);
+      audioSheet();
     }
   });
   const transcript = window.PocketTranscript.create({
@@ -1517,6 +1647,7 @@
       case 'boot':
         booted = true;
         isPlay = d.isPlay === true;
+        asrSelection = isPlay || d.tinyAsr === true;
         personalVideo = isPlay && d.personalVideo === true;
         document.body.classList.toggle('google-play', isPlay);
         $('importVideo').hidden = false;
@@ -1648,9 +1779,7 @@
   };
   $('meetingMenu').onclick = menuSheet;
   $('renameTitle').onclick = renameSheet;
-  $('importAudio').onclick = function () {
-    call('importAudio').catch(fail);
-  };
+  $('importAudio').onclick = audioSheet;
   $('importVideo').onclick = function () {
     videoSheet('');
   };

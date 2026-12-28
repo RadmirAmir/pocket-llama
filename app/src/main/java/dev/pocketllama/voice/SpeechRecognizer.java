@@ -31,11 +31,17 @@ public interface SpeechRecognizer extends AutoCloseable {
         public final String text;
         public final long startMs;
         public final long endMs;
+        public final boolean joinPrevious;
 
         public Word(String text, long startMs, long endMs) {
+            this(text, startMs, endMs, false);
+        }
+
+        public Word(String text, long startMs, long endMs, boolean joinPrevious) {
             this.text = text;
             this.startMs = startMs;
             this.endMs = endMs;
+            this.joinPrevious = joinPrevious;
         }
     }
 }

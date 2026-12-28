@@ -27,62 +27,72 @@ An old job without it cannot silently start a new network transfer.
 
 ## YouTube links in the Play build
 
-Share a single video as text or paste a watch, short or Shorts link in Studio.
-The form shows two input methods immediately. The link alone starts no network
-job. Never market this as an unrestricted YouTube downloader.
+1. Choose **Transcribe video from a link** in Studio. Paste an HTTPS URL
+   for a single public video or share it from another app. Pocket accepts
+   watch, youtu.be and Shorts links. Sharing only fills the form.
+2. Confirm that you may transcribe the material and that the service
+   permits automated retrieval. Select **Download and transcribe**.
+   No file attachment is needed for supported links.
+3. Pocket requests metadata and the audio track directly from YouTube.
+   If a separate track is unavailable, it may retrieve video with audio.
+   Android decodes the audio on the device. Speech recognition, optional
+   speaker separation and the summary run locally. The canonical watch URL
+   is retained for timestamp navigation and exports.
+4. **Save video to Downloads** is optional and off by default. It requests
+   a separate AVC track up to 480p. With compatible audio, Pocket saves
+   an MP4 outside the vault in Downloads/Pocket Llama. Deleting the
+   recording leaves the MP4 in place. If export fails, Pocket can still
+   transcribe the downloaded audio.
 
-1. **On device**. Save your own upload in the official YouTube Studio app.
-   Choose Content, the video's menu and Save to device. Return to Pocket,
-   confirm the right to process the file, then choose the saved video with
-   the Android file picker. A permitted copy already on the device works too.
-   Cancelling the picker keeps the open form. The editor button sends no
-   video link or account data, and opens
-   [the official help page](https://support.google.com/youtube/answer/56100?co=GENIE.Platform%3DAndroid&hl=en)
-   if YouTube Studio cannot launch. An offline Premium item is not an exported file.
-2. **Creator link**. Enter an independent HTTPS file or download page provided
-   by the creator on a service permitting this retrieval. Confirm the right
-   to download and process that copy. Only that site and its permitted delivery
-   hosts receive the download request. The form rejects links to players on
-   restricted hosts and obvious URL wrappers. A user still needs to check
-   permissions and choose the same edit of the video for accurate timestamps.
-
-The encrypted library retains the file address for a download retry. It stores
-a separate canonical YouTube watch URL for navigation and exports, without
-sharing tokens or playlist parameters. Reopening a source uses the current
-audio position. The selected file and the network file both feed the local
-transcription, optional speaker separation and summary pipeline. An imported
-local file is not deleted by Pocket. The network importer removes its temporary
-copy after decoding the audio.
-
-The [YouTube terms](https://www.youtube.com/static?template=terms) restrict
-downloading and automated access separately. The [YouTube API policies](https://developers.google.com/youtube/terms/developer-policies)
-also restrict media storage and scraping. The Play build does not access
-YouTube metadata or streams during import. A creator's permission alone
-does not establish permission from the service. Any new acquisition method
-requires an independent review of both.
+YouTube and its delivery hosts receive the IP address, requested video ID
+and technical request data. Access can fail even for a public link. Playlists
+as a group, current live streams, age-restricted and DRM-protected content
+are unsupported. **Other import options** lets you use a permitted local
+copy or a separate HTTPS file link from the creator. Neither alternative
+fetches media from YouTube. Choosing **Back to direct download** restores
+the original URL. Switching the source clears permission and MP4 export.
 
 ## Implementation
 
-`PlayVideoPolicy` routes known restricted services to the local file picker.
-`VideoImportService` rechecks the URL and authorization on each launch.
-The Play-only `distribution/play/video/launcher.py` runs in the bundled
-CPython child process. It uses the pinned yt-dlp HTTPS request handler and
-M3U8 attribute parser. It never dispatches to the yt-dlp command line,
-site extractors, challenge solvers, package managers or update mechanisms.
-Every redirect and media request passes the same destination checks.
-The HTTPS opener omits ambient cookies, proxies, automatic redirects and
-content decompression. Each DNS resolution is filtered at connection time.
+The [Play profile](../scripts/play_profile.py) includes both Python entry
+points in the base module. The AAB and generated APK use the same code.
 
-Inspection and transfer are separate GET operations. The media host and
-its delivery hosts receive network requests. The child emits bounded metadata
-or media bytes to the private parent process and only fixed diagnostic codes
-on failure. Pocket stores downloaded media in encrypted temporary files and
-removes the completed source after successful audio decoding. A completed
-source can remain available for a decode retry. Limits are 512 MiB per
-transfer and six hours of audio. Protect source links in user-requested
-exports, especially if they include access tokens.
+* For supported YouTube links, `PersonalVideo` selects the
+  [YouTube adapter](../distribution/personal/video/personal.py) packaged
+  as `assets/video/personal.py`. This historical filename is shared with
+  the earlier personal APK. `VideoUrl.youtube` normalizes the address to a
+  single watch URL. The adapter registers only yt-dlp's YouTube extractor,
+  checks the ID, duration and media format and restricts media delivery to
+  HTTPS Google Video hosts. It runs without a JavaScript runtime, account
+  cookies, remote components, automatic updates or an external proxy.
+  Each selected track uses one extraction. A four-byte big-endian size
+  precedes the projected JSON metadata (at most 256 KiB) and the media in
+  the same pipe. No signed CDN address crosses into the library. Sequential
+  HTTPS ranges of up to 8 MiB must agree on offsets, length and total size.
+  A complete HTTP 200 response is accepted only at offset zero. A transient
+  read failure can resume from the next byte up to twice per track. Access
+  denials, certificate errors and rate limits are never retried. A refusal,
+  redirect outside the allowed domain or incomplete response aborts that
+  track and the encrypted partial file is discarded.
+* For ordinary HTTPS media, `PlayVideoPolicy` and the
+  [Play launcher](../distribution/play/video/launcher.py) restrict
+  destinations, redirects and downloads. The launcher uses the yt-dlp
+  HTTPS handler and M3U8 attribute parser.
+* `VideoImportService` rechecks the link and authorization on launch.
+  The source and optional video track share a 512 MiB budget for MP4 export.
+  Audio is limited to six hours. Encrypted temporary media is removed after
+  successful audio decoding. Interrupted work can retain a completed
+  download for a retry. Local file imports leave the original in place.
 
 ## Release checks
+
+**Local testing only. Hold publication.** Permission for this commercial
+distribution to retrieve and export YouTube media has not been established.
+The [YouTube terms](https://www.youtube.com/static?template=terms) restrict
+downloads and automated access separately. A confirmation in the app
+does not establish the service's permission or rights to the recording.
+Document the basis for each use before submission. A valid signature
+and a successful download do not imply Google Play approval.
 
 Google Play's [intellectual property policy](https://support.google.com/googleplay/android-developer/answer/9888072?hl=en)
 and [device and network policy](https://support.google.com/googleplay/android-developer/answer/16559646?hl=en)
@@ -99,12 +109,14 @@ Run the host checks after preparing the pinned video dependencies.
 
 ```sh
 python3 -B tests/test_play_video.py -v
+python3 -B tests/test_personal_video.py -v
 mkdir -p build/play-video-policy-tests
 javac --release 11 -encoding UTF-8 -d build/play-video-policy-tests \
   app/src/main/java/dev/pocketllama/core/PublicHost.java \
   app/src/main/java/dev/pocketllama/video/VideoUrl.java \
   app/src/main/java/dev/pocketllama/video/PlayVideoPolicy.java \
-  tests/PlayVideoPolicyTests.java
+  tests/PlayVideoPolicyTests.java tests/PersonalVideoUrlTests.java
+java -cp build/play-video-policy-tests PersonalVideoUrlTests
 java -cp build/play-video-policy-tests PlayVideoPolicyTests
 ```
 

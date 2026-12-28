@@ -22,11 +22,13 @@ VERSION = CONFIG['versionName']
 CODE = CONFIG['versionCode']
 digest = runpy.run_path(str(ROOT / 'scripts/build-community.py'))['digest']
 WHEEL_SHA = '0834bb7d6f3607bb0994cf8cd2e26b8f0c9d481e13b75872e0fa9cec052e519b'
-RELEASE_SHA = '2c770fd27f3028f77511c09cae63e32c3577646d5e1b67344e7683d7cb9fd952'
-APK = f'PocketLlama-{VERSION}-arm64.apk'
+RELEASE_SHA = 'da3f573bf911b4a38cb9e756cbbc38511775b05428c714e98f84f0cfce9a00f2'
+APK = f'PocketLlama-{VERSION}-community-arm64.apk'
 
 
 def check(tool_dir, apk):
+    if apk.stat().st_size >= 2**31:
+        raise ValueError('APK exceeds the GitHub asset limit')
     if CONFIG['githubCertificateSha256'] != 'c1826fa2cd23482e12cf46806ce92343e768b8ee000ad9e0141e4426039e77b7':
         raise ValueError('Unexpected community signer pin')
     signature = subprocess.check_output([
@@ -50,6 +52,7 @@ def check(tool_dir, apk):
         if required not in meta:
             raise ValueError('Missing ' + required)
     if ('application-debuggable' in meta or 'networkSecurityConfig(' not in xml or
+            not re.search(r'extractNativeLibs\([^)]+\)=true', xml) or
             'dataExtractionRules(' not in xml or not re.search(r'allowBackup\([^)]+\)=false', xml)
             or re.search(r'(debuggable|usesCleartextTraffic|testOnly)\([^)]+\)=true', xml)):
         raise ValueError('Unexpected manifest policy')
@@ -62,6 +65,7 @@ def check(tool_dir, apk):
         for required in (b'voice/GigaAmCtc;', b'voice/MeetingNotes;', b'voice/TranscriptHighlights;',
                          b'security/PocketApp;', b'security/Vault;', b'voice/WordSpeakers;',
                          b'voice/LiveSpeechService;', b'voice/FastDiarStream;', b'voice/GigaAmStream;',
+                         b'voice/TinyAsrRecognizer;', b'models/TinyAsrModels;',
                          b'photo/OvisPage;', b'photo/OpenOcrEngine;', b'tts/ZonosAssets;'):
             if b'Ldev/pocketllama/' + required not in dex:
                 raise ValueError('Missing app class')

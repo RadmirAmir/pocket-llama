@@ -14,6 +14,7 @@ import java.util.*;
 /** SQLite WAL is both the cross-process control plane and the durable checkpoint log. */
 public final class VoiceStore extends SQLiteOpenHelper {
     public static final String CURRENT_ASR = "gigaam-v4-ctc";
+    static final String TINY_ASR = "tinyasr";
     private static final String LIVE_ASR = "gigaam-v4-rnnt-stream", FASTDIAR = "fastdiar-medium";
     // A publisher's signed media URL is private to the download job. Existing rows have no
     // separate reference, so their original link is still used for navigation and export.
@@ -136,6 +137,12 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 d.execSQL("ALTER TABLE meetings ADD COLUMN video_authorized INTEGER NOT NULL DEFAULT 0");
             if (!hasReference)
                 d.execSQL("ALTER TABLE meetings ADD COLUMN video_reference TEXT NOT NULL DEFAULT ''");
+            boolean hasJoin = false;
+            try (Cursor c = d.rawQuery("PRAGMA table_info(words)", null)) {
+                while (c.moveToNext()) if ("join_prev".equals(c.getString(1))) hasJoin = true;
+            }
+            if (!hasJoin)
+                d.execSQL("ALTER TABLE words ADD COLUMN join_prev INTEGER NOT NULL DEFAULT 0");
             if (!hasAsrEngine) {
                 d.execSQL(
                         "ALTER TABLE meetings ADD COLUMN asr_engine TEXT NOT NULL DEFAULT"
@@ -193,8 +200,22 @@ public final class VoiceStore extends SQLiteOpenHelper {
 
     public synchronized String create(
             String title, boolean diarize, int expected, String language) {
-        if (!language.equals("en") && !language.equals("ru"))
+        return create(title, diarize, expected, language, CURRENT_ASR);
+    }
+
+    private static void validateAsr(String engine, String language) {
+        // The model catalogue checks the exact supported TinyASR languages before dispatch.
+        if (TINY_ASR.equals(engine)) {
+            if (language == null || !language.matches("[a-z]{2,3}(?:-[a-zA-Z]{2,12})?"))
+                throw new IllegalArgumentException("Invalid TinyASR language");
+        } else if (!CURRENT_ASR.equals(engine)
+                || !dev.pocketllama.core.SpeechLanguage.valid(language))
             throw new IllegalArgumentException("Invalid speech language");
+    }
+
+    synchronized String create(
+            String title, boolean diarize, int expected, String language, String asrEngine) {
+        validateAsr(asrEngine, language);
         String id = UUID.randomUUID().toString();
         ContentValues v = new ContentValues();
         v.put("id", id);
@@ -204,7 +225,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
         v.put("diarize", diarize ? 1 : 0);
         v.put("expected", expected);
         v.put("asr_language", language);
-        v.put("asr_engine", CURRENT_ASR);
+        v.put("asr_engine", asrEngine);
         v.put(
                 "diarization_engine",
                 expected > 1 ? SpeakerDiarization.LEGACY : SpeakerDiarization.NEMOTRON);
@@ -251,6 +272,18 @@ public final class VoiceStore extends SQLiteOpenHelper {
             boolean restart,
             String language)
             throws Exception {
+        return prepareRecognition(id, diarize, expected, requestedEngine, restart, language, null);
+    }
+
+    RecordingSource prepareRecognition(
+            String id,
+            boolean diarize,
+            int expected,
+            String requestedEngine,
+            boolean restart,
+            String language,
+            String requestedAsr)
+            throws Exception {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -273,9 +306,16 @@ public final class VoiceStore extends SQLiteOpenHelper {
             if (restart && FASTDIAR.equals(engine))
                 engine = expected > 1 ? SpeakerDiarization.LEGACY : SpeakerDiarization.NEMOTRON;
             validateSettings(engine, expected);
-            if (!restart && !CURRENT_ASR.equals(current.getString("asr_engine")))
+            String previous = current.getString("asr_engine");
+            String oldLanguage = current.getString("asr_language");
+            if (!restart && !CURRENT_ASR.equals(previous) && !TINY_ASR.equals(previous))
                 throw new IOException("Для перехода на GigaAM v4 выберите «Распознать заново».");
-            boolean changed = !sameSettings(current, diarize, expected, engine);
+            String asr = requestedAsr == null ? (restart ? CURRENT_ASR : previous) : requestedAsr;
+            if (requestedAsr == null && TINY_ASR.equals(asr)) language = oldLanguage;
+            validateAsr(asr, language);
+            boolean changed = !sameSettings(current, diarize, expected, engine)
+                    || !previous.equals(asr)
+                    || TINY_ASR.equals(asr) && !language.equals(oldLanguage);
             boolean partial = !restart && hasParts(id);
             boolean complete = !restart && current.optInt("asr_done") != 0;
             if (!restart
@@ -285,13 +325,11 @@ public final class VoiceStore extends SQLiteOpenHelper {
                                             || current.optInt("speakers_done") != 0
                                             || hasTurns(id)))))
                 throw new IOException("Чтобы изменить параметры, выберите «Распознать заново».");
-            String locale =
-                    dev.pocketllama.core.SpeechLanguage.choose(
-                            language, current.optString("asr_language", "ru"), complete, partial);
+            String locale = partial ? oldLanguage : language;
             ContentValues values = new ContentValues();
             if (restart || changed) reset(db, id, values, restart, diarize, expected, engine);
-            if (!locale.equals(current.optString("asr_language")))
-                values.put("asr_language", locale);
+            if (!previous.equals(asr)) values.put("asr_engine", asr);
+            if (!locale.equals(oldLanguage)) values.put("asr_language", locale);
             if (values.size() > 0) update(id, values);
             db.setTransactionSuccessful();
             // Only immutable source fields are used for dispatch.
@@ -308,7 +346,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
     JSONObject recognitionJob(String id) throws JSONException {
         return meeting(
                 id,
-                "SELECT source_uri," + VIDEO_LINK + " AS video_url,asr_engine,diarize,expected,diarization_engine,"
+                "SELECT source_uri," + VIDEO_LINK + " AS video_url,asr_engine,asr_language,diarize,expected,diarization_engine,"
                         + "vad_done,speakers_done,asr_done,auto_summary FROM meetings WHERE id=?");
     }
 
@@ -700,7 +738,6 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 }) db.delete(table, "mid=?", args);
         if (restart) {
             db.delete("regions", "mid=?", args);
-            values.put("asr_engine", CURRENT_ASR);
             values.put("vad_done", 0);
             values.put("progress", 0);
         }
@@ -919,7 +956,9 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 int word = index++;
                 long midpoint = times[word];
                 if (midpoint < coreStart || midpoint >= coreEnd) continue;
-                if (n == 0 && w.text.equalsIgnoreCase(lastText) && w.startMs <= lastEnd) continue;
+                // A repeated joined character can start exactly where the previous one ends.
+                if (n == 0 && w.text.equalsIgnoreCase(lastText)
+                        && (w.startMs < lastEnd || !w.joinPrevious && w.startMs == lastEnd)) continue;
                 ContentValues v = new ContentValues();
                 v.put("mid", id);
                 v.put("part", idx);
@@ -928,6 +967,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 v.put("end", w.endMs);
                 v.put("speaker", speakers != null ? speakers.forWord(word, w.startMs, w.endMs) : 1);
                 v.put("text", w.text);
+                if (w.joinPrevious) v.put("join_prev", 1);
                 d.insertOrThrow("words", null, v);
                 lastText = w.text;
                 lastEnd = w.endMs;
@@ -993,7 +1033,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
         StringBuilder text = new StringBuilder();
         try (Cursor c =
                 d.rawQuery(
-                        "SELECT start,end,speaker,text FROM words WHERE mid=? ORDER BY"
+                        "SELECT start,end,speaker,text,join_prev FROM words WHERE mid=? ORDER BY"
                                 + " part,idx",
                         new String[] {id})) {
             while (c.moveToNext()) {
@@ -1007,7 +1047,7 @@ public final class VoiceStore extends SQLiteOpenHelper {
                 if (text.length() == 0) {
                     start = s;
                     speaker = sp;
-                } else if (!PUNCTUATION.matcher(t).matches()) text.append(' ');
+                } else if (c.getInt(4) == 0 && !PUNCTUATION.matcher(t).matches()) text.append(' ');
                 text.append(t);
                 end = e;
             }

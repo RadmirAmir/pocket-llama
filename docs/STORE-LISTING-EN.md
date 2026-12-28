@@ -18,9 +18,9 @@ Pocket recognizes English and Russian speech on your phone. Follow the draft tra
 
 Correct the text, add names and open Key excerpts to see quotes without a chat model. For detailed notes with decisions and tasks, choose a chat model separately. Check names and deadlines against the recording, especially if people talked over one another.
 
-Transcribe a recording from a link
+Transcribe video from a link
 
-Paste or share a supported HTTPS link. Use material you have permission to transcribe on a site that allows automated downloads. Confirm this before import. The site and its delivery providers see the requested URL and your IP address. Some services require a file you already have permission to use. Attach it to the source link and keep timestamps where supported.
+Paste or share an HTTPS link. For supported YouTube videos, Pocket uses the bundled yt-dlp to download audio, then transcribes speech on your phone. You need rights to the material and the service’s permission for automated downloads. The site and its delivery network see your request and IP address. You can also choose a local file. Optional MP4 export leaves a copy in Downloads outside the encrypted vault.
 
 Listen to the highlights
 
@@ -54,12 +54,13 @@ You need Android 10 or later with a 64-bit ARM operating system. Speech and scan
 
 ## What’s new in 4.1.3
 
-The new Models section in Settings brings together chat and scanner kits, Personal knowledge setup and imports of your own files. Two chat models can download at the same time. You can pause one download or the entire chat queue and resume each model separately.
+The new Models section in Settings brings together chat and scanner kits, Personal knowledge setup and imports of your own files. Two chat models can download at the same time. You can pause one download or the entire chat queue and resume each model separately. Transcribe supported YouTube videos from one link with optional MP4 export. Import requires permission from the creator and the service.
 
 ---
 
 ## Before publication · internal checklist
 
+- **Hold publication.** Permission for automated YouTube downloads and export in a commercial app remains unverified. Document the [required permissions and access review](PLAY-VIDEO.md#release-checks) before submission.
 - The publisher is Radmir Amirov. Use [neftesputnik@gmail.com](mailto:neftesputnik@gmail.com) for support. On a test phone, verify the [privacy policy](https://pocket-llama-privacy.sacredjewel4.chatgpt.site/privacy) and test the [report receiver](https://pocket-llama-privacy.sacredjewel4.chatgpt.site/v1/flags) through the app. Enter only the policy page in the Play Console privacy policy field.
 - Match the listing and sample screenshots to installed `dev.pocketllama` 4.1.3 (50). Follow the [Play Console checklist in Russian](PLAY-CONSOLE-RU.md) and [physical phone checks](RELEASE.md#acceptance-before-production).
 - The revised 4.1.3 policy is local only. Before distribution, update the existing public page with both languages and confirm the disclosures match the installed app. Verify the report receiver. Test the payload, review procedure, retention, voice consent and generation safeguards before release.

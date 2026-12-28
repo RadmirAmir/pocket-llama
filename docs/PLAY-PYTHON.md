@@ -22,7 +22,7 @@ The reference repack used CPython 3.12.4 and zlib 1.3.1. The input pins account 
 | Play ZIP, 11,149,868 bytes | `f3bfef90215822ebdad025d89a776040be9ff397b3d7a46303ecb177054e4f66` |
 | Play `runtime-id.txt`, 65 bytes | `4e906c023a7915a55cf5d9fe1fa3374d457da05ddc709e46ecc8559cc9fe0199` |
 
-The marker contains the hexadecimal SHA-256 of the concatenated raw ZIP and yt-dlp digests, followed by LF. Its distinct value makes [VideoRuntime](../app/src/main/java/dev/pocketllama/video/VideoRuntime.java) reinstall both inputs on upgrade from an older bundle. It refreshes the Python launcher separately.
+The marker contains the hexadecimal SHA-256 of the concatenated raw ZIP and yt-dlp digests, followed by LF. Its distinct value makes [VideoRuntime](../app/src/main/java/dev/pocketllama/video/VideoRuntime.java) reinstall both inputs on upgrade from an older bundle. It refreshes the Python entry points for direct media and YouTube imports separately.
 
 ## Component review
 

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       signed_community:
-        description: Test the signed 4.1.0 release on clean and upgraded emulators only
+        description: Test the signed 4.1.3 release on clean and upgraded emulators only
         type: boolean
         default: false
       reproduce_4_0:
@@ -132,8 +132,61 @@ jobs:
           node scripts/test-translations.cjs
           node scripts/test-i18n-ui.cjs
           node scripts/test-search-ui.cjs
+  tinyasr-cli:
+    if: ${{ !inputs.signed_community && !inputs.reproduce_4_0 }}
+    name: Reproduce TinyASR ARM64 and its corresponding source
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      # Preserve the upstream source fingerprint on the Windows runner.
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /native/tinyasr/
+            /scripts/prepare-tinyasr-ci.py
+            /scripts/pinned_download.py
+            /scripts/tinyasr_assets.py
+      - name: Select locked TinyASR revision
+        id: pin
+        shell: pwsh
+        run: |
+          $lock = Get-Content -LiteralPath native/tinyasr/tinyasr.lock.json -Raw | ConvertFrom-Json
+          $revision = $lock.upstream.revision
+          if ($revision -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid TinyASR revision' }
+          "revision=$revision" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: dkaraush/tinyasr
+          ref: ${{ steps.pin.outputs.revision }}
+          persist-credentials: false
+          path: upstream-tinyasr
+          sparse-checkout: |
+            src
+            include
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12.4'
+      - name: Verify tool archives, build the CLI and check both pinned digests
+        run: python -B scripts/prepare-tinyasr-ci.py --tools "$env:RUNNER_TEMP/tinyasr" --upstream upstream-tinyasr
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tinyasr-arm64-and-source
+          path: |
+            build/next/tinyasr/libtinyasr_cli.so
+            build/next/tinyasr/tinyasr-source.zip
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
   android:
     if: ${{ !inputs.signed_community && !inputs.reproduce_4_0 }}
+    needs: tinyasr-cli
     runs-on: ubuntu-latest
     env:
       POCKET_CENTRAL_MIRROR: google
@@ -219,6 +272,14 @@ jobs:
           rm -rf -- build/native-{cpu,cpu-dot,cpu-fast,vulkan} build/nemotron-arm64 \
             build/pokka-aarch64-linux-android/rust/target build/zonos-arm64-v8a build/search-native
           df -h .
+      - name: Restore TinyASR for Community and Play packaging
+        id: restore_tinyasr
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tinyasr-arm64-and-source
+          path: build/next/tinyasr
+      - name: Verify the TinyASR executable and corresponding sources
+        run: python3 -B scripts/prepare-tinyasr-ci.py --verify-only
       - name: Isolated, non-debuggable community preview
         id: assemble_preview
         run: bash ./gradlew --no-daemon --max-workers=2 -Ppocket.channel=community :app:assemblePreview
@@ -231,8 +292,9 @@ jobs:
           classes="${service%/dev/pocketllama/models/ModelDownloadService.class}"
           cp="build/test-deps/json.jar:$classes:$ANDROID_HOME/platforms/android-36/android.jar:app/libs/*"
           mkdir -p build/model-queue-tests
-          javac --release 17 -encoding UTF-8 --add-modules jdk.httpserver -cp "$cp" -d build/model-queue-tests tests/ModelDownloadQueueTests.java
+          javac --release 17 -encoding UTF-8 --add-modules jdk.httpserver -cp "$cp" -d build/model-queue-tests tests/ModelDownloadQueueTests.java tests/TinyAsrPackTests.java
           java --add-modules jdk.httpserver -cp "build/model-queue-tests:$cp" dev.pocketllama.models.ModelDownloadQueueTests
+          java -cp "build/model-queue-tests:$cp" dev.pocketllama.models.TinyAsrPackTests
       - name: Check preview identity, native CPU variants and bundled models
         run: |
           apk=app/build/outputs/apk/preview/app-preview.apk
@@ -240,7 +302,7 @@ jobs:
           "$tools/apksigner" verify --verbose --print-certs "$apk"
           "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/aapt2" dump badging "$apk" > build/preview-badging.txt
-          grep -F "package: name='dev.pocketllama.preview.ci410' versionCode='47' versionName='4.1.0'" build/preview-badging.txt
+          grep -F "package: name='dev.pocketllama.preview.ci410' versionCode='50' versionName='4.1.3'" build/preview-badging.txt
           "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > build/preview-manifest.txt
           grep -E ':allowBackup\([^)]+\)=false' build/preview-manifest.txt
           grep -F ':dataExtractionRules(' build/preview-manifest.txt
@@ -277,14 +339,16 @@ jobs:
           PY
       - name: Play bundle with install-time AI packs
         id: build_play
-        if: ${{ !cancelled() && steps.assemble_preview.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.assemble_preview.outcome == 'success' && steps.restore_tinyasr.outcome == 'success' }}
         run: |
+          python3 -B scripts/prepare-tinyasr-ci.py --verify-only
           # The validated preview is already in Actions artifacts. Play gets a clean staging area.
           rm -rf -- app/build build/distribution/community
           df -h .
           python3 scripts/prepare-build-tools.py
           python3 tests/test_play_python.py
           python3 tests/test_play_video.py
+          python3 tests/test_personal_video.py
           bash ./gradlew --no-daemon --max-workers=2 -Ppocket.channel=play :app:buildReleasePreBundle :app:assetPackReleasePreBundleTask :app:lintVitalRelease
           python3 scripts/build-play-bundle.py --bundletool build/tools/bundletool.jar
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -367,8 +431,14 @@ jobs:
         with:
           name: pocket-play-bundle
           path: artifacts
+      - name: Restore TinyASR for independent split verification
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tinyasr-arm64-and-source
+          path: build/next/tinyasr
       - name: Restore pinned bundletool and SDK tools
         run: |
+          python3 -B scripts/prepare-tinyasr-ci.py --verify-only
           sdkmanager 'build-tools;36.0.0'
           python3 scripts/prepare-build-tools.py
       - name: Verify install-time ARM64 splits for Android 10 and 16
@@ -741,28 +811,28 @@ jobs:
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: platform-tools
-      - name: Download the exact 4.1.0 APK from the draft or published release
+      - name: Download the exact 4.1.3 APK from the draft or published release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p build/accepted
           asset=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq '.[] | select(.tag_name == "v4.1.0") | .assets[] | select(.name == "PocketLlama-4.1.0-arm64.apk" and .state == "uploaded") | .id')
-          [[ "$asset" =~ ^[0-9]+$ ]] || { echo 'Expected one uploaded v4.1.0 APK'; exit 1; }
+            --jq '.[] | select(.tag_name == "v4.1.3") | .assets[] | select(.name == "PocketLlama-4.1.3-community-arm64.apk" and .state == "uploaded") | .id')
+          [[ "$asset" =~ ^[0-9]+$ ]] || { echo 'Expected one uploaded v4.1.3 APK'; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/releases/assets/$asset" -H 'Accept: application/octet-stream' \
-            > build/accepted/PocketLlama-4.1.0-arm64.apk
+            > build/accepted/PocketLlama-4.1.3-community-arm64.apk
       - name: Verify the candidate signature, package, version, SHA-256 and model contents
         run: |
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
           python3 scripts/verify-community.py --tools "$ANDROID_HOME/build-tools/36.0.0" \
-            --apk build/accepted/PocketLlama-4.1.0-arm64.apk
-      - name: Verify the published 4.0.0 upgrade baseline
+            --apk build/accepted/PocketLlama-4.1.3-community-arm64.apk
+      - name: Verify the published 4.1.0 upgrade baseline
         if: matrix.mode == 'upgrade'
         run: |
           cd build/accepted
-          curl -fsSL --retry 3 -O 'https://github.com/RadmirAmir/pocket-llama/releases/download/v4.0.0/PocketLlama-4.0.0-arm64.apk'
-          echo 'aa0ffe1647be65f97437cc7086e8a4c6da66c2179052141610edffa25831e701  PocketLlama-4.0.0-arm64.apk' | sha256sum --check
+          curl -fsSL --retry 3 -O 'https://github.com/RadmirAmir/pocket-llama/releases/download/v4.1.0/PocketLlama-4.1.0-arm64.apk'
+          echo '2c770fd27f3028f77511c09cae63e32c3577646d5e1b67344e7683d7cb9fd952  PocketLlama-4.1.0-arm64.apk' | sha256sum --check
       - name: Enable clean emulator for the signed community APK
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

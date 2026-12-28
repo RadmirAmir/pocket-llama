@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.Locale;
 
-/** Offline routing only. The Play launcher checks the response and every subsequent destination. */
+/** Generic HTTPS routing. Single YouTube videos use the separate PersonalVideo adapter. */
 public final class PlayVideoPolicy {
     private PlayVideoPolicy() {}
 

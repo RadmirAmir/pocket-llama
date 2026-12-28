@@ -4,7 +4,7 @@ import android.content.Context;
 import dev.pocketllama.DistributionConfig;
 import java.io.InputStream;
 
-/** Optional sideload-only adapter. Trust only this installation's packaged assets. */
+/** Direct video adapter. Trust only this installation's packaged assets. */
 public final class PersonalVideo {
     private PersonalVideo() {}
 

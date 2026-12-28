@@ -8,8 +8,13 @@ public final class NemotronDiarizer implements SpeakerDiarization.Engine, AutoCl
     private long handle;
 
     public NemotronDiarizer(File model) throws IOException {
+        this(model, 2);
+    }
+
+    public NemotronDiarizer(File model, int threads) throws IOException {
+        if (threads < 1 || threads > 4) throw new IllegalArgumentException("Invalid thread count");
         System.loadLibrary("pocket_nemotron");
-        handle = open(model.getAbsolutePath(), 2);
+        handle = open(model.getAbsolutePath(), threads);
         if (handle == 0) throw new IOException("Не удалось загрузить Nemotron");
     }
 

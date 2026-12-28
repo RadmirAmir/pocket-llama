@@ -1,15 +1,17 @@
-# Private video import in 4.1.3
+# Direct video import in 4.1.3
 
-This test APK is for direct installation. Keep it out of Play Console and
-public release jobs. The Android application ID and signing identity are
-unchanged. It uses the current Play model packs, chat, search and bundled
-interpreter. Its one extra asset is `assets/video/personal.py`. The standard
-Play inventory rejects that extra asset. A stale copy in Android's private
-storage does not enable the feature.
+The [local Play build](PLAY-VIDEO.md) now includes the same yt-dlp adapter
+as the earlier personal APK. Its source is
+[`distribution/personal/video/personal.py`](../distribution/personal/video/personal.py).
+The package includes `assets/video/personal.py` in the base module.
+The Android application ID and signing identity are unchanged.
+
+**Hold publication.** This build is for local testing. See the
+[permissions and distribution review](PLAY-VIDEO.md#release-checks).
 
 ## Import
 
-Open Studio and choose **Video by link**, or share a single HTTPS video
+Open Studio and choose **Transcribe video from a link**, or share a single HTTPS video
 link to Pocket Llama. Sharing fills a form without starting the network
 transfer. Confirm that you have the rights to process the material and the
 service permits retrieval. The [YouTube terms](https://www.youtube.com/static?template=terms)
@@ -32,7 +34,7 @@ does not establish permission.
   The downloader does not import cookies, sign in, run a JavaScript engine
   or retry an access challenge. The service may reject a public link.
   For your own uploads you can [save a copy with YouTube Studio](https://support.google.com/youtube/answer/56100?co=GENIE.Platform%3DAndroid&hl=en)
-  and choose **Link a file** instead.
+  and choose **Other import options** → **On device** instead.
 
 For a network job, the YouTube service and its delivery hosts see the
 public IP address, video identifier and technical request headers.
@@ -42,21 +44,18 @@ transcription service or hosted downloader is used.
 
 ## Build and verification
 
-First build the normal, validated Play bundle locally. Generate an
-**unsigned** universal APK with bundletool in an empty directory.
-Before alignment and signing, run the following from the project root.
+Build the local Play AAB and generate the test APK directly from it.
+Skip the separate adapter staging step used by older builds.
+Verify that the adapter in the AAB and the APK matches the source,
+then check APK alignment and signing identity.
 
 ```sh
-python -B scripts/stage-personal-apk.py work/bundle/universal.apk work/personal-unsigned.apk
-zipalign -c -P 16 4 work/personal-unsigned.apk
+zipalign -c -P 16 4 work/bundle/universal.apk
 python -B tests/test_personal_video.py
 python -B tests/test_play_video.py
 ```
 
-Use the existing local APK signing procedure. Check the signature and
-verify that all original assets, DEX and native libraries still match the
-validated bundle. The one extra asset must exactly match the adapter in
-`distribution/personal/video`. Run the personal cases in
-`scripts/test-play-ui.cjs` and `tests/PersonalVideoUrlTests.java`, then
-check sharing, cancellation, low storage, MP4 playback and offline
-transcription on Android with authorized media.
+Run the direct import cases in `scripts/test-play-ui.cjs` and
+`tests/PersonalVideoUrlTests.java`. On an Android device, check sharing,
+cancellation, low storage, MP4 playback and local transcription with
+authorized media.

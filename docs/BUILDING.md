@@ -35,19 +35,23 @@ For playback checks on a fresh Android x86_64 emulator, run `bash scripts/build-
 The app bundles an additional pinned Q8 speaker model and a
 separate portable CPU JNI library. See [DIARIZATION.md](DIARIZATION.md).
 
+## Prepare the speech decoder
+
+Before packaging either Community or Play, build [TinyASR for Android ARM64](../native/tinyasr/README.md) using the locked revision. The Android workflow prepares the executable and source ZIP in a dedicated Windows job. For a local build, see [the exact commands and test procedure](PLAY-TINYASR.md). Both files must be present in build/next/tinyasr. Verification of an already signed APK reads the source ZIP from the APK itself.
+
 ## Verify the GitHub APK
 
-Use a checkout of [v4.1.0](https://github.com/RadmirAmir/pocket-llama/tree/v4.1.0), Android build-tools 36.0.0 and JDK 17. The verifier checks the pinned APK digest and signer, app identity, security settings, native alignment, DEX classes, packaged UI and model hashes.
+Use a checkout of [v4.1.3](https://github.com/RadmirAmir/pocket-llama/tree/v4.1.3), Android build-tools 36.0.0 and JDK 17. The verifier checks the pinned APK digest and signer, app identity, security settings, native alignment, DEX classes, packaged UI and model hashes.
 
 ```bash
 python3 scripts/verify-community.py --tools "$ANDROID_HOME/build-tools/36.0.0" \
-  --apk PocketLlama-4.1.0-arm64.apk
+  --apk PocketLlama-4.1.3-community-arm64.apk
 ```
 
 For release maintainers, after preparing the runtime and native libraries, set the signing variables described in [RELEASE.md](RELEASE.md) privately, then run the following. The packager checks the community certificate before placing an artifact in `artifacts/`. An independent build is not guaranteed byte-identical. Use a separate ID for your own test builds.
 
 ```bash
-python3 scripts/build-apk.py --channel community --github-release --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME"
+python3 scripts/build-apk.py --channel community --github-release --no-bundled-surya --sdk "$ANDROID_HOME" --jdk "$JAVA_HOME"
 ```
 
 The previous [4.0.0 reproduction recipe](https://github.com/RadmirAmir/pocket-llama/blob/v4.0.0/docs/BUILDING.md) requires its original sources and public signature. Check out the corresponding tag to run it. No earlier signature can authorize a changed package.

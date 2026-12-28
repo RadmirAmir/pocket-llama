@@ -7,7 +7,7 @@ Web search is an optional chat tool. The conversation shows the tool's actions a
 The embedded SearXNG scheduler contacts the providers for the installed
 edition. Search runs in the background without opening a browser.
 
-### Google Play 4.1.3 test APK
+### Play edition 4.1.3
 
 The [Play worker](../distribution/play/search/server.py) tries [Exa MCP](https://exa.ai/mcp)
 first for **both general web questions and news**. It calls

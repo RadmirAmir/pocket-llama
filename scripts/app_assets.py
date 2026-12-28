@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import play_profile
+import tinyasr_assets
 from arm64_pages import check_native_pages
 from pokka_assets import packaged_name
 
@@ -120,6 +121,8 @@ def verify(root, archive, channel, *, bundle=False):
         raise ValueError('Retired speech package')
     play = channel == 'play'
     verify_static(Path(root), archive, base, play)
+    if channel == 'community':
+        tinyasr_assets.verify(Path(root), archive, base)
     models = verify_models(Path(root), archive, bundle=bundle, play=play)
     native = check_native_pages(archive, base)
     print('Verified packaged screens and offline model files:', len(WEB), models)

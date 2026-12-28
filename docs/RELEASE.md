@@ -1,12 +1,12 @@
-# Publishing Pocket Llama 4.1
+# Publishing Pocket Llama 4.1.3
 
-The [4.1.0 release](RELEASE-NOTES-4.1.0.md) is the signed GitHub edition. Google Play publication still requires a verified publisher account, production signing, real-device results, supported distribution rights and store declarations.
+The [4.1.3 release](RELEASE-NOTES-4.1.3.md) provides separately signed Community and Play APKs for manual installation on GitHub. The Play AAB is a separate store upload. Google Play publication still requires a verified publisher account, production signing, real-device results, supported distribution rights and store declarations.
 
 ## Package and delivery
 
 | Build | Package | Delivery |
 | --- | --- | --- |
-| GitHub release | `dev.pocketllama.community` | Pocket Llama 4.1, build 47. Non-debuggable ARM64 APK with an independent signing identity, an isolated vault and the community feature set |
+| GitHub release | `dev.pocketllama.community` | Pocket Llama 4.1.3, build 50. Non-debuggable ARM64 APK with an independent signing identity, an isolated vault and the community feature set |
 | Internal CI | `dev.pocketllama.preview.ci410` | Test certificate and disposable vault. Never publish this artifact as 4.1 |
 | Original community channel | `dev.pocketllama` | ARM64 APK. Local speech, speaker labeling, Pokka and PaddleOCR. Optional Surya only under the [community terms](LICENSING.md) |
 | Play release | `dev.pocketllama` | Install-time `speech_pack` for speech, voice and diarization, `zonos_pack` for voice synthesis and `ocr_pack` for OCR. Native code and both UI languages remain in the base. Surya disabled by default |
@@ -18,7 +18,7 @@ Chat GGUF weights are separate from every package. The installed files are acces
 
 The community packager builds the manifest, resources, Java and DEX with Android SDK 36. It requires the existing 4.0 signer for an in-place update. Verify the APK against the pinned SHA-256, signer, metadata and resources with [the verification command](BUILDING.md#verify-the-github-apk). Keep the keystore and its recovery material outside the source tree. The public metadata for 4.0 only applies to the frozen 4.0 source.
 
-For a new version increment both version values, update manifests, pins, docs and tests, and create a draft with the verified APK and SHA256SUMS.txt. Run [Android builds and checks](../.github/workflows/android.yml) on main, then dispatch the same workflow at that revision with `signed_community=true`. Inspect both the fresh installation and 4.0 upgrade tests. Check the downloaded release digest again after publication. Preserve earlier tags and artifacts.
+For a new version increment both version values, update manifests, pins, docs and tests, and create a draft with the verified APK and SHA256SUMS.txt. Run [Android builds and checks](../.github/workflows/android.yml) on main, then dispatch the same workflow at that revision with `signed_community=true`. Inspect both the fresh installation and 4.1.0 upgrade tests. Check the downloaded release digest again after publication. Preserve earlier tags and artifacts.
 
 ## Publisher settings and signing
 

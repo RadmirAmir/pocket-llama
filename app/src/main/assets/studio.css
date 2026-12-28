@@ -151,6 +151,20 @@ html{overflow:hidden}body{overflow:hidden}#app{height:100%;max-width:760px;margi
 .models-free, .models-origin, .models-caption, .tool-progress { font-size:.78rem; color:var(--muted); }
 .models-origin { margin-top:5px; overflow-wrap:anywhere; }
 .models-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+#models-asr { grid-column:1 / -1; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+#models-asr .models-caption { grid-column:1 / -1; }
+#models-asr .models-state { grid-column:2; grid-row:1; max-width:9rem; padding:0; margin:0; text-align:right; }
+.asr-choice { min-width:0; margin:12px 0; }
+.asr-choice .sheet-label,#modelTools .sheet-label { display:block; margin:0 0 6px; font-weight:650; }
+.asr-choice .sheet-select,#asrDefault { display:block; margin:0; width:100%; max-width:100%; min-height:46px; font-size:.86rem; }
+.asr-choice p { margin:8px 0; color:var(--muted); line-height:1.5; font-size:.8rem; overflow-wrap:anywhere; }
+.asr-choice button { white-space:normal; overflow-wrap:anywhere; }
+.asr-choice progress { display:block; width:100%; accent-color:var(--green); }
+.asr-choice progress[hidden],.asr-choice[hidden] { display:none; }
+@media (max-width:360px) {
+  #models-asr { display:flex; }
+  #models-asr .models-state { max-width:100%; text-align:left; }
+}
 .models-tile { display:flex; flex-direction:column; text-align:left; justify-content:flex-start;
   gap:4px; min-width:0; padding:15px 13px; color:var(--ink); background:var(--surface);
   border:1px solid var(--line); border-radius:18px; line-height:1.38; overflow-wrap:anywhere; }
@@ -175,6 +189,8 @@ html{overflow:hidden}body{overflow:hidden}#app{height:100%;max-width:760px;margi
 .model-kits { margin-top:10px; }
 .model-kits summary { padding:13px 8px; font-size:.84rem; font-weight:650; color:var(--ink); cursor:pointer; }
 .model-kits summary::marker { color:var(--accent); }
+.sheet:has(.video-form) .sheet-heading h2,#importVideo span:last-child{text-wrap:balance}
+@media (max-width:360px){.library-actions:has(#importVideo:not([hidden])){grid-template-columns:1fr}}
 .video-guide{margin:0 0 14px}
 .video-source-modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:3px}
 .video-source-modes button{min-height:46px;min-width:0;padding:7px 5px;border-radius:12px;color:var(--muted);line-height:1.3;font-size:.8rem;font-weight:650;overflow-wrap:anywhere}

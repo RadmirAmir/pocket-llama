@@ -22,7 +22,7 @@ FILES = set("""
     tests/bench/README.md tests/bench/spoken_forms.rs
     gradle/wrapper/gradle-wrapper.jar tests/fixtures/video-tone.m4a tests/fixtures/scan-page.jpg
     app/src/main/assets/video/launcher.py app/src/main/assets/search/server.py
-    distribution/play/video/launcher.py distribution/play/search/server.py
+    distribution/play/video/launcher.py distribution/personal/video/personal.py distribution/play/search/server.py
 """.split())
 SOURCE_TYPES = {
     '.github': {'.yml', '.yaml'},
@@ -48,6 +48,9 @@ def public_path(rel):
     name = rel.as_posix()
     if name in {"notices/play-inventory.json", "distribution/play/model-catalog/bundled-key.txt",
                 "distribution/play/policy/en.txt", "distribution/play/policy/ru.txt"}:
+        return True
+    if name in {"native/tinyasr/build.py", "native/tinyasr/smoke.py",
+                "native/tinyasr/README.md", "native/tinyasr/tinyasr.lock.json"}:
         return True
     if name in FILES:
         return True

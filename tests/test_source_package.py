@@ -32,7 +32,10 @@ class SourcePackageTests(unittest.TestCase):
         return {rel.as_posix() for _, rel in EXPORT['selected'](self.root)}
 
     def test_only_reviewed_media_and_code(self):
-        expected = {'scripts/run.py', 'app/src/main/assets/search/server.py',
+        expected = {'scripts/run.py', 'scripts/tinyasr_assets.py', 'native/tinyasr/main.rs',
+                    'native/tinyasr/build.py', 'native/tinyasr/smoke.py', 'native/tinyasr/README.md',
+                    'native/tinyasr/tinyasr.lock.json', 'notices/TinyASR.txt', 'app/src/main/assets/search/server.py',
+                    'distribution/personal/video/personal.py',
                     'app/src/main/assets/voice-profile.js', 'app/src/main/assets/fonts/Manrope.ttf',
                     'app/src/main/assets/ocr/standard.yml',
                     'app/src/main/assets/streaming/manifest.json',
@@ -40,7 +43,7 @@ class SourcePackageTests(unittest.TestCase):
                     'zonos.lock.json', 'zonos_pack/build.gradle.kts',
                     'docs/media/chat-en.png', 'tests/fixtures/video-tone.m4a', 'tests/fixtures/scan-page.jpg',
                     'tests/bench/Bench.java', 'AGENTS.md', 'pokka.lock.json', 'gradle/wrapper/gradle-wrapper.jar'}
-        for name in expected | {'tests/fixtures/speech.m4a', 'app/src/main/assets/search/settings.json',
+        for name in expected | {'native/tinyasr/cli.exe', 'native/tinyasr/debug.py', 'tests/fixtures/speech.m4a', 'app/src/main/assets/search/settings.json',
                                 'docs/media/draft.png', 'docs/internal/personal.md', 'app/src/main/assets/debug.js',
                                 'app/src/main/assets/speech/voice.wav', 'tests/notes.db', 'tests/export.csv',
                                 'scripts/credential.pem', 'scripts/.env', 'docs/recording.pka', 'tests/cache.gguf',
@@ -120,7 +123,7 @@ class SourcePackageTests(unittest.TestCase):
 
     def test_archived_files_and_checksum_names(self):
         version = json.loads((ROOT / 'distribution/release.json').read_bytes())['versionName']
-        apk = fixture(self.root, f'PocketLlama-{version}-arm64.apk', b'fixture')
+        apk = fixture(self.root, f'PocketLlama-{version}-community-arm64.apk', b'fixture')
         subprocess.run([sys.executable, str(ROOT / 'scripts/package-release.py'),
                         '--output', str(self.root)], check=True, capture_output=True)
         checksums = self.root / f'SHA256SUMS-{version}.txt'

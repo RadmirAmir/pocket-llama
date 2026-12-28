@@ -1,7 +1,8 @@
-# Speaker labels in Pocket Llama 4.0
+# Speaker labels in Pocket Llama
 
-Both Russian and English transcription use **GigaAM v4**. Speaker labeling runs
-separately. Choose **Nemotron 3 Diarization Q8** for automatic detection of up
+For saved audio, choose **GigaAM v4** for English and Russian or install a
+**TinyASR** language pack in **Settings → Models → Speech recognition**.
+Speaker labeling runs separately. Choose **Nemotron 3 Diarization Q8** for automatic detection of up
 to eight voices. Choose **CAM++** to specify a speaker count. New recordings
 use Nemotron by default unless an explicit count above one is requested.
 Existing CAM++ work is retained until recognition is explicitly restarted
@@ -12,8 +13,10 @@ with different settings. Check speaker labels before relying on them.
 `diarization.lock.json` pins the exact official model bytes, NeMo-Speech.cpp
 commit and ggml/llama submodule. The native library contains only the relevant
 CPU frontend, encoder, diarization and runtime code. Its static ggml symbols
-are private, and it uses portable ARMv8-A instructions, two threads and no GPU
-or vendor SDK. The dependency's complete upstream patch series is applied to
+are private. It uses portable ARMv8-A instructions and requires no GPU or
+vendor SDK. It normally uses two threads. During concurrent recognition on
+devices with at least eight logical CPUs it uses three if Android reports no
+thermal pressure at startup. The dependency's complete upstream patch series is applied to
 a build-directory copy, never to the source pin. Runtime/model notices ship
 inside the APK.
 
@@ -26,7 +29,21 @@ checked before and after native calls. Cancellation cannot interrupt a native
 kernel in the middle; it discards its late output before committing. Interrupted
 speaker identification restarts from the beginning, preserving channel identity;
 completed transcription windows continue with their existing checkpoints.
-Nemotron is closed before an ASR model is loaded.
+For imported files and deferred recognition, the service can run the
+Nemotron worker alongside Silero and GigaAM. This requires at least 30
+seconds of audio, four logical CPUs and 2 GiB available memory on a device
+outside low-RAM, power-saving and elevated thermal states. The two workers
+read the same encrypted file independently. The main worker reports both
+progress counters. CAM++, disabled labels and small jobs keep their existing
+execution order.
+
+Only the speaker map is written first. Until it is complete, at most
+16,384 words in 2,048 recognition parts are held in memory. If this buffer
+fills, resources become constrained, or recognition finishes first, the
+service waits for the speaker model and drains the queued parts in order.
+An interruption before the map is complete can require recognition of the
+pending parts again. Committed checkpoints remain resumable. The existing
+critical thermal and memory limits still stop the job.
 
 ## Persistence and compatibility
 

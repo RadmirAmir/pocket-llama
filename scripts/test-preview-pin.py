@@ -13,8 +13,8 @@ PACKAGE = 'dev.pocketllama.preview.ci410'
 APK = Path('app/build/outputs/apk/preview/app-preview.apk')
 COMMUNITY = 'dev.pocketllama.community'
 RELEASE = json.loads((Path(__file__).resolve().parents[1] / 'distribution/release.json').read_bytes())
-SIGNED_APK = Path('build/accepted') / f"PocketLlama-{RELEASE['versionName']}-arm64.apk"
-BASELINE = Path('build/accepted/PocketLlama-4.0.0-arm64.apk')
+SIGNED_APK = Path('build/accepted') / f"PocketLlama-{RELEASE['versionName']}-community-arm64.apk"
+BASELINE = Path('build/accepted/PocketLlama-4.1.0-arm64.apk')
 
 
 def adb(*args):
@@ -367,8 +367,8 @@ def notes(*, baseline=False):
     find('focused note body', lambda node: body(node) and node.get('focused') == 'true')
     shell('input','text','pocket42')
     if baseline:
-        # Seed a confirmed 4.0 record before attempting the package upgrade.
-        # The independent 4.1 cold-install case still presses Home immediately.
+        # Seed a confirmed 4.1.0 record before attempting the package upgrade.
+        # The independent 4.1.3 cold-install case still presses Home immediately.
         find('baseline editor input', lambda n: n.get('class', '').endswith('EditText')
              and any('pocket42' in value for value in strings(n)))
     shell('input','keyevent','KEYCODE_HOME')
@@ -641,7 +641,7 @@ def upgrade():
     pid, pin = first_launch(BASELINE)
     notes(baseline=True)
     assert_healthy(pid)
-    replace_community(pin, 46)
+    replace_community(pin, 47)
     updated_pid = shell('pidof', PACKAGE)
     if not updated_pid.isdecimal():
         raise AssertionError('Missing updated app process')
@@ -651,7 +651,7 @@ def upgrade():
     find('decrypted note body', lambda n: n.get('class', '').endswith('EditText')
          and any('pocket42' in s for s in strings(n)))
     assert_healthy(updated_pid)
-    print('PASS: 4.0.0 update retained UID, PIN and encrypted note', flush=True)
+    print('PASS: 4.1.0 update retained UID, PIN and encrypted note', flush=True)
 
 
 def main():
@@ -685,7 +685,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--community', action='store_true', help='Fresh install and reinstall the signed candidate')
-    mode.add_argument('--upgrade', action='store_true', help='Upgrade from the verified 4.0.0 release')
+    mode.add_argument('--upgrade', action='store_true', help='Upgrade from the verified 4.1.0 release')
     args = parser.parse_args()
     if args.community or args.upgrade:
         PACKAGE, APK = COMMUNITY, SIGNED_APK

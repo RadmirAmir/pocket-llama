@@ -116,6 +116,36 @@ public final class VideoCoreTests {
                         "metadata error must not leak payload");
             }
         }
+        String watch = "https://www.youtube.com/watch?v=";
+        boolean[] received = {false};
+        JSONObject frame = downloader.downloadWithMetadata(
+                watch + "audio-00001", media, key,
+                info -> received[0] = info.getString("title").equals("Видео · тест"),
+                (n, t) -> {
+                    if (!received[0] || t != 1024 * 1024 + 333)
+                        throw new AssertionError("missing metadata before media");
+                });
+        check(frame.getInt("duration") == 31, "single extraction frame returned");
+        try (ChunkedFile encrypted = new ChunkedFile(media, false, key)) {
+            byte[] actual = new byte[1024 * 1024 + 333];
+            check(encrypted.length() == actual.length, "framing excluded from ciphertext");
+            check(encrypted.read(0, actual, 0, actual.length) == actual.length, "read framed file");
+            for (int i = 0; i < actual.length; i++)
+                if (actual[i] != (byte) (i % 251)) throw new AssertionError("byte " + i);
+        }
+        media.delete();
+        for (String bad : new String[] {"wrong-id123", "wronglen123", "live-test12", "bad-json123",
+                "truncated12", "too-large12", "no-auth-123"}) {
+            try {
+                downloader.downloadWithMetadata(watch + bad, media, key, info -> {}, (n, t) -> {});
+                throw new AssertionError("invalid framed input accepted " + bad);
+            } catch (IOException expected) {
+                check(!media.exists() && !new File(media + ".part").exists(),
+                        "invalid frame removed " + bad);
+                if (bad.equals("no-auth-123"))
+                    check(expected.getMessage().contains("требует вход"), "early adapter error");
+            }
+        }
         downloader.download("https://fixture.example/good", media, key, 0, (n, t) -> {});
         try (ChunkedFile encrypted = new ChunkedFile(media, false, key)) {
             byte[] actual = new byte[1024 * 1024 + 333];

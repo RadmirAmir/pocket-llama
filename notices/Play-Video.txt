@@ -2,9 +2,10 @@ Pocket Llama for Google Play
 Video import libraries
 
 Pocket includes the unmodified platform-independent yt-dlp zipimport
-archive. The Play launcher uses its HTTPS transport and M3U8 attribute
-parser. The archive includes JavaScript files which the Play importer
-does not execute. See Play-Python.txt for the Python runtime.
+archive. The generic importer uses its HTTPS transport and M3U8 attribute
+parser. For a single public YouTube video, the direct importer also uses
+the bundled YouTube extractor. Both paths disable external JavaScript
+runtimes and remote components. See Play-Python.txt for the Python runtime.
 
 yt-dlp 2026.08.19
 The Unlicense, reproduced in yt-dlp-LICENSE.txt

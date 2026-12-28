@@ -1,4 +1,4 @@
-"""Play-only importer. Use the pinned yt-dlp transport and M3U8 parser.
+"""Generic Play importer. Single YouTube videos are handled separately by personal.py.
 
 No CLI dispatch, platform extractors, browser cookies, external tools or code
 downloads. stdout is one metadata object or a stream into Java's encrypted file.
@@ -248,7 +248,11 @@ def media_header(data):
             or len(data) > 376 and data[0] == data[188] == data[376] == 0x47)
 
 
-def stream(response, output, written=0):
+class Incomplete(OSError):
+    pass
+
+
+def stream(response, output, written=0, *, continuation=False):
     kind = content_type(response)
     if not (kind.startswith(('audio/', 'video/')) or kind in (
             '', 'application/octet-stream', 'application/ogg', 'application/mp4', 'binary/octet-stream')):
@@ -257,7 +261,7 @@ def stream(response, output, written=0):
     if size < 0 or size + written > MAX_BYTES:
         raise Limit
     data = response.read(512)
-    if not media_header(data):
+    if not continuation and not media_header(data):
         raise FileRequired
     if output is None:
         return size
@@ -269,7 +273,7 @@ def stream(response, output, written=0):
         output.write(data)
         data = response.read(65536)
     if size and size != written - start:
-        raise OSError('Incomplete response')
+        raise Incomplete('Incomplete response')
     return written
 
 

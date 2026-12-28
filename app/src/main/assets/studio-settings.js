@@ -678,7 +678,7 @@
     function renderCatalogue(data, settings) {
       var host = $('catalogueContent');
       if (!host) return;
-      var jobs = hub.jobs(data),
+      var jobs = hub.jobs(data).filter(job => !(data.asr || []).some(pack => pack.id === job.id)),
         active = jobs.filter(j => j.active),
         locked = settings.active || settings.busy || settings.importing;
       var key = JSON.stringify([
@@ -720,7 +720,10 @@
         progress.setAttribute('role', 'status');
         host.append(progress);
         if (active.length > 1) host.append(button(_t('Приостановить всё'), 'secondary full', () => {
-          call('pauseModelDownload', { id: '' }).then(() => refresh.follow(100, 3000)).catch(fail);
+          const pause = hub.jobs(data).some(job => job.active && (data.asr || []).some(pack => pack.id === job.id))
+            ? Promise.all(active.map(({ id }) => call('pauseModelDownload', { id })))
+            : call('pauseModelDownload', { id: '' });
+          pause.then(() => refresh.follow(100, 3000)).catch(fail);
         }, 'pause'));
         (data.models || [])
           .slice()

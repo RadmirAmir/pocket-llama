@@ -11,6 +11,7 @@ import dev.pocketllama.ConfigStore;
 import dev.pocketllama.I18n;
 import dev.pocketllama.InferenceService;
 import dev.pocketllama.models.ModelDownloadService;
+import dev.pocketllama.models.TinyAsrModels;
 import dev.pocketllama.photo.PhotoStore;
 import dev.pocketllama.rag.RagManager;
 import dev.pocketllama.video.PersonalVideo;
@@ -64,8 +65,48 @@ final class StudioJobs {
         return object("id", id);
     }
 
+    static final class Asr {
+        final String engine, language;
+
+        Asr(String engine, String language) {
+            this.engine = engine;
+            this.language = language;
+        }
+    }
+
+    Asr recognition(JSONObject args) throws Exception {
+        String engine = args.optString("asr_engine", VoiceStore.CURRENT_ASR);
+        String language = args.optString("asr_language", "");
+        if (VoiceStore.CURRENT_ASR.equals(engine)) return new Asr(engine, I18n.language());
+        if (!VoiceStore.TINY_ASR.equals(engine) || !TinyAsrModels.supported(language))
+            throw new IOException(I18n.t("Выберите язык TinyASR"));
+        Asr choice = new Asr(engine, language);
+        requireInstalled(choice);
+        return choice;
+    }
+
+    private void requireInstalled(Asr choice) throws Exception {
+        if (!VoiceStore.TINY_ASR.equals(choice.engine)) return;
+        if (!TinyAsrModels.installed(context, choice.language))
+            throw new IOException(I18n.t("Загрузите языковой пакет TinyASR в настройках"));
+    }
+
     void process(String id, JSONObject args) throws Exception {
         requireIdle();
+        boolean restart = args.optBoolean("restart");
+        // Check availability before a restart can delete earlier turns, notes or edits.
+        JSONObject selection = args;
+        if (!restart && !args.has("asr_engine")) {
+            JSONObject previous = store.recognitionJob(id);
+            if (VoiceStore.TINY_ASR.equals(previous.getString("asr_engine"))) selection = previous;
+        }
+        Asr choice = recognition(selection);
+        if (restart && VoiceStore.TINY_ASR.equals(choice.engine)) {
+            TinyAsrModels.prepare(context, choice.language, () -> {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            });
+            TinyAsrModels.vad(context);
+        }
         VoiceStore.RecordingSource source =
                 store.prepareRecognition(
                         id,
@@ -74,8 +115,9 @@ final class StudioJobs {
                         args.has("diarization_engine")
                                 ? args.getString("diarization_engine")
                                 : null,
-                        args.optBoolean("restart"),
-                        I18n.language());
+                        restart,
+                        choice.language,
+                        choice.engine);
         if (!source.video.isEmpty() && source.uri.isEmpty() && !VoiceStore.audio(context, id).isFile()) {
             startVideo(id);
             return;
@@ -143,12 +185,14 @@ final class StudioJobs {
             throw new IOException(
                     I18n.t("Добавьте GGUF в Настройках или выберите только расшифровку"));
         String platform = VideoUrl.host(reference.isEmpty() ? url : reference);
+        Asr choice = recognition(a);
         String video =
                 store.create(
-                        I18n.t("Видео · ") + platform,
+                        I18n.t("Видео по ссылке"),
                         a.optBoolean("diarize", true),
                         0,
-                        I18n.language());
+                        choice.language,
+                        choice.engine);
         ContentValues values = new ContentValues();
         values.put("video_url", url);
         values.put("video_reference", reference);
@@ -244,10 +288,11 @@ final class StudioJobs {
         }
     }
 
-    String importAudio(Uri uri, String title) throws Exception {
+    String importAudio(Uri uri, String title, Asr choice) throws Exception {
         requireIdle();
+        requireInstalled(choice);
         retainReadPermission(uri);
-        String id = store.create(title, true, 0, I18n.language());
+        String id = store.create(title, true, 0, choice.language, choice.engine);
         ContentValues source = new ContentValues();
         source.put("source_uri", uri.toString());
         store.update(id, source);

@@ -56,6 +56,8 @@
             ? m.speakers_done
               ? 'GigaAM v4 · FASTDIAR Medium'
               : 'GigaAM v4'
+            : m.asr_engine === 'tinyasr'
+              ? 'TinyASR · ' + m.asr_language.toUpperCase()
             : m.asr_engine === 'gigaam-v4-ctc'
               ? 'GigaAM v4 · RU + EN'
               : m.asr_language === 'en'
@@ -65,11 +67,10 @@
       show('meetingMeta', true);
       show('videoSource', m.video);
       if (m.video) {
-        const platform = m.video_platform;
         text($('videoPlatform'), m.video_stage === 'ready_saved'
-          ? t('YouTube · MP4 в папке «Загрузки/Pocket Llama»')
-          : m.video_stage === 'ready_failed' ? t('YouTube · MP4 не сохранён, звук загружен')
-          : platform || t('Видео по ссылке'));
+          ? t('MP4 в папке «Загрузки/Pocket Llama»')
+          : m.video_stage === 'ready_failed' ? t('MP4 не сохранён, звук загружен')
+          : t('Видео по ссылке'));
       }
       updateJob(m);
     }
@@ -99,7 +100,11 @@
         if (running) progress(m);
         if (detail !== m.detail) {
           detail = m.detail;
-          text($('jobDetail'), detail ? i18n.status(detail) : '');
+          // Keep the diagnostic code, but don't render raw site or extractor output in the UI.
+          const message = m.video && detail
+            ? detail.replace(/(\[VIDEO_(?:METADATA|AUDIO), yt-dlp -?\d+\]) · .*$/, '$1')
+            : detail;
+          text($('jobDetail'), message ? i18n.status(message) : '');
           show('jobDetail', detail);
         }
         show('jobRetry', retry);

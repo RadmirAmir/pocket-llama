@@ -1,4 +1,4 @@
-"""User-initiated import of one authorized YouTube recording in a private APK.
+"""User-initiated import of one authorized YouTube recording using the bundled yt-dlp extractor.
 
 Only the fixed metadata fields and the selected media bytes cross the pipe.
 The companion launcher supplies the same DNS and stream bounds as direct links.
@@ -11,6 +11,7 @@ import re
 import signal
 import socket
 import sys
+import time
 from urllib.parse import urljoin, urlsplit
 
 import launcher
@@ -61,26 +62,94 @@ def check_cdn(url):
         raise Unavailable
 
 
-def copy_media(transport, url, headers, output):
+# Request finite, sequential ranges. A single unbounded GET may be paced as
+# playback. Never seek ahead, combine different formats or persist a signed URL.
+CHUNK = 8 * 1024 * 1024
+
+
+class MediaSink:
+    """Count bytes accepted by the pipe, excluding the framed metadata."""
+    def __init__(self, output):
+        self.output = output
+        self.offset = 0
+
+    def write(self, data):
+        if self.output.write(data) != len(data):
+            raise OSError('Incomplete pipe write')
+        self.offset += len(data)
+
+
+def copy_media(transport, url, headers, output, expected=None):
     from yt_dlp.networking import Request
-    for _ in range(5):
+    from yt_dlp.networking.exceptions import SSLError, TransportError
+    sink = MediaSink(output)
+    redirects = retries = 0
+    total = expected or None
+    while True:
         check_cdn(url)
-        request = Request(url, headers=headers)
+        written = sink.offset
+        end = min(written + CHUNK, total or launcher.MAX_BYTES) - 1
+        request = Request(url, headers={**headers, 'Range': f'bytes={written}-{end}'})
         check_cdn(request.url)
-        with transport.send(request) as response:
-            if response.status in (301, 302, 303, 307, 308):
-                location = response.headers.get('Location')
-                if not location:
+        try:
+            with transport.send(request) as response:
+                if response.status in (301, 302, 303, 307, 308):
+                    location = response.headers.get('Location')
+                    if not location or redirects >= 4:
+                        raise Unavailable
+                    redirects += 1
+                    url = urljoin(url, location)
+                    continue
+                if response.status in (500, 502, 503, 504):
+                    if response.headers.get('Retry-After'):
+                        raise OSError('Media host busy')
+                    raise launcher.Incomplete('Temporary media failure')
+                if response.headers.get('Content-Encoding', 'identity') != 'identity':
                     raise Unavailable
-                url = urljoin(url, location)
-                continue
-            if response.status != 200 or response.headers.get('Content-Encoding', 'identity') != 'identity':
-                raise Unavailable
-            return launcher.stream(response, output)
-    raise Unavailable
+                if response.status == 200 and not written:
+                    return launcher.stream(response, sink)
+                if response.status != 206:
+                    raise Unavailable
+                match = re.fullmatch(r'bytes ([0-9]+)-([0-9]+)/([0-9]+)',
+                                     response.headers.get('Content-Range', ''))
+                if not match:
+                    raise Unavailable
+                first, last, size = map(int, match.groups())
+                if size > launcher.MAX_BYTES:
+                    raise launcher.Limit
+                if ((total is not None and total != size) or first != written or last < first
+                        or last != min(end, size - 1)
+                        or int(response.headers.get('Content-Length', -1)) != last - first + 1):
+                    raise Unavailable
+                total = size
+                launcher.stream(response, sink, written, continuation=bool(written))
+                if sink.offset != last + 1:
+                    raise OSError('Incomplete range')
+                if sink.offset == total:
+                    return sink.offset
+        except SSLError as error:
+            raise OSError('Media transport failed') from error
+        except (launcher.Incomplete, TransportError, TimeoutError, ConnectionResetError) as error:
+            # Two retries per track, from the last byte accepted by the pipe.
+            # Never retry access denials, rate limits or invalid response ranges.
+            if retries >= 2 or sink.offset >= (total or launcher.MAX_BYTES):
+                raise OSError('Media transfer interrupted') from error
+            retries += 1
+            time.sleep(0.5 * retries)
 
 
-def import_video(url, output, *, video=False):
+def write_metadata(metadata, output):
+    # Binary frame, never a signed URL or arbitrary yt-dlp output. The Java
+    # reader consumes exactly these bytes before accepting any media.
+    payload = json.dumps(metadata, separators=(',', ':'), allow_nan=False).encode('utf-8')
+    if len(payload) > 256 * 1024:
+        raise Unavailable
+    output.write(len(payload).to_bytes(4, 'big'))
+    output.write(payload)
+    output.flush()
+
+
+def import_video(url, output, *, video=False, framed=False):
     match = WATCH.fullmatch(url)
     if not match:
         raise Unavailable
@@ -96,13 +165,15 @@ def import_video(url, output, *, video=False):
         metadata = checked_media(info, match[1], video=video)
         if output is None:
             return metadata
+        if framed:
+            write_metadata(metadata, output)
         headers = {'Accept-Encoding': 'identity'}
         for name in ('User-Agent', 'Accept', 'Accept-Language'):
             value = info.get('http_headers', {}).get(name)
             if value:
                 headers[name] = value
         with launcher.transport() as transport:
-            written = copy_media(transport, info['url'], headers, output)
+            written = copy_media(transport, info['url'], headers, output, metadata.get('filesize'))
             if metadata.get('filesize') and written != metadata['filesize']:
                 raise OSError('Incomplete transfer')
 
@@ -123,7 +194,8 @@ def main(argv):
     if inspect:
         print(json.dumps(import_video(argv[-1], None, video=video)))
     elif '--output' in argv[2:-2]:
-        import_video(argv[-1], sys.stdout.buffer, video=video)
+        import_video(argv[-1], sys.stdout.buffer, video=video,
+                     framed='--pocket-metadata' in argv[2:-2])
     else:
         raise Unavailable
     return 0

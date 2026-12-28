@@ -13,6 +13,7 @@ import android.widget.FrameLayout;
 
 import dev.pocketllama.*;
 import dev.pocketllama.core.*;
+import dev.pocketllama.models.TinyAsrModels;
 import dev.pocketllama.photo.PhotoStore;
 import dev.pocketllama.photo.OcrModels;
 import dev.pocketllama.rag.RagAssets;
@@ -51,9 +52,10 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     private StudioModels models;
     private StudioJobs jobs;
     private RecordingPlayer playback;
-    private boolean pendingBoot, bootSent, reporting, personalVideo, isPlay = true;
+    private boolean pendingBoot, bootSent, reporting, personalVideo, tinyAsr, isPlay = true;
     private Exception bootFailure;
     private JSONObject pendingLinkedVideo;
+    private StudioJobs.Asr pendingAudio;
     private volatile RagManager embeddingTask;
     private volatile JSONObject embeddingProgress;
     private final ExecutorService embeddings = Executors.newSingleThreadExecutor();
@@ -103,6 +105,7 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         try {
             isPlay = DistributionConfig.isPlay(getApplicationContext());
             personalVideo = isPlay && PersonalVideo.available(getApplicationContext());
+            tinyAsr = TinyAsrModels.available(getApplicationContext());
             reporting = FeedbackReporter.available(getApplicationContext());
             ModelImporter.cleanInterruptedImports(getApplicationContext());
             store = new VoiceStore(this);
@@ -188,6 +191,9 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         });
         if (state != null) {
             selection = state.getString("selection", "");
+            if (state.containsKey("pendingAudioEngine"))
+                pendingAudio = new StudioJobs.Asr(
+                        state.getString("pendingAudioEngine"), state.getString("pendingAudioLanguage"));
             exportId = state.getString("exportId", "");
             exportFormat = state.getString("exportFormat", "md");
         } else {
@@ -220,6 +226,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         reporting,
                         "isPlay",
                         isPlay,
+                        "tinyAsr",
+                        tinyAsr,
                         "personalVideo",
                         personalVideo,
                         "screen",
@@ -607,10 +615,11 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                                     throw new IllegalArgumentException();
                                 VideoUrl.parse(a.getString("url"));
                             }
-                            return null;
+                            return jobs.recognition(a);
                         },
-                        unused -> {
+                        choice -> {
                             pendingLinkedVideo = linkFile ? a : null;
+                            pendingAudio = linkFile ? null : choice;
                             startActivityForResult(
                                     new Intent(Intent.ACTION_OPEN_DOCUMENT)
                                             .setType("*/*")
@@ -626,6 +635,14 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         request,
                         () -> store.title(id),
                         title -> showExport(id, title, a.optString("format", "md")));
+                return;
+            case "tinyAsrSource":
+                if (!tinyAsr) throw new SecurityException();
+                prepare(request, () -> null, unused -> startActivityForResult(
+                        new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .setType("application/zip")
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .putExtra(Intent.EXTRA_TITLE, "TinyASR-source.zip"), 79));
                 return;
             case "searchSources":
                 if (!isPlay) throw new SecurityException();
@@ -1185,6 +1202,8 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         if (deferResult(() -> onActivityResult(request, result, data))) return;
         JSONObject linked = request == 14 ? pendingLinkedVideo : null;
         if (request == 14) pendingLinkedVideo = null;
+        StudioJobs.Asr audio = request == 10 ? pendingAudio : null;
+        if (request == 10) pendingAudio = null;
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         long epoch = GateSession.epoch();
@@ -1195,8 +1214,12 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                     startEmbedding("import", uri);
                 } catch (Exception e) { error(e); }
                 break;
+            case 79:
+                if (TinyAsrModels.available(this) && "content".equals(uri.getScheme()))
+                    files.execute(() -> exportSources(epoch, uri, "tinyasr/source.zip"));
+                break;
             case 15:
-                if (isPlay) files.execute(() -> exportSearchSources(epoch, uri));
+                if (isPlay) files.execute(() -> exportSources(epoch, uri, "search/search-source.zip"));
                 break;
             case 14:
             case 10:
@@ -1204,12 +1227,12 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
                         () -> {
                             try {
                                 GateSession.requireOpen(epoch);
-                                if (request == 14 && linked == null)
+                                if (request == 14 && linked == null || request == 10 && audio == null)
                                     throw new IOException(I18n.t("Выберите ссылку и файл ещё раз"));
                                 String title = linked == null ? jobs.audioTitle(uri) : "";
                                 GateSession.requireOpen(epoch);
                                 if (destroyed) return;
-                                selection = linked == null ? jobs.importAudio(uri, title)
+                                selection = linked == null ? jobs.importAudio(uri, title, audio)
                                         : jobs.video(linked, uri).getString("id");
                                 emit("open", object("id", selection, "imported", true));
                             } catch (Exception e) {
@@ -1246,10 +1269,10 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
         }
     }
 
-    private void exportSearchSources(long epoch, Uri uri) {
+    private void exportSources(long epoch, Uri uri, String asset) {
         try {
             GateSession.requireOpen(epoch);
-            try (InputStream input = getAssets().open("search/search-source.zip");
+            try (InputStream input = getAssets().open(asset);
                     OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
                 if (output == null) throw new IOException(I18n.t("Не удалось открыть файл"));
                 byte[] buffer = new byte[65536];
@@ -1386,6 +1409,10 @@ public final class VoiceActivity extends dev.pocketllama.security.SecureActivity
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString("selection", selection);
+        if (pendingAudio != null) {
+            state.putString("pendingAudioEngine", pendingAudio.engine);
+            state.putString("pendingAudioLanguage", pendingAudio.language);
+        }
         state.putString("exportId", exportId);
         state.putString("exportFormat", exportFormat);
     }

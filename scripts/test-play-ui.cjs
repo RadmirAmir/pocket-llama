@@ -8,7 +8,7 @@ const assets = path.resolve(__dirname, '../app/src/main/assets');
 const dictionary = fs.readFileSync(path.join(assets, 'i18n-en.json'), 'utf8');
 const origin = 'https://pocket.invalid';
 
-async function open(browser, language, screen) {
+async function open(browser, language, screen, personalVideo = false) {
   const page = await browser.newPage({
     viewport: { width: language === 'ru' ? 320 : 393, height: 800 },
     reducedMotion: 'reduce'
@@ -26,7 +26,7 @@ async function open(browser, language, screen) {
     return route.fulfill({ path: file });
   });
   await page.addInitScript(
-    ({ language, dictionary, screen }) => {
+    ({ language, dictionary, screen, personalVideo }) => {
       const common = {
         language: () => language,
         translations: () => dictionary,
@@ -77,7 +77,7 @@ async function open(browser, language, screen) {
       window.Studio = {
         ...common,
         ready() {
-          window.StudioEvents({ type: 'boot', data: { isPlay: true, reporting: true } });
+          window.StudioEvents({ type: 'boot', data: { isPlay: true, personalVideo, reporting: true } });
         },
         speechPreferences: () => '{}',
         call(request, action, raw) {
@@ -89,9 +89,14 @@ async function open(browser, language, screen) {
           if (action === 'detail') value = item;
           if (action === 'videoRoute') {
             const host = new URL(args.url).hostname;
-            value = { download: host === 'media.example' || (window.personalVideo === true && host === 'youtu.be') };
+            value = { download: host === 'media.example' || (personalVideo && ['youtu.be', 'www.youtube.com'].includes(host) && !args.youtubeReference) };
           }
-          if (action === 'importVideo') value = { id: item.id };
+          if (action === 'importVideo') {
+            item.video = true;
+            item.video_platform = args.saveMp4 ? 'Youtube' : 'media.example';
+            item.video_stage = args.saveMp4 ? 'ready_saved' : 'ready';
+            value = { id: item.id };
+          }
           if (action === 'turns') value = { id: item.id, turns: [], total: 0, offset: 0, query: '' };
           if (action === 'config' || action === 'saveConfig') {
             if (action === 'saveConfig') Object.assign(config, args);
@@ -105,7 +110,7 @@ async function open(browser, language, screen) {
         }
       };
     },
-    { language, dictionary, screen }
+    { language, dictionary, screen, personalVideo }
   );
   await page.goto(origin + '/' + screen + '.html');
   assert.equal(await page.locator('html').getAttribute('lang'), language);
@@ -272,13 +277,9 @@ async function studio(browser, language, report) {
 }
 
 async function video(browser, language, shared, personal = false) {
-  const { page, errors } = await open(browser, language, 'studio');
+  const { page, errors } = await open(browser, language, 'studio', personal);
   await page.locator('body.google-play #importVideo').waitFor();
   const url = shared ? 'https://youtu.be/aBc-3_dE456?t=123' : 'https://media.example/lecture?part=2';
-  if (personal) await page.evaluate(() => {
-    window.personalVideo = true;
-    window.StudioEvents({ type: 'boot', data: { isPlay: true, personalVideo: true, reporting: true } });
-  });
   if (shared) {
     await page.evaluate((url) => window.StudioEvents({ type: 'videoLink', data: { url } }), url);
   } else {
@@ -291,13 +292,23 @@ async function video(browser, language, shared, personal = false) {
   await page.locator('#videoAutoSummary:not(:disabled)').waitFor({ state: 'attached' });
   assert.equal(await input.inputValue(), shared ? url : '');
   const instructions = await page.locator('.video-form').innerText();
-  assert.equal(instructions.includes('YouTube Studio'), shared || personal);
+  const heading = language === 'en' ? 'Transcribe video from a link' : 'Расшифровать видео по ссылке';
+  assert.equal(await page.locator('#importVideo').textContent(), heading);
+  assert.equal(await page.locator('#sheetTitle').textContent(), heading);
+  assert.equal(await input.getAttribute('placeholder'), 'https://…');
+  assert.doesNotMatch(instructions, /youtube|youtu\.be|ютуб/i);
+  const attrs = await page.locator('.video-form [aria-label], .video-form [title]').evaluateAll(
+    nodes => nodes.map(node => [node.getAttribute('aria-label'), node.title].join(' ')).join(' ')
+  );
+  assert.doesNotMatch(attrs, /youtube|youtu\.be|ютуб/i);
   if (personal) assert.match(instructions, language === 'en' ? /download the audio and transcribe/ : /скачает звук и расшифрует/);
   assert(await rights.isVisible());
   assert(!(await rights.isChecked()), 'Importing a link must not assume authorization');
   const saveMp4 = page.locator('#videoSaveMp4');
   if (personal) {
     assert(await saveMp4.isVisible());
+    assert(await page.locator('#videoChangeSource').isVisible());
+    assert(!(await page.locator('#youtubeGuide').isVisible()));
     assert(!(await saveMp4.isChecked()), 'Public MP4 export must be opt-in');
     await saveMp4.check();
     await input.fill('https://media.example/lecture');
@@ -325,7 +336,8 @@ async function video(browser, language, shared, personal = false) {
   );
   const device = shared && !personal;
   assert.equal(await download.isVisible(), !device);
-  assert(await file.isVisible());
+  if (!device) assert.equal(await download.innerText(), language === 'en' ? 'Download and transcribe' : 'Загрузить и расшифровать');
+  assert.equal(await file.isVisible(), !personal);
   assert(await file.isDisabled() && await download.isDisabled(), 'Both import methods require explicit permission');
   assert.deepEqual(await videoActions(), [], 'Sharing a link alone triggers no action');
   if (device) {
@@ -355,14 +367,63 @@ async function video(browser, language, shared, personal = false) {
   assert.equal(args.url, url);
   assert.equal(args.authorized, true);
   assert.equal(args.saveMp4, personal ? true : undefined);
+  if (!device) {
+    await page.locator('#videoSource').waitFor();
+    const status = await page.locator('#videoPlatform').innerText();
+    assert.doesNotMatch(status, /youtube|youtu\.be|ютуб/i);
+    if (personal) assert.match(status, /MP4.*Pocket Llama/);
+  }
   assert.equal(args.summarize, true);
   assert.equal(args.diarize, false);
   assert.deepEqual(errors, []);
   await page.close();
 }
 
-async function publisherVideo(browser, language) {
-  const { page, errors } = await open(browser, language, 'studio');
+async function directVideo(browser, language, shared) {
+  const { page, errors } = await open(browser, language, 'studio', true);
+  const url = shared ? 'https://youtu.be/aBc-3_dE456?si=shared' : 'https://www.youtube.com/watch?v=aBc-3_dE456&t=12';
+  if (shared) await page.evaluate(url => window.StudioEvents({type:'videoLink',data:{url}}), url);
+  else {
+    await page.locator('#importVideo').click();
+    await page.locator('#videoUrl').fill(url);
+  }
+  await page.locator('#videoAutoSummary:not(:disabled)').waitFor({state:'attached'});
+  const submit = page.locator('#downloadVideo');
+  const permission = page.locator('#videoRights');
+  const change = page.locator('#videoChangeSource');
+  assert(await submit.isVisible() && await submit.isDisabled());
+  assert(!(await page.locator('#videoMediaUrl').isVisible()));
+  assert(!(await page.locator('#linkVideoFile').isVisible()));
+  assert(!(await page.locator('#videoSaveMp4').isChecked()));
+  if (!shared) {
+    await permission.check();
+    await page.locator('#videoSaveMp4').check();
+    await change.click();
+    assert(!(await submit.isVisible()) && !(await permission.isChecked()));
+    assert(await page.locator('#linkVideoFile').isVisible());
+    await page.locator('#videoPublisher').click();
+    await page.locator('#videoMediaUrl').fill('https://media.example/abc');
+    await permission.check();
+    await change.click();
+    assert(!(await permission.isChecked()) && !(await page.locator('#videoSaveMp4').isChecked()));
+  }
+  const actions = () => page.evaluate(() =>
+    window.actions.filter(a => ['videoRoute','linkVideoFile','importVideo'].includes(a.action))
+  );
+  assert.deepEqual(await actions(), []);
+  await permission.check();
+  await submit.click();
+  await page.locator('#sheetOverlay').waitFor({state:'hidden'});
+  assert.deepEqual(await actions(), [
+    {action:'videoRoute',args:{url}},
+    {action:'importVideo',args:{url,summarize:true,highlights:false,diarize:false,authorized:true}}
+  ]);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+async function publisherVideo(browser, language, direct) {
+  const { page, errors } = await open(browser, language, 'studio', direct);
   await page.locator('#importVideo').click();
   await page.locator('#videoAutoSummary:not(:disabled)').waitFor({ state: 'attached' });
   const input = page.locator('#videoUrl');
@@ -374,6 +435,7 @@ async function publisherVideo(browser, language) {
   await input.fill('https://youtube.com.example/lesson');
   assert(!(await page.locator('#youtubeGuide').isVisible()));
   await input.fill(youtubeReference);
+  if (direct) await page.locator('#videoChangeSource').click();
   await rights.check();
   await page.locator('#videoPublisher').click();
   assert(!(await rights.isChecked()));
@@ -387,12 +449,14 @@ async function publisherVideo(browser, language) {
   await rights.check();
   await submit.click();
   await page.locator('.video-inline-error').waitFor();
+  assert.doesNotMatch(await page.locator('.video-form').innerText(), /youtube|youtu\.be|ютуб/i);
   assert.equal(await page.evaluate(() => window.actions.filter(a => a.action === 'importVideo').length), 0);
   await input.fill(url);
   assert(!(await page.locator('#youtubeGuide').isVisible()));
   assert.equal(await source.inputValue(), '');
   assert(await page.locator('#linkVideoFile').isVisible());
   await input.fill(youtubeReference);
+  if (direct) await page.locator('#videoChangeSource').click();
   await page.locator('#videoPublisher').click();
   await source.fill(url);
   await page.locator('.video-settings summary').click();
@@ -421,8 +485,11 @@ async function publisherVideo(browser, language) {
       await studio(browser, language, report);
       await video(browser, language, false);
       await video(browser, language, true);
-      await publisherVideo(browser, language);
+      await publisherVideo(browser, language, false);
+      await publisherVideo(browser, language, true);
       await video(browser, language, true, true);
+      await directVideo(browser, language, false);
+      await directVideo(browser, language, true);
       console.log('PASS: Play 4.1.3 ' + language + ' search consent, sources, video routes, settings, privacy and reports');
     }
   } finally {

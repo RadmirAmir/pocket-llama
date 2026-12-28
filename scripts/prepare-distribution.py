@@ -6,6 +6,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 import video_bundle
 import search_bundle
 import play_profile
+import tinyasr_assets
 from pokka_assets import packaged_name
 from app_assets import STATIC
 ROOT=Path(__file__).resolve().parents[1]
@@ -70,6 +71,8 @@ def prepare(channel,with_surya=None,bundle_surya=None):
   copy(source,common/name)
  if play:
   for name,path in play_profile.prepare_tools(ROOT).items():copy(path,common/name)
+ elif channel=='community':
+  for name,path in tinyasr_assets.stage(ROOT).items():copy(path,common/name)
  for group,names in allowed.items():
   if channel=='play' and group in ('speech','ocr','diarization','streaming'):continue
   for name in sorted(names):

@@ -127,7 +127,7 @@ public final class VideoImportService extends Service {
             boolean play = DistributionConfig.isPlay(this);
             if (publisherMedia) {
                 // Re-check the two addresses independently on every restart. This path always
-                // uses the Play downloader, even if a personal adapter is present in the APK.
+                // uses the generic HTTPS downloader, never the single-video extractor.
                 if (!play || job.optInt("video_authorized") != 1
                         || !reference.equals(VideoUrl.youtube(reference))
                         || !VideoUrl.isPublisherMedia(raw) || !PlayVideoPolicy.canDownload(url))
@@ -218,23 +218,18 @@ public final class VideoImportService extends Service {
         try {
             guard();
             publish("Получаем название и аудиодорожку…", 0);
-            JSONObject info = worker.inspect(url, (done, total) -> guard());
-            long duration = Math.max(0, Math.round(info.optDouble("duration", 0) * 1000));
-            if (publisherMedia) {
-                // Do not leak a signed file name, host or title into the library or exports.
-                ContentValues metadata = new ContentValues();
-                metadata.put("video_duration", duration);
-                store.update(id, metadata);
+            JSONObject info;
+            if (personalUrl != null) {
+                info = worker.downloadWithMetadata(
+                        personalUrl, original, Vault.key(this),
+                        data -> recordMetadata(personalUrl, data), this::downloadProgress);
             } else {
-                String title = info.optString("title", "Видео").replaceAll("[\\p{Cntrl}]", " ").trim();
-                store.videoMetadata(
-                        id,
-                        title.isEmpty() ? "Видео" : title,
-                        info.optString("extractor_key", VideoUrl.host(url)),
-                        duration);
+                info = worker.inspect(url, (done, total) -> guard());
+                recordMetadata(url, info);
+                long total = info.optLong("filesize", info.optLong("filesize_approx", 0));
+                worker.download(url, original, Vault.key(this), total, this::downloadProgress);
             }
-            long total = info.optLong("filesize", info.optLong("filesize_approx", 0));
-            worker.download(url, original, Vault.key(this), total, this::downloadProgress);
+            long duration = durationMs(info);
             ContentValues stage = new ContentValues();
             stage.put("video_stage", saveMp4 ? "downloaded_mp4" : "downloaded");
             store.update(id, stage);
@@ -246,7 +241,29 @@ public final class VideoImportService extends Service {
         }
     }
 
-    // Only a newly authorized personal import can request a public Downloads
+    private static long durationMs(JSONObject info) {
+        return Math.max(0, Math.round(info.optDouble("duration", 0) * 1000));
+    }
+
+    private void recordMetadata(String url, JSONObject info) throws Exception {
+        guard();
+        long duration = durationMs(info);
+        if (publisherMedia) {
+            // Do not leak a signed file name, host or title into the library or exports.
+            ContentValues metadata = new ContentValues();
+            metadata.put("video_duration", duration);
+            store.update(id, metadata);
+        } else {
+            String title = info.optString("title", "Видео").replaceAll("[\\p{Cntrl}]", " ").trim();
+            store.videoMetadata(
+                    id,
+                    title.isEmpty() ? "Видео" : title,
+                    info.optString("extractor_key", VideoUrl.host(url)),
+                    duration);
+        }
+    }
+
+    // Only a newly authorized direct import can request a public Downloads
     // copy. A missing video track must not discard the downloaded speech.
     private String saveCopy(String url, File original) throws Exception {
         File video = new File(original.getParentFile(), original.getName() + ".video");
@@ -257,11 +274,11 @@ public final class VideoImportService extends Service {
             VideoDownloader worker = new VideoDownloader(runtime, true);
             downloader = worker;
             publish("Загрузка видео для MP4…", 0.35);
-            JSONObject info = worker.inspect(url, (done, total) -> guard());
-            long total = info.optLong("filesize", info.optLong("filesize_approx", 0));
             long available = VideoDownloader.MAX_BYTES - original.length();
-            if (total > available) throw new IOException("MP4 size");
-            worker.download(url, video, Vault.key(this), total, (done, expected) -> {
+            worker.downloadWithMetadata(url, video, Vault.key(this), info -> {
+                if (info.optLong("filesize", info.optLong("filesize_approx", 0)) > available)
+                    throw new IOException("MP4 size");
+            }, (done, expected) -> {
                 if (done > available) throw new IOException("MP4 size");
                 if (heartbeat())
                     publish("Загрузка видео для MP4…",

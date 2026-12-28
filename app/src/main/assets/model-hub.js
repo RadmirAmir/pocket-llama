@@ -1,5 +1,44 @@
 (function () {
   'use strict';
+  const t = window.PocketI18n.t;
+  const locale = window.PocketI18n.language();
+  const names = typeof Intl.DisplayNames === 'function' && new Intl.DisplayNames([locale], { type: 'language' });
+  function language(code) {
+    if (code === 'zh') return t('Китайский (упрощённый)');
+    if (code === 'zh-Hant') return t('Китайский (традиционный)');
+    if (code === 'yue') return t('Кантонский');
+    let label = names && names.of(code) || code.toUpperCase();
+    return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1);
+  }
+  const packs = catalogue => (catalogue && catalogue.asr) || [];
+  const packTitle = pack => pack.languages.map(language).join(' · ');
+  const packFor = (catalogue, code) => packs(catalogue).find(pack => pack.languages.includes(code));
+  const preference = code => ({ asr_engine: code ? 'tinyasr' : 'gigaam-v4-ctc', asr_language: code || '' });
+  const preferred = item => item && item.asr_engine === 'tinyasr' ? item.asr_language : '';
+  function jobs(catalogue) {
+    if (!catalogue) return [];
+    return catalogue.downloads || (catalogue.download ? [catalogue.download] : []);
+  }
+  function choices(select, catalogue, code, installedOnly) {
+    const options = packs(catalogue).filter(p => !installedOnly || p.installed)
+      .flatMap(p => p.languages).map(id => [id, language(id)])
+      .sort((a, b) => a[1].localeCompare(b[1], locale));
+    const quality = document.createElement('optgroup');
+    quality.label = t('Максимальное качество');
+    quality.append(new Option(t('GigaAM v4 · качество · RU + EN'), ''));
+    select.replaceChildren(quality);
+    if (options.length) {
+      const group = document.createElement('optgroup');
+      group.label = t('TinyASR · быстрый режим');
+      for (const [id, label] of options) {
+        const pack = packFor(catalogue, id);
+        group.append(new Option('TinyASR · ' + label + (pack.installed ? '' : ' ↓'), id));
+      }
+      select.append(group);
+    }
+    select.value = options.some(([id]) => id === code) ? code : '';
+  }
+  const asr = Object.freeze({ packs, packFor, jobs, choices, language, packTitle, preference, preferred });
   function create({ $, el, button, icon, call, toast, fail, confirmSheet, closeSheet, bytes, t, reload, activate }) {
     const groups = [
       ['llm', 'cpu', t('Чат и текст'), t('Языковые модели · LLM')],
@@ -10,10 +49,6 @@
     let section = '', snapshot, previous = '';
     const tr = text => window.PocketI18n.status(text || '');
     const ocrSize = n => Math.ceil(n / 1000000) + t(' МБ');
-    function jobs(catalogue) {
-      if (!catalogue) return [];
-      return catalogue.downloads || (catalogue.download ? [catalogue.download] : []);
-    }
     function running(data) {
       return jobs(data.catalogue).some(job => job.active) ||
         !!(data.ocr && data.ocr.active) || !!(data.embedding && data.embedding.working);
@@ -29,7 +64,11 @@
     }
     function mount(host, data) {
       previous = '';
-      if (!snapshot && jobs(data.catalogue).some(job => job.active)) section = 'llm';
+      const speech = packs(data.catalogue);
+      if (speech.length && !groups.some(([id]) => id === 'asr'))
+        groups.unshift(['asr', 'audio', t('Распознавание речи'), t('GigaAM v4 и языки TinyASR')]);
+      if (!snapshot && jobs(data.catalogue).some(job => job.active))
+        section = jobs(data.catalogue).some(job => job.active && speech.some(p => p.id === job.id)) ? 'asr' : 'llm';
       const hub = el('section', 'settings-section model-hub');
       hub.id = 'modelHub';
       const head = el('div', 'models-heading');
@@ -69,11 +108,16 @@
       snapshot = data;
       if (!$('modelHub')) return;
       const o = data.ocr || {}, e = data.embedding || {}, c = data.catalogue || {};
-      const transfers = jobs(c).filter(job => job.active);
+      const speech = packs(c);
+      const active = jobs(c).filter(job => job.active);
+      const transfers = active.filter(job => !speech.some(p => p.id === job.id));
+      const asrJobs = active.filter(job => speech.some(p => p.id === job.id));
       const ocrJobs = [o.openocrv2, o.ovisocr3].filter(m => m && m.active);
       const names = { paddle: 'PaddleOCR', 'paddle-en': 'PaddleOCR · EN', openocrv2: 'OpenOCRv2', ovisocr3: 'OvisOCR3' };
       const count = list => t('Загрузок · ') + list.length;
       const states = {
+        asr: asrJobs.length ? count(asrJobs) : preferred(c.asrPreference)
+          ? 'TinyASR · ' + language(preferred(c.asrPreference)) : 'GigaAM v4',
         llm: transfers.length ? count(transfers) : t('На телефоне · ') + data.models.length,
         ocr: ocrJobs.length ? count(ocrJobs) : names[o.selected] || t('Встроено'),
         embedding: e.working ? t('Обновление…') : e.modelReady ? 'EmbeddingGemma' : t('Установить'),
@@ -94,12 +138,15 @@
       tools.hidden = section === 'llm' || !section;
       if (tools.hidden) return;
       const key = JSON.stringify([section, data.busy, data.active, data.importing, data.models, data.projectors,
+        section === 'asr' && [c.asrPreference, speech.map(p => [p.id, p.installed, p.hasSpace, p.compatible, p.partial > 0]),
+          jobs(c).map(j => [j.id, j.state, j.active, j.error])],
         data.config.modelName, data.config.projectorName, o.selected, o.busy, o.unavailable,
         ...[o.openocrv2, o.ovisocr3].map(m => m && [m.ready, m.active, m.error, m.partial > 0]),
         e.unavailable, e.modelReady, e.modelName, e.custom, e.working, !!e.progress, e.partial > 0]);
       if (previous !== key) {
         previous = key;
         tools.textContent = '';
+        if (section === 'asr') renderAsr(tools, c, data.busy || data.active || data.importing);
         if (section === 'ocr') renderOcr(tools, o, names);
         if (section === 'embedding') renderEmbedding(tools, e);
         if (section === 'files') renderFiles(tools, data);
@@ -108,6 +155,8 @@
         ['openocrv2', 'ovisocr3'].forEach(id => meter(id, o[id], o[id] && o[id].stage));
       }
       if (section === 'embedding') meter('embedding', e.progress, e.progress && e.progress.detail);
+      if (section === 'asr') for (const job of asrJobs)
+        meter(job.id, job, job.state === 'queued' ? t('В очереди') : job.stage);
     }
     function showKits(host, data) {
       const catalogue = data.catalogue;
@@ -166,7 +215,7 @@
       if (!host || !progress) return;
       const limit = progress.total || 0, done = progress.done || 0;
       const label = tr(title) || t('Подготавливаем загрузку');
-      const size = id === 'embedding' ? bytes : ocrSize;
+      const size = id === 'embedding' || id.startsWith('tinyasr-') ? bytes : ocrSize;
       host.firstChild.textContent = label + (limit > 0 ? ' · ' + size(done) + ' / ' + size(limit) : '');
       const bar = host.lastChild;
       bar.setAttribute('aria-label', label);
@@ -210,6 +259,51 @@
     function remove(actions, title, action, args, explanation, disabled) {
       add(actions, t('Удалить'), () => confirmSheet(t('Удалить ') + title + '?', explanation,
         t('Удалить'), () => invoke(action, args)), 'trash', disabled, 'text-button');
+    }
+    function renderAsr(host, catalogue, busy) {
+      const preferenceLabel = el('label', 'sheet-label', t('Для импорта по умолчанию'));
+      const select = el('select', 'sheet-select');
+      select.id = preferenceLabel.htmlFor = 'asrDefault';
+      const current = preferred(catalogue.asrPreference);
+      choices(select, catalogue, current, true);
+      select.onchange = async () => {
+        select.disabled = true;
+        try { await call('saveAsrPreference', preference(select.value)); }
+        catch (error) { select.value = current; fail(error); }
+        finally { select.disabled = false; reload(); }
+      };
+      host.append(preferenceLabel, select);
+      note(host, t('GigaAM v4 встроена для русской и английской речи. Для быстрого режима TinyASR скачайте нужный пакет. Запись с микрофона не изменится.'));
+      note(host, t('Веса TinyASR загружаются с Hugging Face. Коммерческое использование разрешено при соблюдении GPL v3 или более поздней версии.'));
+      host.append(button(t('Лицензия и исходный код (ZIP)'), 'text-button full',
+        () => call('tinyAsrSource').catch(fail), 'download'));
+      for (const pack of packs(catalogue)) {
+        const { id, installed, partial } = pack;
+        const title = packTitle(pack);
+        const job = jobs(catalogue).find(j => j.id === id);
+        const badge = (installed ? t('Установлена') : t('Размер файла')) + ' · ' +
+          bytes(installed && pack.diskBytes || pack.bytes) + ' · ' + pack.license;
+        const actions = card(host, title, badge,
+          !installed && pack.diskBytes ? t('После установки · ') + bytes(pack.diskBytes) : '',
+          pack.languages.includes(current), id);
+        if (job && job.active) {
+          progress(actions, id);
+          add(actions, t('Приостановить'), () => invoke('pauseModelDownload', { id }), 'pause', false, 'secondary');
+        } else {
+          if (!installed) {
+            const warning = !pack.hasSpace ? t('Недостаточно места для загрузки') :
+              !pack.compatible ? tr(pack.warning) || t('Недостаточно памяти') : job && tr(job.error);
+            if (warning) actions.before(el('p', 'catalogue-warning', warning));
+            add(actions, partial ? t('Продолжить загрузку') : t('Скачать'), () =>
+              confirmSheet(title, 'TinyASR · ' + bytes(pack.bytes) + ' · ' + pack.license + '. ' +
+                t('Hugging Face увидит ваш IP-адрес и запрос языкового пакета. Аудио останется на телефоне.'),
+                t('Загрузить'), () => invoke('downloadModel', { id })), 'download', !pack.hasSpace || !pack.compatible);
+          }
+          if (installed || partial) remove(actions, title, 'deleteAsrModel', { id },
+            t('Записи и расшифровки сохранятся. Для повторного распознавания на этих языках снова понадобится пакет.'), busy);
+        }
+        source(actions, 'catalogueSource', id);
+      }
     }
     function renderOcr(host, o, names) {
       if (!o.selected || o.unavailable) return note(host, t('Состояние моделей недоступно. Откройте настройки ещё раз.'));
@@ -304,5 +398,5 @@
       return true;
     } };
   }
-  window.PocketModelHub = Object.freeze({ create });
+  window.PocketModelHub = Object.freeze({ create, asr });
 })();

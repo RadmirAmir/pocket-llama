@@ -145,7 +145,11 @@ public final class CatalogRepository {
         for (int i = 0; i < downloads.length(); i++) {
             JSONObject job = downloads.getJSONObject(i);
             jobs.put(job.getString("id"), job);
-            if (job.optBoolean("active")) available -= job.optLong("total") - job.optLong("done");
+            if (job.optBoolean("active")) {
+                available -= job.optLong("total") - job.optLong("done");
+                TinyAsrPack pack = TinyAsrPack.byId(job.getString("id"));
+                if (pack != null) available -= pack.plainBytes;
+            }
         }
         JSONArray entries = new JSONArray();
         for (ModelCatalog.Entry e : catalog.entries) {
@@ -195,6 +199,8 @@ public final class CatalogRepository {
         return new JSONObject()
                 .put("revision", catalog.revision)
                 .put("models", entries)
+                .put("asr", TinyAsrModels.snapshot(context, jobs, available))
+                .put("asrPreference", TinyAsrModels.preference(context))
                 .put("downloads", downloads)
                 .put("download", ModelDownloadService.primary(downloads))
                 .put("freeBytes", free)

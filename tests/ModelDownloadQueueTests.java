@@ -162,6 +162,27 @@ public final class ModelDownloadQueueTests {
         }
     }
 
+    private static void mixed(Path dir, List<ModelCatalog.Entry> models) throws Exception {
+        Transfers queue = new Transfers();
+        Job llm = job(models.get(0), dir);
+        TinyAsrPack pack = TinyAsrPack.forLanguage("ru");
+        Job speech = new Job(pack, dir.toFile());
+        long free = VerifiedDownload.RESERVE + llm.reserve() + pack.bytes + pack.plainBytes;
+        queue.add(llm, free);
+        queue.add(speech, free - 1);
+        check(!speech.active(), "reserve both compressed and installed bytes");
+        speech = new Job(pack, dir.toFile());
+        queue.add(speech, free);
+        queue.add(new Job(TinyAsrPack.forLanguage("uk"), dir.toFile()), free);
+        check(queue.totals().count == 2, "languages sharing one file use one job");
+        check(queue.claim(0) == llm && queue.claim(0) == speech, "parallel LLM and ASR");
+        queue.pause(llm.id);
+        check(!speech.paused && llm.paused, "independent pause");
+        queue.finish(llm, new InterruptedException());
+        queue.finish(speech, null);
+        check("done".equals(speech.state), "speech finished");
+    }
+
     public static void main(String[] args) throws Exception {
         Path catalog = Path.of("distribution/play/model-catalog");
         List<ModelCatalog.Entry> models = ModelCatalog.verify(
@@ -171,6 +192,7 @@ public final class ModelDownloadQueueTests {
         try {
             journal(root, models);
             disk(root, models);
+            mixed(root, models);
             parallel(root, models);
         } finally {
             try (var files = Files.list(root)) {

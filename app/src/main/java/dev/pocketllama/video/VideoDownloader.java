@@ -10,7 +10,7 @@ import java.util.concurrent.*;
 
 import javax.crypto.SecretKey;
 
-/** stdout is media bytes, stderr stays bounded in RAM. Never combine the streams. */
+/** stdout is bounded metadata and/or media bytes, stderr stays bounded in RAM. Never combine the streams. */
 public final class VideoDownloader {
     public static final long MAX_BYTES = 512L * 1024 * 1024, MAX_SECONDS = 6 * 3600;
     static final String FILE_REQUIRED =
@@ -135,16 +135,43 @@ public final class VideoDownloader {
             transfer.verifyExit("VIDEO_METADATA");
             check.check(0, 0);
             checkCancelled();
-            JSONObject info;
-            try {
-                JSONTokener json = new JSONTokener(out.toString("UTF-8"));
-                info = new JSONObject(json);
-                if (json.nextClean() != 0) throw new IOException("Добавьте ссылку на один ролик");
-            } catch (JSONException invalid) {
-                throw new IOException("Не удалось прочитать метаданные ролика");
-            }
+            return parseInfo(out.toString("UTF-8"));
+        }
+    }
+
+    private static JSONObject parseInfo(String text) throws Exception {
+        try {
+            JSONTokener json = new JSONTokener(text);
+            JSONObject info = new JSONObject(json);
+            if (json.nextClean() != 0) throw new IOException("Добавьте ссылку на один ролик");
             validateInfo(info);
             return info;
+        } catch (JSONException invalid) {
+            throw new IOException("Не удалось прочитать метаданные ролика");
+        }
+    }
+
+    public interface Metadata {
+        void accept(JSONObject info) throws Exception;
+    }
+
+    private JSONObject readInfo(Transfer transfer, InputStream in) throws Exception {
+        ScheduledFuture<?> deadline =
+                transfer.timer.schedule(() -> terminate(transfer.process), 150, TimeUnit.SECONDS);
+        try {
+            DataInputStream frame = new DataInputStream(in);
+            int length = frame.readInt();
+            if (length <= 0 || length > MAX_METADATA)
+                throw new IOException("Некорректный размер метаданных ролика");
+            byte[] bytes = new byte[length];
+            frame.readFully(bytes);
+            checkCancelled();
+            return parseInfo(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        } catch (EOFException truncated) {
+            transfer.verifyExit("VIDEO_METADATA");
+            throw new IOException("Не удалось прочитать метаданные ролика");
+        } finally {
+            deadline.cancel(false);
         }
     }
 
@@ -167,6 +194,21 @@ public final class VideoDownloader {
 
     public synchronized void download(
             String url, File target, SecretKey key, long total, Check check) throws Exception {
+        download(url, target, key, total, null, check);
+    }
+
+    /** For the canonical single-recording adapter only. Resolve once and stream on the same pipe. */
+    public synchronized JSONObject downloadWithMetadata(
+            String url, File target, SecretKey key, Metadata metadata, Check check) throws Exception {
+        if (url == null || !url.equals(VideoUrl.youtube(url)) || metadata == null)
+            throw new IOException(FILE_REQUIRED);
+        return download(url, target, key, 0, metadata, check);
+    }
+
+    private JSONObject download(
+            String url, File target, SecretKey key, long total, Metadata metadata, Check check)
+            throws Exception {
+        JSONObject info = null;
         File partial = new File(target.getParentFile(), target.getName() + ".part");
         boolean committed = false;
         List<String> args =
@@ -181,14 +223,30 @@ public final class VideoDownloader {
                         "-",
                         "--",
                         VideoUrl.parse(url));
+        if (metadata != null) {
+            args = new ArrayList<>(args);
+            args.add(0, "--pocket-metadata");
+        }
         try {
             try (Transfer transfer = new Transfer(args, TimeUnit.HOURS.toSeconds(2));
                     PushbackInputStream in =
                             new PushbackInputStream(transfer.process.getInputStream(), 512);
                     ChunkedFile encrypted = new ChunkedFile(partial, true, key)) {
+                if (metadata != null) {
+                    info = readInfo(transfer, in);
+                    if (!"Youtube".equals(info.optString("extractor_key"))
+                            || !url.equals("https://www.youtube.com/watch?v=" + info.optString("id"))
+                            || !(info.optDouble("duration", 0) > 0))
+                        throw new IOException(FILE_REQUIRED);
+                    total = info.optLong("filesize", info.optLong("filesize_approx", 0));
+                    metadata.accept(info);
+                    checkCancelled();
+                }
                 rejectHtml(in);
                 long bytes = stream(in, encrypted, total, check);
                 transfer.verifyExit("VIDEO_AUDIO");
+                if (info != null && info.optLong("filesize", 0) > 0 && bytes != total)
+                    throw new IOException("Аудиодорожка загружена не полностью");
                 if (bytes < 1024)
                     throw new IOException("Платформа не отдала аудиодорожку [VIDEO_AUDIO_EMPTY]");
                 check.check(bytes, total);
@@ -198,6 +256,7 @@ public final class VideoDownloader {
             if (!partial.renameTo(target))
                 throw new IOException("Не удалось сохранить зашифрованное аудио");
             committed = true;
+            return info;
         } finally {
             if (!committed) partial.delete();
         }
@@ -286,7 +345,7 @@ public final class VideoDownloader {
             }
             String value = raw.toLowerCase(Locale.ROOT);
             if (value.contains("pocket_youtube_unavailable"))
-                return new IOException("YouTube требует вход или ограничил загрузку. Привяжите разрешённый файл. Свой ролик можно скачать в YouTube Studio.");
+                return new IOException("Сайт требует вход или ограничивает загрузку. Привяжите файл, который вам разрешено использовать.");
             if (value.contains("pocket_video_network"))
                 return new IOException("Не удалось загрузить аудио. Проверьте подключение к интернету и повторите попытку.");
             if (value.contains("pocket_video_file_required")) return new IOException(FILE_REQUIRED);
@@ -318,7 +377,7 @@ public final class VideoDownloader {
             if (containsAny(value, "sign in", "login", "private video", "cookies"))
                 return "Платформа требует вход или ограничила доступ. Попробуйте другой публичный"
                            + " ролик";
-            if (value.contains("unsupported url")) return "Эту ссылку yt-dlp пока не поддерживает";
+            if (value.contains("unsupported url")) return "Эта ссылка пока не поддерживается";
             if (containsAny(value, "403", "429", "bot"))
                 return "Платформа ограничила загрузку. Повторите позже или попробуйте другую сеть";
             if (containsAny(value, "not available", "unavailable", "404"))

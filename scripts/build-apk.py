@@ -93,6 +93,8 @@ def main():
     parser.add_argument('--sdk', default=os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME'))
     parser.add_argument('--jdk', default=os.environ.get('JAVA_HOME'))
     parser.add_argument('--output')
+    parser.add_argument('--work-dir', type=Path, default=ROOT / 'build',
+                        help='Parent of the SDK staging directory on the output volume')
     parser.add_argument('--channel',choices=['personal','community'],default='personal')
     parser.add_argument('--no-bundled-surya',action='store_true',help='Compact personal update: retain Surya support and existing weights, bundle GigaAM and PaddleOCR.')
     parser.add_argument('--github-release', action='store_true',
@@ -118,7 +120,7 @@ def main():
         if package != 'dev.pocketllama.community':
             parser.error('Refusing to change the GitHub application ID')
         if not args.output:
-            args.output = str(ROOT / 'artifacts' / ('PocketLlama-' + info['versionName'] + '-arm64.apk'))
+            args.output = str(ROOT / 'artifacts' / ('PocketLlama-' + info['versionName'] + '-community-arm64.apk'))
         if Path(args.output).exists():
             parser.error('Choose a new path. Never overwrite a release artifact.')
     if args.preview:
@@ -172,7 +174,7 @@ def main():
         path = ROOT / item['path']
         if not path.is_file() or path.stat().st_size != item['bytes'] or hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
             parser.error('Scanner runtime mismatch: run python3 scripts/prepare-scanner.py: ' + item['path'])
-    build = ROOT / 'build' / ('sdk-apk-'+args.channel)
+    build = args.work_dir.resolve() / ('sdk-apk-'+args.channel)
     compile_app(build, package, info, jdk, tools, android, runtime_jars(ROOT))
     aapt = tools / ('aapt2'+suffix)
     java = jdk / 'bin' / ('java'+suffix)
@@ -180,7 +182,10 @@ def main():
     shutil.copyfile(build / 'resources.ap_', unsigned)
     with zipfile.ZipFile(unsigned, 'a', compression=zipfile.ZIP_DEFLATED) as z:
         for dex in sorted((build / 'dex').glob('*.dex')): z.write(dex, dex.name)
-        for library in sorted(libs.glob('*.so')):
+        libraries = [p for p in libs.glob('*.so') if p.name != module.tinyasr_assets.LIB]
+        if args.channel == 'community':
+            libraries.append(module.tinyasr_assets.native(ROOT))
+        for library in sorted(libraries, key=lambda p: p.name):
             if library.name.startswith('libmoonshine'): continue
             entry = zipfile.ZipInfo('lib/arm64-v8a/' + library.name)
             entry.external_attr = 0o100755 << 16
@@ -207,6 +212,8 @@ def main():
     result = subprocess.check_output([java, '-jar', tools / 'lib/apksigner.jar', 'verify',
                                       '--verbose', '--print-certs', staged_output], text=True)
     if args.github_release:
+        if staged_output.stat().st_size >= 2**31:
+            raise SystemExit('Signed community APK exceeds the GitHub asset limit')
         cert = 'Signer #1 certificate SHA-256 digest: ' + info['githubCertificateSha256']
         if (cert not in result.splitlines() or 'Number of signers: 1' not in result.splitlines()
                 or 'Verified using v3 scheme (APK Signature Scheme v3): true' not in result):
