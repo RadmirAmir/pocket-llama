@@ -331,19 +331,20 @@ public final class AndroidVideoRegression {
                         MeetingRows.read(store, id).getString("title").contains("Старая"),
                         "recovery preserves existing recording");
                 store.startJob(video, "downloading");
-                store.videoMetadata(
-                        video,
-                        new String(new char[119]).replace((char) 0, 'x') + "\ud83d\udcc5",
-                        "fixture",
-                        3025);
+                String prefix = new String(new char[119]).replace((char) 0, 'x');
+                store.videoMetadata(video, prefix + "\ud83d\udcc5", "fixture", 3025);
                 JSONObject projected = store.videoJob(video);
                 check(
-                        projected.length() == 3
+                        projected.length() == 5
                                 && url.equals(projected.getString("video_url"))
+                                && projected.getString("video_reference").isEmpty()
+                                && projected.getString("video_stage").isEmpty()
                                 && projected.getLong("video_duration") == 3025
-                                && MeetingRows.read(store, video).getString("title").length()
-                                        == 119,
-                        "narrow metadata and intact Unicode title");
+                                && projected.getInt("video_authorized") == 0,
+                        "video job returns only transfer metadata, no implicit authorization");
+                check(
+                        prefix.equals(MeetingRows.read(store, video).getString("title")),
+                        "video title truncation preserves the prefix without a lone surrogate");
                 store.videoReady(video, samples);
                 VoiceExportRegression.video(legacy, store, video, url);
                 JSONObject ready = MeetingRows.read(store, video);
