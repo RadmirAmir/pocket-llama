@@ -34,6 +34,7 @@ def build(tmp):
     classes = tmp / 'classes'
     classes.mkdir()
     run('javac', '--release', '11', '-encoding', 'UTF-8', '-cp', ANDROID, '-d', classes, types,
+        SRC / 'AiContentPolicy.java', SRC / 'DistributionConfig.java', SRC / 'models/ModelCatalog.java',
         SRC / 'I18n.java', SRC / 'security/GateSession.java', SRC / 'security/AccessSession.java',
         SRC / 'security/AudioSource.java', SRC / 'security/ChunkedFile.java',
         SRC / 'voice/PcmFile.java', SRC / 'voice/VoiceState.java', SRC / 'voice/RecordingPlayer.java',
